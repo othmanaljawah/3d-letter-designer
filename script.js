@@ -693,7 +693,7 @@ if (!THREE) {
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.minDistance = 3;
-  controls.maxDistance = 30;
+  controls.maxDistance = 60;      // room for the Ramadan frame with its 30 slices laid out
 
   // Frame the model; pull back further when the viewport is narrow.
   const VIEW_DIR = new THREE.Vector3(-6.5, 4.2, 8.5).normalize();
@@ -1246,6 +1246,9 @@ if (!THREE) {
 
   renderer.setAnimationLoop(time => {
     controls.update();
+    // the fog starts behind what you look at, so a far view of a big layout isn't lost in it
+    const camDist = camera.position.distanceTo(controls.target);
+    scene.fog.near = Math.max(16, camDist * 0.7); scene.fog.far = Math.max(40, camDist * 1.8);
     const { width, height } = stage.getBoundingClientRect();
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, width, height);
@@ -1264,6 +1267,8 @@ if (!THREE) {
       renderer.setViewport(x, y, r.width, r.height);
       renderer.setClearColor(0x101a1d);
       renderer.clear();
+      const insetDist = insetCam.position.distanceTo(insetTarget);
+      scene.fog.near = Math.max(16, insetDist * 0.7); scene.fog.far = Math.max(40, insetDist * 1.8);
       renderer.render(scene, insetCam);
       renderer.setClearColor(0x0d1417);
     }

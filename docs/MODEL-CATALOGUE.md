@@ -70,7 +70,7 @@ New in the engine for this group: pictures traced into shapes (picked in the pag
 | 24 | Two letters and a heart | — |
 | 25 | Espresso tray | Keep-logo-background (a logo prints its dark, light or opaque parts) |
 | 29 | Wrapped-sweet box | Rim wave; the side name is a flat plate to glue on |
-| 30 | Ramadan countdown | One slice per file: set the day and download again for each of the 30. How the original builds its slices was not visible, so this is our own design: a pointed-arch frame with the Eid phrase inside, and 30 numbered slices that stack in it, one taken out each day |
+| 30 | Ramadan countdown | — (the file holds the frame and all 30 slices, each its own object; "One slice" builds a single day instead). How the original builds its slices was not visible, so this is our own design: a pointed-arch frame with the Eid phrase inside, and 30 numbered slices that stack in it, one taken out each day |
 | 32 | Articulated name keychain | — |
 
 None of these has been printed. The hinges (0.45 mm round the pin, 0.5 mm elsewhere), the pegs, the switch fit of the clicker and the slots are first guesses that need a test print.

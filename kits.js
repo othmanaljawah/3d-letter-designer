@@ -1938,7 +1938,8 @@ const GROUP_D_KITS = {
   ramadan: {
     tabs: [
       tab('اللوحة', 'Plaque',
-        rng('day', 'رقم الشريحة (يوم من رمضان)', 'Slice number (day of Ramadan)', 30, 1, 30),
+        sel('slices', 'الشرائح في الملف', 'Slices in the file', 'all', [['all', 'كل الثلاثين', 'All 30'], ['one', 'شريحة واحدة', 'One slice']]),
+        { ...rng('day', 'رقم الشريحة (يوم من رمضان)', 'Slice number (day of Ramadan)', 30, 1, 30), when: p => p.slices === 'one' },
         sel('phrase', 'عبارة العيد', 'Eid phrase', 'ruqaa', [['ruqaa', 'عيد مبارك — خط رقعة', 'Eid Mubarak — Ruqaa'], ['reemkufi', 'عيد مبارك — خط كوفي', 'Eid Mubarak — Kufi'], ['amiri', 'عيد مبارك — خط نسخ', 'Eid Mubarak — Naskh'], ['english', 'بالإنجليزي', 'In English']]),
         { ...txt('w1', 'الكلمة الأولى', 'First word', 'Eid', 12), when: p => p.phrase === 'english' },
         { ...txt('w2', 'الكلمة الثانية', 'Second word', 'Mubarak', 12), when: p => p.phrase === 'english' },
@@ -1962,16 +1963,30 @@ const GROUP_D_KITS = {
       const phrase = S.draw(g, c => its.forEach((it, i) => it?.draw(c, 0, ys[i])));
       const wallTop = back + 30 * p.t + 0.6;
       const frame = S.merge([S.extrude(outer, 0, back, p.foot), S.extrude(S.subtract(outer, pocket), back - SEAM, wallTop)]);
-      // a slice: the day's number engraved half way, and the arch window engraved above it
-      const slice = S.draw(g, c => pointedArch(c, W, H));
-      const num = fit(S, String(p.day).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]), 'cairo', H * 0.24, W * 0.6);
-      let mark = S.draw(g, c => num.draw(c, 0, -H * 0.18));
-      if (p.window) mark = S.union(mark, S.subtract(S.draw(g, c => pointedArch(c, W * 0.42, H * 0.36, H * 0.2)), S.draw(g, c => pointedArch(c, W * 0.42 - 3, H * 0.36 - 3, H * 0.2 - 0.3))));
-      const sliceGeo = S.merge([S.extrude(slice, 0, p.t / 2, p.foot), S.extrude(S.subtract(slice, mark), p.t / 2 - SEAM, p.t)]);
+      // a slice: the day's number engraved half way, and the arch window engraved above it.
+      // The lower half and the window are the same on every slice, so they are made once. Slices get
+      // their own grid at about 0.3 mm, which keeps 30 of them quick to build.
+      const gs = S.grid({ x0: -W / 2 - 2, y0: -H / 2 - 2, x1: W / 2 + 2, y1: H / 2 + 2 }, 600);
+      const slice = S.draw(gs, c => pointedArch(c, W, H));
+      const lower = S.extrude(slice, 0, p.t / 2, p.foot);
+      const win = p.window && S.subtract(S.draw(gs, c => pointedArch(c, W * 0.42, H * 0.36, H * 0.2)), S.draw(gs, c => pointedArch(c, W * 0.42 - 3, H * 0.36 - 3, H * 0.2 - 0.3)));
+      const days = p.slices === 'one' ? [p.day] : Array.from({ length: 30 }, (_, i) => i + 1);
+      const cols = days.length > 1 ? 6 : 1, x0 = W / 2 + rim + 10 + W / 2, rows = Math.ceil(days.length / cols);
+      const slices = [];
+      for (const [i, d] of days.entries()) {
+        if (i) await new Promise(r => setTimeout(r));            // let the page respond between slices
+        const num = fit(S, String(d).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]), 'cairo', H * 0.24, W * 0.6);
+        const mark = S.draw(gs, c => num.draw(c, 0, -H * 0.18));
+        const geo = S.merge([lower.clone(), S.extrude(S.subtract(slice, win ? S.union(mark, win) : mark), p.t / 2 - SEAM, p.t)]);
+        // laid out in rows of six beside the frame, day 1 at the top left
+        slices.push(part(`الشريحة ${d}`, `slice-${String(d).padStart(2, '0')}`, cSlice,
+          geo?.translate(x0 + (i % cols) * (W + 8), ((rows - 1) / 2 - Math.floor(i / cols)) * (H + 8), 0), `Slice ${d}`));
+      }
+      lower.dispose();
       return [
         part('الإطار', 'frame', cFrame, frame, 'Frame'),
         part('عبارة العيد', 'phrase', cPhrase, S.extrude(phrase, back - SEAM, back + 1.2), 'Frame'),
-        part(`الشريحة ${p.day}`, 'slice', cSlice, sliceGeo?.translate(W + 2 * rim + 10, 0, 0), 'Slice'),
+        ...slices,
       ].filter(Boolean);
     },
   },
