@@ -16,7 +16,7 @@ Build groups (how far each is from what this copy already does: an extruded lett
 
 | # | Model | Status | Not built from the original's controls |
 |---|---|---|---|
-| 0 | Bilingual name | Built: Arabic + English names, slant, widths, placement, two layer modes, thicknesses, colours, first-layer shrink | Image import, kashida stretch, auto-rest/stability check, the "cap" layer mode, a separate second-name font |
+| 0 | Bilingual name | Built: Arabic + English names, four slants (incl. straight and as the font writes), Arabic from a font or an imported picture, width, line-fall fix, drawn stretch after the first letter, manual kashida, a second-name font for Arabic, three white-layer modes, automatic placement, standing at the steadiest angle (convex hull) or turned by hand, automatic thickness from the tilt it must survive, cut below the writing line, small flat bottom, the standing test report (four tilt angles, height, weight, footing), colours, first-layer shrink | Fonts Cinzel, Tinos, Yellowtail and Great Vibes (not downloaded); "approximate lettering height" only sets the drawn stretch thickness (its effect in the original is unclear: it does not change the size there) |
 | 3 | Letter frame with name inside | Built: every control listed below | Some letter fonts (Lilita, Luckiest, Bungee, Anton) and name fonts (Yellowtail, Shrikhand): replaced by the closest open fonts we ship |
 | 5 | Letter and name | The original engine of this copy, unchanged | — |
 | 14 | Letter-and-name keychain | Built: letter, name, sizes, stretch, stroke, rounding, rim, backing, ring and hole, colours | Print mode "two colours on one nozzle" (always multi-part here), gap control, some fonts (Ultra, Rubik) |

@@ -44,6 +44,8 @@ const PC_CLEAR = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`pc${i
 const SCRIPT = ['pacifico', 'lobster', 'kaushan', 'dancing', 'ruqaa', 'rakkas', 'lemonada', 'marhey'];
 const ARABIC = ['ruqaa', 'rakkas', 'lalezar', 'reemkufi', 'amiri', 'cairo', 'elmessiri', 'marhey', 'tajawal'];
 const LATIN_SCRIPT = ['pacifico', 'lobster', 'dancing', 'kaushan'];
+// the bilingual name's Arabic list, as in the original (Latin fonts fall back to Tajawal for Arabic letters)
+const BILINGUAL_AR = ['rakkas', 'abril', 'playfair', 'lobster', 'pacifico', 'ruqaa', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'mada', 'marhey', 'baloobh', 'lemonada'];
 const COLLEGE = ['graduate', 'alfaslab', 'abril', 'playfair', 'bebas', 'titan', 'rakkas', 'cairo', 'lalezar'];
 const FOOT = rng('foot', 'تصغير الطبقة الأولى (مم) — يمنع انتفاخها على السرير، 0 يلغيه', 'First-layer shrink (mm) — stops it bulging on the bed, 0 = off', 0.3, 0, 0.8, 0.05);
 const PRINT_TAB = tab('تحسينات الطباعة', 'Print fixes', FOOT);
@@ -213,6 +215,14 @@ function wallTexture(S, outline, kind, depth = 0.5) {
     }
     return S.intersect(S.coverage(band.g, cov), band);
   };
+}
+// The convex hull of points [x, y], anticlockwise (monotone chain).
+function convexHull(P) {
+  const q = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const p of q) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of q.reverse()) { while (hi.length > 1 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
 }
 // A solid from z0 to z1 whose outline at height z is at(z, d): d is how far a rounded or chamfered edge
 // ({ kind: 'round' | 'chamfer', a }) pulls the outline in near the bottom (bot) and the top (top).
@@ -2997,47 +3007,192 @@ export const KITS = {
     tabs: [
       tab('الأسماء', 'Names',
         txt('ar', 'الاسم بالعربي', 'Arabic name', 'جود'),
-        font('arFont', 'خط العربي', 'Arabic font', 'ruqaa', ARABIC),
-        sel('tilt', 'ميلان الاسم', 'Name slant', 'L', [['L', 'مائل: طرفه الأيسر أوطى', 'Tilted: left end lower'], ['C', 'مستقيم', 'Straight'], ['R', 'مائل: طرفه الأيمن أوطى', 'Tilted: right end lower']]),
-        rng('arW', 'عرض الاسم العربي (مم)', 'Arabic name width (mm)', 250, 100, 400, 5),
+        sel('tilt', 'ميلان الاسم', 'Name slant', 'L', [['L', 'مايل لليسار ↙ (طرفه اليسار أوطى)', 'Slanting left ↙ (left end lower)'], ['C', 'مستقيم', 'Straight'],
+          ['R', 'مايل لليمين ↘ (طرفه اليمين أوطى)', 'Slanting right ↘ (right end lower)'], ['N', 'كما يكتبه الخط', 'As the font writes it']]),
+        sel('ashape', 'شكل الاسم العربي', 'Arabic name shape', 'font', [['font', 'خط جاهز (أي اسم)', 'A ready font (any name)'], ['img', 'أستورد صورة للخط', 'Import a picture of the calligraphy']]),
+        { ...img('arPic', 'صورة الخط (كتابة داكنة على خلفية فاتحة)', 'Calligraphy picture (dark writing on a light background)'), when: p => p.ashape === 'img' },
+        { ...font('arFont', 'خط العربي', 'Arabic font', 'ruqaa', BILINGUAL_AR), when: p => p.ashape !== 'img' },
+        rng('arW', 'عرض الاسم العربي (مم) — 250 = 25 سم', 'Arabic name width (mm) — 250 = 25 cm', 250, 100, 400, 5),
+        rng('arH', 'ارتفاع الخط التقريبي (مم)', 'Approximate lettering height (mm)', 58, 30, 120),
+        { ...chk('dfix', 'تعديل نزول السطر (يجعل الاسم أعرض وأقل نزولاً)', 'Straighten the falling line (the name gets wider and falls less)', false), when: p => p.ashape !== 'img' },
+        { ...rng('ddeg', 'نزول السطر عند التعديل (درجات)', 'Line fall when straightened (degrees)', 6, 0, 25, 0.5), when: p => p.ashape !== 'img' && p.dfix },
+        { ...chk('mada', 'مدّة مرسومة: يفصل الاسم بعد أول حرف ويمدّ بينهما خطاً طويلاً (اختياري)', 'Drawn stretch: splits the name after the first letter with a long stroke between (optional)', false), when: p => p.ashape !== 'img' },
+        { ...rng('madaL', 'طول المدّ % من عرض الاسم', 'Stretch length, % of the name width', 40, 0, 60), when: p => p.ashape !== 'img' && p.mada },
+        { ...rng('kash', 'مدّ الكشيدة يدوياً', 'Manual kashida stretch', 0, 0, 12), when: p => p.ashape !== 'img' },
+        { ...rng('kashAt', 'المدّ بعد الحرف رقم', 'Stretch after letter number', 1, 1, 4), when: p => p.ashape !== 'img' && p.kash > 0 },
         txt('en', 'الاسم بالإنجليزي', 'English name', 'Joud'),
         font('enFont', 'خط الإنجليزي (خط يد)', 'English font (script)', 'pacifico', LATIN_SCRIPT),
-        rng('enH', 'ارتفاع الإنجليزي (مم)', 'English height (mm)', 32, 16, 80)),
+        font('enArFont', 'خط الاسم الثاني لو كتبته بالعربي', 'Second name font, if you type it in Arabic', 'elmessiri', ['elmessiri', 'cairo', 'reemkufi', 'ruqaa', 'amiri', 'lalezar']),
+        rng('enH', 'حجم الإنجليزي التقريبي (مم)', 'Approximate English size (mm)', 32, 16, 80)),
       tab('التركيب', 'Assembly',
-        sel('mode', 'طبقات اللون الثاني', 'Second-colour layers', 'thru', [['thru', 'من أول طبقة: يمتد في كل السماكة', 'From the first layer: through the whole depth'], ['after', 'فوق الوجه فقط: يبدأ بعد انتهاء العربي', 'On top only: starts where the Arabic ends']]),
-        chk('auto', 'مكان الإنجليزي تلقائي (يسار الاسم ومتداخل معه)', 'Place the English automatically (left of the name, overlapping)', true),
-        rng('enX', 'تحريك الإنجليزي يسار (−) ويمين (+) (مم)', 'Move the English left (−) / right (+) (mm)', 0, -150, 150),
-        rng('enY', 'تحريك الإنجليزي تحت (−) وفوق (+) (مم)', 'Move the English down (−) / up (+) (mm)', 0, -60, 60),
-        rng('lift', 'بروز الإنجليزي فوق العربي (مم)', 'English stands above the Arabic (mm)', 2.5, 0.5, 8, 0.5),
-        rng('enMax', 'أقصى عرض للإنجليزي % من العربي', 'Max English width, % of the Arabic', 55, 15, 80)),
-      tab('السماكة', 'Thickness',
-        rng('d1', 'سماكة الاسم العربي (مم)', 'Arabic name depth (mm)', 20, 6, 40),
-        rng('d2', 'سماكة الإنجليزي خارج العربي (مم)', 'English depth outside the Arabic (mm)', 5, 3, 12, 0.5)),
+        sel('mode', 'طبقات الأبيض (يندمج مع الأحمر ويُطبع قطعة واحدة)', 'White layers (joined to the red, printed as one piece)', 'thru', [['thru', 'من أول طبقة: الأبيض يمتد في كامل سماكة الأحمر', 'From the first layer: the white runs through the whole red depth'],
+          ['after', 'بعد انتهاء الأحمر: يبدأ الأبيض فوق وجه الأحمر', 'After the red: the white starts on the red face'], ['cap', 'يكمل بالأحمر للأخير، والجزء البارز فقط أبيض', 'Red to the end, only the raised part white']]),
+        chk('auto', 'ضبط تلقائي لموضع الإنجليزي (يسار الاسم ومتداخل معه)', 'Place the English automatically (left of the name, overlapping)', true),
+        rng('enX', 'تحريك الإنجليزي: يسار (−) ويمين (+) (مم)', 'Move the English: left (−) / right (+) (mm)', 0, -150, 150),
+        chk('stand', 'أوقف الاسم الأحمر على أثبت زاوية تلقائياً (يرتكز على نقطتين متباعدتين)', 'Stand the name at its steadiest angle automatically (on two far-apart points)', true),
+        rng('enY', 'رفع الإنجليزي إضافياً (مم)', 'Raise the English further (mm)', 0, -20, 40),
+        { ...rng('arRot', 'ميلان الاسم العربي يدوياً (درجات، + عكس عقارب الساعة) — عند إطفاء الخيار السابق', 'Turn the Arabic name by hand (degrees, + anticlockwise) — when the option above is off', 0, -20, 20, 0.1), when: p => !p.stand },
+        rng('lift', 'بروز الإنجليزي عن العربي للأمام (مم)', 'English stands out in front of the Arabic by (mm)', 2.5, 0.5, 8, 0.5),
+        rng('enMax', 'أكبر عرض للإنجليزي % من عرض العربي', 'Widest English, % of the Arabic width', 55, 15, 80)),
+      tab('السماكة والثبات', 'Thickness & standing',
+        chk('autoT', 'سماكة تلقائية (تتغيّر حسب الاسم) — مطفأة: السماكة ثابتة', 'Automatic thickness (changes with the name) — off: fixed thickness', false),
+        rng('stAng', 'زاوية الثبات المطلوبة °', 'Tilt it must survive (°)', 15, 8, 35),
+        { ...rng('d1', 'سماكة الاسم العربي (مم) — الشائع 20', 'Arabic name thickness (mm) — 20 is usual', 20, 6, 40), when: p => !p.autoT },
+        { ...rng('maxT', 'أقصى سماكة تلقائية (مم)', 'Largest automatic thickness (mm)', 40, 20, 70), when: p => p.autoT },
+        rng('d2', 'سماكة الإنجليزي (مم)', 'English thickness (mm)', 5, 3, 12, 0.5),
+        { ...chk('cutDesc', 'قص الأجزاء النازلة تحت خط الكتابة ليقف الاسم على خطه', 'Cut what hangs below the writing line, so the name stands on it', false), when: p => p.ashape !== 'img' },
+        chk('flat', 'قص قاع مسطح صغير ليستقر (بدون أي قاعدة)', 'Cut a small flat bottom so it sits steady (no base)', false),
+        { ...rng('flatMax', 'أقصى قص للقاع % من ارتفاع القطعة', 'Deepest bottom cut, % of the piece height', 6, 0, 20), when: p => p.flat },
+        { ...rng('flatW', 'أقل عرض للقاع المسطح % من عرض القطعة', 'Narrowest flat bottom, % of the piece width', 35, 20, 80), when: p => p.flat },
+        { ...btn('standOn', '⚖ اختبار الوقوف', '⚖ Standing test', s => ({ standOn: s.standOn ? 0 : 1 })), def: 0, max: 1 },
+        { k: 'standRep', type: 'report', label: ['اختبار الوقوف', 'Standing test'], text: (f, p, en) => f?.stand?.[en ? 1 : 0], when: p => p.standOn === 1 }),
       tab('الألوان', 'Colours', col('c1', 'العربي', 'Arabic', '#c8102e'), col('c2', 'الإنجليزي', 'English', '#ffffff')),
       PRINT_TAB,
     ],
     async build(p, S) {
-      await Promise.all([S.loadFont(p.arFont, p.ar || 'ا'), S.loadFont(p.enFont, p.en || 'A')]);
-      const ar = p.ar.trim(), en = p.en.trim();
-      if (!ar && !en) return [];
-      const tilt = { L: 7, C: 0, R: -7 }[p.tilt];
-      const A = ar ? S.textItem(ar, p.arFont, { width: p.arW, rot: tilt }) : null;
-      let E = en ? S.textItem(en, p.enFont, { height: p.enH }) : null;
-      const maxW = (A ? A.w : p.arW) * p.enMax / 100;
-      if (E && E.w > maxW) E = S.textItem(en, p.enFont, { width: maxW });
-      const ex = (p.auto && A && E ? -A.bw / 2 + E.w * 0.42 : 0) + p.enX;   // over the Arabic's left end
-      const ey = (p.auto && A && E ? -A.bh * 0.18 : 0) + p.enY;
-      const g = S.grid(box([...(A ? [{ cx: 0, cy: 0, bw: A.bw, bh: A.bh, pad: 3 }] : []), ...(E ? [{ cx: ex, cy: ey, bw: E.bw, bh: E.bh, pad: 3 }] : [])]));
-      const Af = A && S.draw(g, c => A.draw(c, 0, 0));
-      const Ef = E && S.draw(g, c => E.draw(c, ex, ey));
-      const top = p.d1 + p.lift;
-      const red = Af && (Ef && p.mode === 'thru' ? S.subtract(Af, Ef) : Af);
+      const en = p.en.trim(), enAr = /[\u0600-\u06FF]/.test(en), enFont = enAr ? p.enArFont : p.enFont;
+      const pic = p.ashape === 'img' && p.arPic ? KIT_IMAGES.get('bilingual.arPic') : null;
+      let ar = p.ar.trim();
+      if (!pic && ar && p.kash > 0) {          // tatweels after letter n (harakat stay with their letter)
+        const L = ar.match(/.[\u064B-\u065F\u0670]*/gu), at = Math.min(p.kashAt, L.length - 1);
+        if (at >= 1) ar = L.slice(0, at).join('') + 'ـ'.repeat(p.kash) + L.slice(at).join('');
+      }
+      await Promise.all([S.loadFont(p.arFont, (ar || 'ا') + 'ـ\u200D'), S.loadFont(enFont, en || 'A')]);
+      if (!ar && !pic && !en) return [];
+      const D2R = Math.PI / 180, shear = !pic && p.dfix ? Math.tan(p.ddeg * D2R) : 0;
+      // ---- the Arabic in its own frame: baseline on y = 0, centred on x = 0 ----
+      const items = [];
+      let bar = null, picH = 0;
+      if (pic) picH = p.arW * pic.height / pic.width;
+      else if (ar) {
+        const parts = p.mada && [...ar].length > 1 ? (() => { const L = ar.match(/.[\u064B-\u065F\u0670]*/gu); return [L[0] + '\u200D', '\u200D' + L.slice(1).join('')]; })() : [ar];
+        const Lm = parts.length > 1 ? p.arW * p.madaL / 100 : 0;
+        // sized by the width, in the font's own proportions (all pieces share one scale)
+        const one = parts.map(t => S.textItem(t, p.arFont, { k: 1 })), k0 = (p.arW - Lm) / one.reduce((a, it) => a + it.w, 0);
+        const its = parts.map(t => S.textItem(t, p.arFont, { k: k0 }));
+        // right to left: the first letter at the right end, the stretch, then the rest
+        let x = p.arW / 2;
+        its.forEach((it, i) => {
+          if (i) { bar = [x - Lm - 0.6, 0, Lm + 1.2, Math.max(1.6, p.arH * 0.09)]; x -= Lm; }
+          items.push([it, x - it.w / 2]); x -= it.w;
+        });
+      }
+      const drawAr = c => { for (const [it, x] of items) it.draw(c, x, it.base); if (bar) c.fillRect(...bar); };
+      // the transform of the Arabic frame: stand angle th, slant, then the line-fall fix (a shear)
+      const slantOf = { L: 7, R: -7, N: 0, C: 0 };
+      const frame = (c, th, tilt) => { c.rotate(th); c.rotate(tilt); if (shear) c.transform(1, -shear, 0, 1, 0, 0); };
+      const toWorld = (x, y, th, tilt) => { const y1 = y - shear * x, a = th + tilt; return [x * Math.cos(a) - y1 * Math.sin(a), x * Math.sin(a) + y1 * Math.cos(a)]; };
+      const R0 = Math.hypot(p.arW, Math.max(picH, p.arH * 3)) / 2 + 12;
+      const arField = (g, th, tilt) => (pic ? S.image(g, pic, 0, 0, p.arW, { mode: 'dark', rot: th + tilt })
+        : items.length ? S.draw(g, c => { frame(c, th, tilt); drawAr(c); }) : null);
+      // "straight": turn the name so the middles of its two ends are level
+      let tilt = slantOf[p.tilt] * D2R;
+      if (p.tilt === 'C' && items.length) {
+        const f = arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 500), 0, 0), b = fieldBox(f), w = b.x1 - b.x0;
+        const mid = (x0, x1) => { const { W, H, k, ox, oy } = f.g; let s = 0, n = 0;
+          for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) { const x = ox + (i + 0.5) / k; if (x >= x0 && x <= x1 && f.f[r * W + i] > 0) { s += oy + (H - r - 0.5) / k; n++; } }
+          return n ? s / n : 0; };
+        tilt = -Math.atan2(mid(b.x1 - w / 3, b.x1) - mid(b.x0, b.x0 + w / 3), (2 * w) / 3);
+      }
+      // ---- the English, placed in the unturned frame ----
+      let E = en ? S.textItem(en, enFont, { height: p.enH }) : null;
+      const a0 = pic || items.length ? arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 500), 0, tilt) : null;
+      const ab = a0 ? fieldBox(a0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
+      const maxW = (ab.x1 - ab.x0) * p.enMax / 100;
+      if (E && E.w > maxW) E = S.textItem(en, enFont, { width: maxW });
+      const ex = (p.auto && a0 && E ? ab.x0 + E.w * 0.42 : (ab.x0 + ab.x1) / 2) + p.enX;
+      const ey = (p.auto && a0 && E ? (ab.y0 + ab.y1) / 2 - (ab.y1 - ab.y0) * 0.18 : (ab.y0 + ab.y1) / 2) + p.enY;
+      // one square grid round everything, so turning the whole piece never leaves it
+      const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2) : 0) + 4;
+      const g = S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg });
+      const fields = th => ({ A: a0 && arField(g, th, tilt), E: E && S.draw(g, c => { c.rotate(th); E.draw(c, ex, ey); }) });
+      // pixel samples of a field: [x, y, weight]
+      const pts = (f, step = 1) => { const { W, H, k, ox, oy } = g, out = [];
+        for (let r = 0; r < H; r += step) for (let i = 0; i < W; i += step) if (f.f[r * W + i] > 0) out.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
+        return out; };
+      // ---- stand at the steadiest angle: rest on a bottom edge of the outline's convex hull ----
+      let th = p.stand ? 0 : p.arRot * D2R;
+      if (p.stand) {
+        const f0 = fields(0), U = f0.A && f0.E ? S.union(f0.A, f0.E) : f0.A ?? f0.E, P = pts(U, 2);
+        const com = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]);
+        const hull = convexHull(P);
+        let best = -Infinity;
+        for (let i = 0; i < hull.length; i++) {
+          const [x1, y1] = hull[i], [x2, y2] = hull[(i + 1) % hull.length], t = -Math.atan2(y2 - y1, x2 - x1);
+          if (Math.abs(t) > 25 * D2R || Math.hypot(x2 - x1, y2 - y1) < 3) continue;
+          const ro = ([x, y]) => [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)];
+          const [a, b] = [ro(hull[i]), ro(hull[(i + 1) % hull.length])], c = ro(com), h = Math.max(1, c[1] - a[1]);
+          const s = Math.min(Math.atan2(c[0] - Math.min(a[0], b[0]), h), Math.atan2(Math.max(a[0], b[0]) - c[0], h)) - Math.abs(t) * 0.05;
+          if (s > best) { best = s; th = t; }
+        }
+      }
+      let { A: Af, E: Ef } = fields(th);
+      // ---- cuts at the bottom ----
+      const cutBelow = (pa, pb) => S.draw(g, c => { const dx = pb[0] - pa[0], dy = pb[1] - pa[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+        c.beginPath(); c.moveTo(pa[0] - ux * 4 * Rg, pa[1] - uy * 4 * Rg); c.lineTo(pa[0] + ux * 4 * Rg, pa[1] + uy * 4 * Rg);
+        c.lineTo(pa[0] + ux * 4 * Rg + uy * 4 * Rg, pa[1] + uy * 4 * Rg - ux * 4 * Rg); c.lineTo(pa[0] - ux * 4 * Rg + uy * 4 * Rg, pa[1] - uy * 4 * Rg - ux * 4 * Rg); c.fill(); });
+      const cut = m => { if (Af) Af = S.subtract(Af, m); if (Ef) Ef = S.subtract(Ef, m); };
+      // the writing line: where the letter bodies sit (script fonts such as Ruqaa draw their falling tails
+      // above the font's own baseline), i.e. the lowest row at least half as full as the fullest row
+      if (p.cutDesc && items.length) {
+        const f = arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 600), 0, 0), { W, H, k, oy } = f.g, rows = [];
+        for (let r = 0; r < H; r++) { let n = 0; for (let i = 0; i < W; i++) if (f.f[r * W + i] > 0) n++; rows.push(n); }
+        const top = Math.max(...rows); let r = H - 1;
+        while (r > 0 && rows[r] < top * 0.5) r--;
+        const yl = oy + (H - r - 1) / k;
+        cut(cutBelow(toWorld(-p.arW, yl - shear * p.arW, th, tilt), toWorld(p.arW, yl + shear * p.arW, th, tilt)));
+      }
+      const union = () => (Af && Ef ? S.union(Af, Ef) : Af ?? Ef);
+      if (p.flat) {
+        const U = union(), b = fieldBox(U), { W, H, k, ox, oy } = g, maxH = (b.y1 - b.y0) * p.flatMax / 100;
+        const spanAt = y => { const r = Math.round(H - (y - oy) * k - 0.5); let lo = Infinity, hi = -Infinity;
+          if (r >= 0 && r < H) for (let i = 0; i < W; i++) if (U.f[r * W + i] > 0) { const x = ox + (i + 0.5) / k; lo = Math.min(lo, x); hi = Math.max(hi, x); }
+          return hi - lo; };
+        let h = maxH;
+        for (let t = 0.2; t <= maxH; t += 0.2) if (spanAt(b.y0 + t) >= (b.x1 - b.x0) * p.flatW / 100) { h = t; break; }
+        if (h > 0) cut(S.draw(g, c => c.fillRect(-Rg, -Rg, 2 * Rg, b.y0 + h + Rg)));
+      }
+      if (Af && S.isEmpty(Af)) Af = null;
+      if (Ef && S.isEmpty(Ef)) Ef = null;
+      if (!Af && !Ef) return [];
+      // ---- thickness, and how steadily it stands ----
+      const over = Af && Ef ? S.intersect(Ef, Af) : null, enOut = Ef ? (Af ? S.subtract(Ef, Af) : Ef) : null;
+      const depthOf = d1 => [[Af && over ? S.subtract(Af, over) : Af, d1], [over, d1 + p.lift], [enOut, Af ? p.d2 : d1 + p.lift]];
+      const massOf = d1 => {
+        let m = 0, mx = 0, my = 0, mz = 0;
+        for (const [f, d] of depthOf(d1)) if (f) for (const [x, y] of pts(f)) { m += d; mx += x * d; my += y * d; mz += d * d / 2; }
+        return { m: m / g.k / g.k, x: mx / m, y: my / m, z: mz / m };
+      };
+      const U = union(), ub = fieldBox(U);
+      let d1 = p.d1;
+      if (p.autoT) d1 = Math.min(p.maxT, Math.max(6, Math.ceil(2 * (massOf(20).y - ub.y0) * Math.tan(p.stAng * D2R))));
+      const M = massOf(d1), base = pts(U).filter(([, y]) => y < ub.y0 + 0.6);
+      const sx0 = Math.min(...base.map(q => q[0])), sx1 = Math.max(...base.map(q => q[0])), h = Math.max(1, M.y - ub.y0);
+      const depthAt = Af && base.some(([x, y]) => { const { W, H, k, ox, oy } = g, i = Math.floor((x - ox) * k), r = Math.floor(H - (y - oy) * k); return Af.f[r * W + i] > 0; }) ? d1 : p.d2;
+      const ang = v => Math.atan2(v, h) / D2R;
+      const dirs = [['اليمين', 'Right', ang(sx1 - M.x)], ['اليسار', 'Left', ang(M.x - sx0)], ['الأمام', 'Front', ang(depthAt - M.z)], ['الخلف', 'Back', ang(M.z)]];
+      const weak = dirs.reduce((a, d) => (d[2] < a[2] ? d : a)), grams = Math.round(M.m / 1000 * 1.24 * 0.45);
+      const ok = weak[2] >= p.stAng, H_ = Math.round(ub.y1 - ub.y0), area = Math.round((sx1 - sx0) * depthAt);
+      const fix = ['الحل: زد السماكة، أو فعّل قص القاع ليصير الارتكاز أعرض، أو حرّك الإنجليزي بعكس جهة الميل.', 'Fix: make it thicker, cut a flat bottom for a wider footing, or move the English the other way.'];
+      KIT_FOUND.set('bilingual', { stand: [0, 1].map(l => [
+        (ok ? (l ? '✓ Stands steadily' : '✓ يقف بثبات') : (l ? `⚠ Stands, but a push to the ${weak[1].toLowerCase()} tips it over` : `⚠ يقف لكن أي دفعة نحو ${weak[0]} توقعه`))
+          + (l ? ` — ${H_} mm tall, about ${grams} g (PLA, normal infill), footing ${area} mm².` : ` — ارتفاعه ${H_} مم، الوزن التقريبي ${grams} غ (PLA بتعبئة عادية)، مساحة الارتكاز ${area} مم².`),
+        l ? `Tilt it takes before it falls (needed ${p.stAng}°):` : `زاوية الميل التي يتحملها قبل أن يسقط (المطلوب ${p.stAng}°):`,
+        ...dirs.map(d => `${d[2] >= p.stAng ? '✓' : '✗'} ${d[l]}: ${Math.max(0, d[2]).toFixed(0)}°`),
+        ...(ok ? [] : [fix[l]]),
+        p.autoT ? (l ? `Automatic thickness: ${d1} mm.` : `السماكة التلقائية: ${d1} مم.`) : '',
+      ].filter(Boolean).join('\n')) });
+      // ---- parts: the white is joined into the red and printed as one piece ----
+      const top = d1 + p.lift, mode = p.mode;
+      const red = Af && (over && mode === 'thru' ? S.subtract(Af, over) : Af);
+      const capH = Math.min(p.lift, p.d2 - 1);
       const white = Ef && S.merge([
-        Af ? S.extrude(S.offset(S.intersect(Ef, Af), SEAM), p.mode === 'thru' ? 0 : p.d1, top, p.foot) : null,
-        S.extrude(Af ? S.subtract(Ef, Af) : Ef, 0, Af ? p.d2 : top, p.foot),
-      ]);
+        over ? S.extrude(S.offset(over, SEAM), mode === 'thru' ? 0 : d1, top, p.foot) : null,
+        enOut ? S.extrude(enOut, Af && mode === 'cap' ? p.d2 - capH : 0, Af ? p.d2 : top, Af && mode === 'cap' ? 0 : p.foot) : null,
+      ].filter(Boolean));
+      const redGeo = red && S.merge([S.extrude(red, 0, d1, p.foot), Af && enOut && mode === 'cap' ? S.extrude(enOut, 0, p.d2 - capH + SEAM, p.foot) : null].filter(Boolean));
       return [
-        red && part('الاسم العربي', 'arabic', p.c1, S.extrude(red, 0, p.d1, p.foot)),
+        redGeo && part('الاسم العربي', 'arabic', p.c1, redGeo),
         white && part('الاسم الإنجليزي', 'english', p.c2, white),
       ].filter(Boolean);
     },

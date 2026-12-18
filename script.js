@@ -280,6 +280,11 @@ function controlEl(kit, c, v) {
     lab.className = 'btn';
     input = Object.assign(document.createElement('button'), { type: 'button', textContent: c.label[langIdx()] });
     lab.append(input);
+  } else if (c.type === 'report') {
+    // text the model works out on each build (e.g. how steadily it stands); filled by showWhen()
+    lab.className = 'report';
+    input = document.createElement('output');
+    lab.append(input);
   } else if (c.type === 'color') {
     lab.className = 'clr';
     input = Object.assign(document.createElement('input'), { type: 'color', value: v || c.auto?.() || '#000000' });
@@ -338,6 +343,7 @@ function showWhen() {
     if (c.when) $(`#k-${activeKit}-${c.k}`).closest('label').hidden = !c.when(p);
     // a colour left to the model shows what the model found (e.g. a colour from the picture)
     if (c.auto && !p[c.k]) { const v = c.auto(); if (v) $(`#k-${activeKit}-${c.k}`).value = v; }
+    if (c.type === 'report') $(`#k-${activeKit}-${c.k}`).textContent = c.text(KIT_FOUND.get(activeKit), p, langIdx()) ?? '';
   }
   // a whole tab can depend on the settings too (e.g. picture editing only for a picture)
   KITS[activeKit].tabs.forEach((tb, n) => {
@@ -1044,7 +1050,15 @@ if (!THREE) {
   // Uses the 2D outline: centre of mass (uniform material) vs the contact with the table.
   let standTimer = 0;
   function standTest() {
-    if (activeKit !== 'letterName') { showToast(t('stand.na')); return { status: 'na' }; }
+    if (activeKit !== 'letterName') {
+      // a model that works out its own standing report (e.g. the bilingual name) shows it in its panel
+      const c = kitControls(activeKit).find(x => x.k === 'standOn');
+      if (!c) { showToast(t('stand.na')); return { status: 'na' }; }
+      kitState[activeKit].standOn = kitState[activeKit].standOn ? 0 : 1;
+      renderKitPanel(KITS[activeKit].tabs.findIndex(tb => tb.c.includes(c)));
+      kitRebuild();
+      return { status: 'report', on: kitState[activeKit].standOn === 1 };
+    }
     const { s, dx, dy } = lastXf;
     const mm = p => ({ x: (p.x * s + dx) * UNIT_MM, y: (p.y * s + dy) * UNIT_MM });
     const polyStats = pts => {         // signed area and centroid (shoelace)

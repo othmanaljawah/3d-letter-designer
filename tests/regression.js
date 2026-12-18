@@ -582,6 +582,36 @@ window.runSuite = async function runSuite() {
     const otherOk = !$$('[data-kit] [data-k] option').some(o => o.value === 'kufi4');
     return (listed && defs && !bad.length && drawn !== fromFont && otherOk) || `listed ${listed}, defaults ${defs}, failed ${bad}, drawn ${drawn} vs font ${fromFont}, other list clean ${otherOk}`;
   });
+  await T('C28', 'Bilingual name: the original\'s tabs; the standing test reports four tilt angles; automatic thickness, the bottom cuts and the third white-layer mode work', async () => {
+    await pickModel($$('.mrow').findIndex(r => /اسم بلغتين/.test(r.textContent)));
+    const tabs = shownTabs().join('|');
+    const vis = k => !$(`[data-kit] [data-k="${k}"]`).closest('label').hidden;
+    const rotHidden = !vis('arRot');
+    await kitSet('stand', false); const rotShown = vis('arRot'); await kitSet('stand', true);
+    const get = async () => (await parse3MF(await press('#exp'))).meshes;
+    const m0 = await get(), red0 = m0.find(m => m.name === 'الاسم العربي');
+    // the standing test: a button shows the report, a second press hides it
+    const repHidden = !vis('standRep');
+    $('[data-kit] button[data-k="standOn"]').click(); await kitReady();
+    const rep = $('[data-kit] output[data-k="standRep"]').textContent, repShown = vis('standRep');
+    const fourDirs = ['اليمين', 'اليسار', 'الأمام', 'الخلف'].every(d => rep.includes(d)) && /زاوية الميل/.test(rep);
+    $('[data-kit] button[data-k="standOn"]').click(); await kitReady();
+    await kitSet('autoT', true); await kitSet('stAng', 30);
+    const deep = (await get()).find(m => m.name === 'الاسم العربي');
+    await kitSet('autoT', false); await kitSet('stAng', 15);
+    await kitSet('stand', false); await kitSet('tilt', 'N');
+    const flat0 = (await get()).find(m => m.name === 'الاسم العربي');
+    await kitSet('cutDesc', true);
+    const cutM = (await get()).find(m => m.name === 'الاسم العربي');
+    await kitSet('cutDesc', false); await kitSet('stand', true); await kitSet('tilt', 'L');
+    await kitSet('mode', 'cap');
+    const capOk = (await get()).length === 2;
+    await kitSet('mode', 'thru');
+    await pickModel(DEF);
+    const ok = tabs.startsWith('الأسماء|التركيب|السماكة والثبات|الألوان') && rotHidden && rotShown && m0.length === 2 && repHidden && repShown && fourDirs
+      && deep.z > red0.z + 2 && cutM.y < flat0.y - 1 && capOk;
+    return ok || `tabs ${tabs}; manual turn hidden ${rotHidden} shown ${rotShown}; parts ${m0.length}; report hidden ${repHidden} shown ${repShown} four ${fourDirs}; depth ${red0.z.toFixed(1)} → ${deep.z.toFixed(1)}; height ${flat0.y.toFixed(1)} → cut ${cutM.y.toFixed(1)}; cap ${capOk}`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;
