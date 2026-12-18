@@ -1948,6 +1948,7 @@ const GROUP_D_KITS = {
       tab('المقاس', 'Size',
         rng('W', 'عرض الشريحة (مم)', 'Slice width (mm)', 134, 110, 150),
         rng('t', 'سماكة الشريحة (مم)', 'Slice thickness (mm)', 1, 1, 1.6, 0.1),
+        rng('nd', 'عمق الرقم (مم، تبقى تحته 0.4 مم على الأقل)', 'Number depth (mm, at least 0.4 mm stays under it)', 0.6, 0.3, 1.2, 0.1),
         chk('window', 'نافذة على شكل قوس مدبب محفورة في الشريحة', 'Pointed-arch window engraved on the slice', true),
         chk('twoTone', 'الرقم بلون ثانٍ (الطبقة السفلية بلون الإطار)', 'Number in a second colour (lower layer in the frame colour)', true)),
       PRINT_TAB,
@@ -1969,7 +1970,8 @@ const GROUP_D_KITS = {
       // their own grid at about 0.3 mm, which keeps 30 of them quick to build.
       const gs = S.grid({ x0: -W / 2 - 2, y0: -H / 2 - 2, x1: W / 2 + 2, y1: H / 2 + 2 }, 600);
       const slice = S.draw(gs, c => pointedArch(c, W, H));
-      const lower = S.extrude(slice, 0, p.t / 2, p.foot);
+      const zc = Math.max(0.4, p.t - p.nd);                          // where the engraving's floor is
+      const lower = S.extrude(slice, 0, zc, p.foot);
       const win = p.window && S.subtract(S.draw(gs, c => pointedArch(c, W * 0.42, H * 0.36, H * 0.2)), S.draw(gs, c => pointedArch(c, W * 0.42 - 3, H * 0.36 - 3, H * 0.2 - 0.3)));
       const days = p.slices === 'one' ? [p.day] : Array.from({ length: 30 }, (_, i) => i + 1);
       const cols = days.length > 1 ? 6 : 1, x0 = W / 2 + rim + 10 + W / 2, rows = Math.ceil(days.length / cols);
@@ -1978,7 +1980,7 @@ const GROUP_D_KITS = {
         if (i) await new Promise(r => setTimeout(r));            // let the page respond between slices
         const num = fit(S, String(d).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]), 'cairo', H * 0.24, W * 0.6);
         const mark = S.draw(gs, c => num.draw(c, 0, -H * 0.18));
-        const upper = S.extrude(S.subtract(slice, win ? S.union(mark, win) : mark), p.t / 2 - SEAM, p.t);
+        const upper = S.extrude(S.subtract(slice, win ? S.union(mark, win) : mark), zc - SEAM, p.t);
         // laid out in rows of six beside the frame, day 1 at the top left
         const at = g2 => g2?.translate(x0 + (i % cols) * (W + 8), ((rows - 1) / 2 - Math.floor(i / cols)) * (H + 8), 0);
         const name = `الشريحة ${d}`, file = `slice-${String(d).padStart(2, '0')}`;
