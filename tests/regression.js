@@ -513,6 +513,25 @@ window.runSuite = async function runSuite() {
     await kitSet('mode', 'letter'); await pickModel(DEF);
     return (n2 === n0 + 2 && coloured && moved && n1 === n0 + 1) || `parts ${n0} → ${n2} → ${n1}, colours in file ${coloured}, moved up ${moved}`;
   });
+  await T('C24', 'Name keychain: each style shows its own controls and starts from its own values; sticker letters stand above the base; a one-side symbol goes opposite the loop', async () => {
+    await pickModel($$('.mrow').findIndex(r => /ميدالية الاسم/.test(r.textContent)));
+    const vis = k => $(`[data-kit] [data-k="${k}"]`)?.closest('label')?.checkVisibility();
+    const classic = vis('font') && !vis('bfont') && vis('sym') && !vis('caps') && !vis('puff');
+    await kitSet('style', 'puffy');
+    const puffy = vis('bfont') && !vis('font') && !vis('sym') && vis('puff') && !vis('bold') && $('[data-kit] [data-k="relief"]').value === '2';
+    await kitSet('style', 'sticker');
+    const sticker = $('[data-kit] [data-k="caps"]').checked && vis('bold') && !vis('puff');
+    const ms = (await parse3MF(await press('#exp'))).meshes, nm = ms.find(m => m.name === 'الاسم');
+    const raised = nm && Math.abs(nm.z - 1.2) < 0.05 && nm.z0 > 2;
+    await kitSet('style', 'classic'); await kitSet('sym', 'heart'); await kitSet('ring', 'right');
+    const w1 = (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'القاعدة').x;
+    await kitSet('where', 'both');
+    const w2 = (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'القاعدة').x;
+    await kitSet('where', 'one'); await kitSet('sym', 'none'); await kitSet('ring', 'left');
+    await pickModel(DEF);
+    // with one symbol the base is narrower than with two: the loop sits against the name, not a missing symbol
+    return (classic && puffy && sticker && raised && w1 < w2 - 10) || `classic ${classic}, puffy ${puffy}, sticker ${sticker}, raised ${raised} (${nm && nm.z.toFixed(2)}), widths ${w1?.toFixed(1)} / ${w2?.toFixed(1)}`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;

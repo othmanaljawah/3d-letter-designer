@@ -29,7 +29,7 @@ Shared: 21 plate outlines and 32 symbols (the original offers 26 symbols; ours, 
 | # | Model | Not built from the original's controls |
 |---|---|---|
 | 4 | Phone grip disc | — (the original has the same on/off recess) |
-| 7 | Name keychain | Each style's own set of sliders (one shared set here). Built: letters-only body with link width and joining bar |
+| 7 | Name keychain | Fonts not bundled yet: Mada (classic); Baloo, Lilita, Chewy, Baloo Bhaijaan (puffy and sticker). Built: each style's own set of controls and starting values (classic: Arabic fonts, stroke, symbol; puffy and sticker: capitals, rounded fonts, puff or bolding, letters raised above the base); letters-only body with link width and joining bar for classic |
 | 8 | Plaque with shapes | — |
 | 10 | Plant markers | — (12 names in 2 columns are taller than most beds; the size check says so) |
 | 11 | Calligraphy plaque | The phrase list is our own six phrases. Built: print expansion compensation |

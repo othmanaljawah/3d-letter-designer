@@ -119,10 +119,11 @@ const PLATES = {
   scallop8: ['وردة', 'Flower'], flower12: ['زهرة ١٢ بتلة', '12-petal flower'], house: ['بيت', 'House'],
   bubble: ['فقاعة كلام', 'Speech bubble'], leaf: ['ورقة شجر', 'Leaf'], tag: ['بطاقة تعليق', 'Tag'],
 };
+const isClassic = p => p.style === 'classic', notClassic = p => p.style !== 'classic';
 const plateSel = (k, ar, en, def, keys) => sel(k, ar, en, def, keys.map(x => [x, ...PLATES[x]]));
 const STYLES = [['classic', 'كلاسيكي: اسم بارز على قاعدة', 'Classic: raised name on a base'],
-  ['puffy', 'منفوخ: حروف سميكة ومستديرة', 'Puffy: thick rounded letters'],
-  ['sticker', 'ستيكر: الاسم والقاعدة بنفس الارتفاع', 'Sticker: name flush with the base']];
+  ['puffy', 'فقاعي منفوخ (حروف مدوّرة كاملة)', 'Puffy bubble (fully rounded letters)'],
+  ['sticker', 'ستيكر مسطّح (قاعدة بيضاء وحروف ملونة)', 'Flat sticker (white base, coloured letters)']];
 // Text h mm high, narrowed to maxW if it is wider; null when empty.
 function fit(S, text, font, h, maxW, o = {}) {
   const t = (text ?? '').trim();
@@ -148,13 +149,15 @@ async function nameTag(S, o) {
   const N = S.textItem(name, o.font, { height: o.size, spacing: o.spacing });
   const drop = /[\u0600-\u06FF]/.test(name) && name.length > 1 ? o.drop ?? 0 : 0;
   const symS = o.sym && o.sym !== 'none' ? o.size * o.symPct / 100 : 0;
-  const gap = 1.5 + grow, sides = symS ? (o.where === 'both' ? [-1, 1] : [1]) : [];
+  const gap = 1.5 + grow, sides = symS ? (o.where === 'both' ? [-1, 1] : [o.ring === 'right' ? -1 : 1]) : [];
   const halfW = N.w / 2 + (symS ? gap + symS : 0), halfH = Math.max(N.h, symS) / 2;
   const lettersOnly = o.body === 'letters' && !o.clip, margin = (lettersOnly ? o.link : o.margin) + puff, clip = o.clip;
   const R = clip ? 0 : o.hr + o.wall, hole = o.hr;
   const where = clip ? 'none' : o.ring;
+  // each side reaches as far as the name, plus the symbol if one is on that side (the loop sits against it)
+  const sideW = sd => N.w / 2 + (sides.includes(sd) ? gap + symS : 0);
   const rc = where === 'none' ? null : where === 'top' ? [0, halfH + grow + margin + R * 0.55]
-    : [(where === 'right' ? 1 : -1) * (halfW + grow + margin + R * 0.55), 0];
+    : [(where === 'right' ? 1 : -1) * (sideW(where === 'right' ? 1 : -1) + grow + margin + R * 0.55), 0];
   const ex = halfW + grow + margin + 2 * R + 3, ey = halfH + grow + margin + 2 * R + 3 + drop;
   const g = S.grid({ x0: -ex, y0: -ey, x1: ex, y1: ey });
   // Arabic fonts like Ruqaa climb or fall along a word: measure the slope of the ink
@@ -191,11 +194,7 @@ async function nameTag(S, o) {
   if (rc) {
     base = S.subtract(S.union(base, S.circle(g, rc[0], rc[1], R)), S.circle(g, rc[0], rc[1], hole));
   }
-  const T = o.T, top = T + o.relief * (o.style === 'puffy' ? 1.6 : 1);
-  if (o.style === 'sticker') {
-    return [part(o.labels[0], 'base', o.c1, S.extrude(S.subtract(base, Tf), 0, T, o.foot)),
-      part(o.labels[1], 'name', o.c2, S.extrude(Tf, 0, T, o.foot))].filter(Boolean);
-  }
+  const T = o.T, top = T + o.relief;
   return [part(o.labels[0], 'base', o.c1, S.extrude(base, 0, T, o.foot)),
     part(o.labels[1], 'name', o.c2, S.extrude(Tf, T - SEAM, top))].filter(Boolean);
 }
@@ -293,31 +292,37 @@ const PLATE_KITS = {
     nameKey: 'name',
     tabs: [
       tab('الكتابة', 'Text',
-        sel('style', 'الستايل', 'Style', 'classic', STYLES),
+        // each style has its own set of controls; picking one puts in that style's own starting values
+        { ...sel('style', 'الستايل', 'Style', 'classic', STYLES), presets: {
+          classic: { bold: 0.6, spacing: 0, relief: 0.8, margin: 2, T: 3, hr: 2.2, c1: '#1b2a41', c2: '#ffffff' },
+          puffy: { caps: false, size: 18, puff: 0.6, spacing: 0.03, relief: 2, margin: 3, T: 2.4, hr: 2.4, c1: '#f4f1ea', c2: '#f48fb1' },
+          sticker: { caps: true, size: 18, bold: 0.6, spacing: 0.03, relief: 1.2, margin: 3, T: 2.4, hr: 2.4, c1: '#ffffff', c2: '#f48fb1' } } },
         txt('name', 'الاسم', 'Name', 'نورة', 20),
-        chk('caps', 'حروف إنجليزية كبيرة', 'Latin capitals', false),
-        font('font', 'الخط', 'Font', 'ruqaa', ['ruqaa', 'rakkas', 'lalezar', 'marhey', 'lemonada', 'pacifico', 'lobster', 'fredoka', 'titan']),
-        rng('size', 'ارتفاع الحروف (مم)', 'Letter height (mm)', 18, 10, 40),
-        rng('bold', 'تسميك الحروف (مم)', 'Letters bolder by (mm)', 0.3, 0, 2, 0.1),
-        rng('puff', 'النفخ في الستايل المنفوخ (مم)', 'Puff in the puffy style (mm)', 1, 0, 3, 0.1),
+        { ...chk('caps', 'حروف إنجليزية كبيرة (CAPITAL)', 'Latin capitals', false), when: notClassic },
+        { ...font('font', 'الخط', 'Font', 'ruqaa', ['ruqaa', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'rakkas']), when: isClassic },
+        { ...font('bfont', 'الخط', 'Font', 'fredoka', ['fredoka', 'titan', 'lemonada', 'marhey', 'lalezar']), when: notClassic },
+        rng('size', 'ارتفاع الحروف (مم) — يكبر الاسم والميدالية معه', 'Letter height (mm) — the name and the medallion grow with it', 18, 8, 60),
+        { ...rng('bold', 'سمك خط الاسم / تسميك الحروف (مم)', 'Name stroke / letters bolder by (mm)', 0.6, 0, 2, 0.1), when: p => p.style !== 'puffy' },
+        { ...rng('puff', 'نفخ الحروف (مم)', 'Letter puff (mm)', 0.6, 0, 3, 0.1), when: p => p.style === 'puffy' },
         rng('spacing', 'المسافة بين الحروف', 'Letter spacing', 0, -0.05, 0.3, 0.01),
-        symSel('sym', 'رمز بجانب الاسم', 'Symbol beside the name', 'none'),
-        sel('where', 'مكان الرمز', 'Symbol position', 'one', [['one', 'جهة واحدة', 'One side'], ['both', 'الجهتين', 'Both sides']]),
-        rng('symPct', 'حجم الرمز % من الحروف', 'Symbol size, % of the letters', 80, 40, 140, 5)),
+        { ...symSel('sym', 'رمز بجانب الاسم', 'Symbol beside the name', 'none'), when: isClassic },
+        { ...sel('where', 'مكان الرمز', 'Symbol position', 'one', [['one', 'جهة واحدة (عكس الحلقة)', 'One side (opposite the loop)'], ['both', 'الجهتين', 'Both sides']]), when: isClassic },
+        { ...rng('symPct', 'حجم الرمز % من الحروف', 'Symbol size, % of the letters', 80, 40, 140, 5), when: isClassic }),
       tab('الشكل', 'Shape',
         rng('T', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 3, 1.6, 5, 0.1),
-        sel('body', 'جسم الميدالية', 'Body', 'base', [['base', 'قاعدة تتبع الحروف + حلقة', 'Base following the letters + loop'], ['letters', 'الحروف فقط + حلقة', 'Letters only + loop']]),
-        { ...rng('margin', 'هامش القاعدة حول الحروف (مم)', 'Base margin round the letters (mm)', 2, 1, 5, 0.1), when: p => p.body !== 'letters' },
-        { ...rng('link', 'عرض الربط حول الحروف (مم)', 'Link width round the letters (mm)', 1, 0, 3, 0.1), when: p => p.body === 'letters' },
-        { ...chk('bar', 'شريط يربط الحروف والنقاط', 'A bar joining the letters and dots', true), when: p => p.body === 'letters' },
-        rng('relief', 'بروز الاسم (مم)', 'Name relief (mm)', 0.8, 0.3, 2.5, 0.1),
-        sel('ring', 'مكان الحلقة', 'Loop position', 'left', [['left', 'يسار', 'Left'], ['top', 'فوق', 'Top'], ['right', 'يمين', 'Right'], ['none', 'بدون', 'None']]),
-        rng('hr', 'نصف قطر الثقب (مم)', 'Hole radius (mm)', 2.2, 1.5, 3.5, 0.1),
-        rng('wall', 'سماكة جدار الحلقة (مم)', 'Loop wall (mm)', 2, 1.2, 4, 0.1)),
+        { ...sel('body', 'جسم الميدالية', 'Body', 'base', [['base', 'قاعدة تتبع الحروف + حلقة', 'Base following the letters + loop'], ['letters', 'الحروف فقط + حلقة', 'Letters only + loop']]), when: isClassic },
+        { ...rng('margin', 'عرض الحافة حول الحروف (مم)', 'Edge round the letters (mm)', 2, 1, 6, 0.1), when: p => p.style !== 'classic' || p.body !== 'letters' },
+        { ...rng('link', 'عرض الربط حول الحروف (مم)', 'Link width round the letters (mm)', 1, 0, 3, 0.1), when: p => isClassic(p) && p.body === 'letters' },
+        { ...chk('bar', 'شريط يربط الحروف والنقاط', 'A bar joining the letters and dots', true), when: p => isClassic(p) && p.body === 'letters' },
+        rng('relief', 'ارتفاع الحروف فوق القاعدة (مم)', 'Letters above the base (mm)', 0.8, 0.3, 4, 0.1),
+        sel('ring', 'مكان الحلقة', 'Loop position', 'left', [['left', 'يسار', 'Left'], ['top', 'فوق بالنص', 'Top, centred'], ['right', 'يمين', 'Right'], ['none', 'بدون', 'None']]),
+        rng('hr', 'نصف قطر فتحة الحلقة (مم)', 'Loop hole radius (mm)', 2.2, 1.5, 4, 0.1),
+        { ...rng('wall', 'سماكة جدار الحلقة (مم)', 'Loop wall (mm)', 2, 1.2, 4, 0.1), when: isClassic }),
       tab('الألوان', 'Colours', col('c1', 'القاعدة', 'Base', '#1b2a41'), col('c2', 'الاسم', 'Name', '#ffffff')),
       PRINT_TAB,
     ],
-    build: (p, S) => nameTag(S, { ...p, labels: ['القاعدة', 'الاسم'] }),
+    // puffy and sticker use their own font list, no symbol, and a base following the letters
+    build: (p, S) => nameTag(S, { ...p, labels: ['القاعدة', 'الاسم'], ...(isClassic(p) ? { caps: false } : { font: p.bfont, sym: 'none', body: 'base' }) }),
   },
 
   // «لوحة وأشكال»: a plate in one of many shapes with two lines of text and a symbol.
