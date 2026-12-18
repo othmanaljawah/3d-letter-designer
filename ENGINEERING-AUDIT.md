@@ -129,7 +129,7 @@ Status values: Identified · Under Investigation · Fix Proposed · In Progress 
 | QA-01 | Low | F17 (tashkeel) failed once in an earlier round, then passed on rerun | **Identified** | Has not recurred in the 4 full runs this round |
 | QA-02 | Medium | Only Chromium was tested. No Firefox, Safari, real phones or screen readers | **Identified** | Needs those environments |
 | ARC-01 | Low | `script.js` (1054 lines) mixes DOM wiring with the three.js viewer and export assembly | **Fix Proposed** | See §9. Not done this round, because the rules ask for approval before restructuring |
-| ARC-02 | Medium | No version control, linting or CI. The suite ran only by hand in the browser | **Verified** (git + runner); CI and linting still open | `git init` on `main`, first commit made. `npm test` (`tests/run.mjs` + dev dependency `playwright-core` 1.66.1) serves the site, runs the suite in headless Chrome or Edge at 1366×768 and 390×844, and exits 1 on any failed check, page error or HTTP error. EXEC: two clean runs on Chrome, one on Edge; a copy with one template value changed failed C02 and exited 1 |
+| ARC-02 | Medium | No version control, linting or CI. The suite ran only by hand in the browser | **Verified** (git + runner); CI workflow added but not yet run on GitHub; linting open | `git init` on `main`, first commit made. `npm test` (`tests/run.mjs` + dev dependency `playwright-core` 1.66.1) serves the site, runs the suite in headless Chrome or Edge at 1366×768 and 390×844, and exits 1 on any failed check, page error or HTTP error. EXEC: two clean runs on Chrome, one on Edge; a copy with one template value changed failed C02 and exited 1 |
 
 ## 6. Security review (CODE + EXEC)
 
@@ -186,7 +186,7 @@ Only tested areas are scored. Score = applicable automated checks passing, plus 
    - the content of the three empty tabs (PRD-02);
    - confirm the printer sizes (DATA-01).
 2. **Done:** three.js and fonts self-hosted, CSP added (SEC-01 to SEC-03). **Left:** add `frame-ancestors 'none'` as a hosting header once you choose a host (SEC-07).
-3. **Done:** git and the headless runner (ARC-02). **Left:** run `npm test` in CI (e.g. GitHub Actions) once the repository has a remote.
+3. **Done:** git, the headless runner, and a GitHub Actions workflow (`.github/workflows/test.yml`: Ubuntu, Node 22, `npm ci` + `npm test`, actions pinned to commits, read-only permissions) (ARC-02). **Left:** push to GitHub and confirm the first run passes there; it has only been run locally (Windows, same steps).
 4. **Optional:** split out `viewer.js` (ARC-01); test on Firefox, Safari and a real phone (QA-02).
 
 ## 12. Conclusion

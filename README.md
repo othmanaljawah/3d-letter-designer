@@ -15,7 +15,7 @@ Then open http://localhost:5173. Any static file server works too. Opening `inde
 npm install
 npm test
 ```
-`npm test` serves the site, opens it in headless Chrome (or Edge if Chrome is missing) at 1366×768 and 390×844, runs `tests/regression.js`, and exits with code 1 if any check fails. Use `npm run test:desktop` or `npm run test:phone` for one size, and add `-- --headed` to watch it. Downloads made by the tests are intercepted, so nothing is saved.
+`npm test` serves the site, opens it in headless Chrome (or Edge if Chrome is missing) at 1366×768 and 390×844, runs `tests/regression.js`, and exits with code 1 if any check fails. Use `npm run test:desktop` or `npm run test:phone` for one size, and add `-- --headed` to watch it. Downloads made by the tests are intercepted, so nothing is saved. On GitHub, `.github/workflows/test.yml` runs the same `npm test` on every push and pull request.
 
 ## Layout
 

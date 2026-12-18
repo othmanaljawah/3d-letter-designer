@@ -1,0 +1,35 @@
+# Runs the regression suite (tests/regression.js) in headless Chrome at a desktop
+# and a phone size, on every push and pull request. Same command as locally: npm test.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Read-only: the job only checks out code and runs tests.
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04   # has Google Chrome preinstalled; tests/run.mjs uses it
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to exact commits (tag in the comment) so they can't change under us.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
