@@ -736,7 +736,7 @@ if (!THREE) {
     const gen = ++kitGen, kit = activeKit;
     dimsOut.textContent = t('model.building');
     let parts;
-    try { parts = await KITS[kit].build({ ...kitState[kit] }, SH); }
+    try { parts = await KITS[kit].build({ ...kitState[kit], _bed: currentPrinter().bed }, SH); }
     catch (err) { if (!err.kitMsg) console.error(err); if (gen === kitGen) { showToast(t(err.kitMsg ?? 'model.buildFail')); describe(); } return; }
     if (gen !== kitGen || kit !== activeKit) { parts.forEach(x => x.geometry.dispose()); return; }
     const b = new THREE.Box3();
@@ -1003,6 +1003,7 @@ if (!THREE) {
   }
   const onPrinter = () => {
     updateSettings({ printer: printerSel.value });
+    if (activeKit === 'carPlate') kitNow();        // a big plate is split to fit the chosen bed
     describe();
     if (activeKit !== 'letterName') { showToast(fitOut.textContent); return; }
     const f = fitCheck();
@@ -1169,7 +1170,7 @@ if (!THREE) {
     if (kitTimer) await kitNow(); else await kitBuilding;
     const kit = KITS[activeKit], p = kitState[activeKit];
     let parts = kitParts;
-    if (opts.name !== undefined && kit.nameKey) parts = await kit.build({ ...p, [kit.nameKey]: opts.name }, SH);
+    if (opts.name !== undefined && kit.nameKey) parts = await kit.build({ ...p, [kit.nameKey]: opts.name, _bed: currentPrinter().bed }, SH);
     if (!parts.length) throw new Error('empty model');
     const notes = [];
     if (opts.name === undefined && !fitCheck(kitPlate()).fits) notes.push(t('dl.tooBig'));

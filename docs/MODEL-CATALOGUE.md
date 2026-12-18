@@ -24,7 +24,7 @@ Build groups (how far each is from what this copy already does: an extruded lett
 
 ### Group B: flat plates with text and symbols
 
-Shared: 21 plate outlines and 17 symbols (the original offers 26 symbols; ours are drawn from scratch: heart, star, crescent, crescent and star, sun, crown, gem, flower, leaf, seedling, cloud, drop, music note, paw, sparkle, house, lantern).
+Shared: 21 plate outlines and 32 symbols (the original offers 26 symbols; ours, 32, are drawn from scratch: heart, star, crescent, crescent and star, sun, crown, gem, flower, leaf, seedling, cloud, drop, music note, paw, sparkle, house, lantern, fork and knife, Wi-Fi, phone handset, map pin, palm, eight-point star, butterfly, bow, tulip, plane, book, coffee cup, game controller, ball, chat bubble).
 
 | # | Model | Not built from the original's controls |
 |---|---|---|
@@ -46,8 +46,8 @@ The QR code is made by our own encoder (`qr.js`: byte mode, UTF-8, versions 1–
 
 | # | Model | Not built from the original's controls |
 |---|---|---|
-| 6 | QR plaque | 8 ready-made sets instead of 18; the caption is typed (no preset caption list); 5 border styles instead of 11; logo symbols are our 17, not 25; the stand's base is the plate's colour |
-| 9 | Car-plate keychain | Saudi sport plate; plate-size presets (width and height are sliders); split-if-bigger-than-the-bed; typing mode for letters (Saudi letters are typed in Arabic and the Latin twins are added); free Arabic and English text; Qatar's top text; Arabic letter order (each Arabic letter is always over its Latin twin); drawn-vs-font digits; thin digits; KSA vertical text (always vertical); "real plate glyphs"; strip gap; tab height, corner radius, extra length, black edge, mounting holes; the two-tab and ring-with-extra keyrings |
+| 6 | QR plaque | Logo symbols are ours, not the original's drawings. Built: the 20 ready-made sets, the ready caption list, a separate caption font, the 11 border styles, the stand's own colour |
+| 9 | Car-plate keychain | Drawn-vs-font Arabic digits and "real plate glyphs" (both copy the original's reference picture, so they are left out: digits always come from the font); the original's own font lists (ours are 6 Latin and 6 Arabic fonts); the plate-size presets set the height ratio only. Built: Saudi sport plate, size presets, width up to 520 with splitting into pieces that fit the chosen printer plus back pieces to glue across the joins, Arabic/Latin/free typing with separate-letter boxes, Qatar and Kuwait top text, Arabic letter order, thinner digits, KSA position, divider gap, frame inset and height, two tabs, corner loop with an arm, edge round the hole and loop, mounting holes |
 
 The plates are simplified look-alikes for a keychain, not copies of real plates: no national emblems, and the side strip has a plain circle or triangle mark.
 

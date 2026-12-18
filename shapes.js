@@ -130,6 +130,45 @@ const SYMBOL_PATHS = {
   chat: c => { ell(c, 0, 0.07, 0.47, 0.36); poly(c, [[-0.3, -0.12], [-0.38, -0.46], [-0.05, -0.24]]); cut(c, () => [-0.2, 0, 0.2].forEach(x => disc(c, x, 0.07, 0.065))); },
   camera: c => { rrect(c, 0, -0.06, 0.94, 0.62, 0.1); rrect(c, -0.1, 0.28, 0.32, 0.14, 0.04); cut(c, () => disc(c, 0, -0.06, 0.21)); disc(c, 0, -0.06, 0.12); },
   pin: c => { disc(c, 0, 0.14, 0.32); poly(c, [[-0.28, 0.02], [0.28, 0.02], [0, -0.5]]); cut(c, () => disc(c, 0, 0.14, 0.13)); },
+  // more symbols, drawn plainly
+  forkKnife: c => {
+    rrect(c, -0.2, -0.16, 0.09, 0.66, 0.04); rrect(c, -0.2, 0.17, 0.3, 0.1, 0.04);
+    [-0.32, -0.2, -0.08].forEach(x => rrect(c, x, 0.34, 0.06, 0.3, 0.03));
+    rrect(c, 0.2, -0.2, 0.1, 0.6, 0.05); poly(c, [[0.14, 0.06], [0.14, 0.5], [0.3, 0.3], [0.3, 0.06]]);
+  },
+  wifi: c => {
+    disc(c, 0, -0.36, 0.08); c.save(); c.strokeStyle = '#fff'; c.lineWidth = 0.1; c.lineCap = 'round';
+    for (const r of [0.24, 0.46, 0.68]) { c.beginPath(); c.arc(0, -0.36, r, Math.PI * 0.27, Math.PI * 0.73); c.stroke(); }
+    c.restore();
+  },
+  handset: c => {
+    c.save(); c.strokeStyle = '#fff'; c.lineWidth = 0.17; c.beginPath(); c.arc(0.16, 0, 0.38, Math.PI * 0.62, Math.PI * 1.38); c.stroke(); c.restore();
+    ell(c, -0.02, 0.33, 0.17, 0.1, -0.5); ell(c, -0.02, -0.33, 0.17, 0.1, 0.5);
+  },
+  star8: c => poly(c, starPts(8, 0.5, 0.36)),
+  bow: c => { poly(c, [[0, 0], [-0.5, 0.28], [-0.5, -0.28]]); poly(c, [[0, 0], [0.5, 0.28], [0.5, -0.28]]); disc(c, 0, 0, 0.11); poly(c, [[-0.05, 0], [-0.24, -0.48], [-0.1, -0.48], [0.02, -0.1]]); poly(c, [[0.05, 0], [0.24, -0.48], [0.1, -0.48], [-0.02, -0.1]]); },
+  plane: c => {
+    rrect(c, 0, 0, 0.12, 0.96, 0.06);
+    poly(c, [[0, 0.2], [0.5, -0.04], [0.5, -0.13], [0, 0.0], [-0.5, -0.13], [-0.5, -0.04]]);
+    poly(c, [[0, -0.3], [0.2, -0.44], [0.2, -0.5], [0, -0.42], [-0.2, -0.5], [-0.2, -0.44]]);
+  },
+  book: c => { poly(c, [[-0.5, 0.34], [-0.04, 0.28], [-0.04, -0.36], [-0.5, -0.3]]); poly(c, [[0.5, 0.34], [0.04, 0.28], [0.04, -0.36], [0.5, -0.3]]); },
+  coffee: c => {
+    rrect(c, -0.08, -0.04, 0.6, 0.52, 0.12); rrect(c, 0, -0.42, 0.92, 0.08, 0.04);
+    c.save(); c.strokeStyle = '#fff'; c.lineWidth = 0.08; c.beginPath(); c.arc(0.26, -0.02, 0.14, -Math.PI / 2, Math.PI / 2); c.stroke(); c.restore();
+    [-0.2, 0.04].forEach(x => rrect(c, x, 0.38, 0.06, 0.18, 0.03));
+  },
+  ball: c => { disc(c, 0, 0, 0.48); cut(c, () => { c.lineWidth = 0.05; c.beginPath(); ngon(5, 0.16, Math.PI / 2).forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); ngon(5, 0.16, Math.PI / 2).forEach(([x, y]) => { c.beginPath(); c.moveTo(x, y); c.lineTo(x * 3, y * 3); c.stroke(); }); }); },
+  tulip: c => {
+    ell(c, 0, 0.1, 0.25, 0.17); poly(c, [[-0.25, 0.08], [-0.3, 0.44], [-0.1, 0.27], [0, 0.46], [0.1, 0.27], [0.3, 0.44], [0.25, 0.08]]);
+    rrect(c, 0, -0.24, 0.06, 0.52, 0.03); ell(c, 0.15, -0.26, 0.16, 0.06, 0.6);
+  },
+  palm: c => {
+    poly(c, [[-0.06, -0.5], [0.07, -0.5], [0.06, 0.12], [-0.01, 0.12]]);
+    for (const a of [0.25, 0.85, 1.6, 2.3, 2.9]) ell(c, 0.03 + 0.24 * Math.cos(a), 0.16 + 0.17 * Math.sin(a), 0.26, 0.07, a);
+  },
+  butterfly: c => { ell(c, -0.24, 0.14, 0.24, 0.18, -0.5); ell(c, 0.24, 0.14, 0.24, 0.18, 0.5); ell(c, -0.18, -0.2, 0.17, 0.13, 0.5); ell(c, 0.18, -0.2, 0.17, 0.13, -0.5); rrect(c, 0, 0, 0.07, 0.6, 0.035); },
+  gamepad: c => { rrect(c, 0, 0, 0.96, 0.5, 0.25); cut(c, () => { rrect(c, -0.24, 0, 0.22, 0.07, 0.01); rrect(c, -0.24, 0, 0.07, 0.22, 0.01); disc(c, 0.2, 0.06, 0.055); disc(c, 0.31, -0.05, 0.055); }); },
 };
 export const SYMBOL_KEYS = Object.keys(SYMBOL_PATHS);
 // Symbol of size s mm at each [cx, cy] (several at once, all in one field).
