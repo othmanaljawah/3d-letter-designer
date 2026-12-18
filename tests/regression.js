@@ -385,8 +385,8 @@ window.runSuite = async function runSuite() {
     };
     const bad = [];
     // [row, parts]: letter-and-name group, flat plates, QR plaque and car plate, then group D
-    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 2], [4, 3], [7, 2], [8, 4], [10, 2], [11, 3], [13, 4], [20, 4], [26, 3], [27, 2], [28, 3], [31, 4], [6, 4], [9, 4],
-      [1, 4], [2, 3], [12, 3], [15, 3], [16, 4], [18, 3], [19, 4], [21, 3], [22, 2], [23, 1], [24, 2], [25, 1], [29, 4], [30, 62], [32, 2]]) {
+    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 3], [4, 3], [7, 2], [8, 3], [10, 2], [11, 4], [13, 4], [20, 4], [26, 3], [27, 2], [28, 3], [31, 4], [6, 4], [9, 4],
+      [1, 4], [2, 3], [12, 4], [15, 3], [16, 4], [18, 3], [19, 5], [21, 3], [22, 2], [23, 1], [24, 2], [25, 1], [29, 4], [30, 62], [32, 2]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
       const ms = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && ms.push(o));
@@ -611,6 +611,29 @@ window.runSuite = async function runSuite() {
     const ok = tabs.startsWith('الأسماء|التركيب|السماكة والثبات|الألوان') && rotHidden && rotShown && m0.length === 2 && repHidden && repShown && fourDirs
       && deep.z > red0.z + 2 && cutM.y < flat0.y - 1 && capOk;
     return ok || `tabs ${tabs}; manual turn hidden ${rotHidden} shown ${rotShown}; parts ${m0.length}; report hidden ${repHidden} shown ${repShown} four ${fourDirs}; depth ${red0.z.toFixed(1)} → ${deep.z.toFixed(1)}; height ${flat0.y.toFixed(1)} → cut ${cutM.y.toFixed(1)}; cap ${capOk}`;
+  });
+  await T('C29', 'Matched to the reference: font lists, newborn backing body, letter keychain stroke controls and two-piece mode, big letter style tabs', async () => {
+    const K = await import('../kits.js'), D = await import('../data.js');
+    const badFonts = Object.entries(K.KITS).flatMap(([kit, def]) => def.tabs.flatMap(tb => tb.c)
+      .filter(c => c.type === 'font' && (!c.opts.every(f => D.FONTS[f]) || !c.opts.includes(c.def))).map(c => `${kit}.${c.k}`));
+    const get = async () => (await parse3MF(await press('#exp'))).meshes;
+    const vis = k => !$(`[data-kit] [data-k="${k}"]`).closest('label').hidden;
+    await pickModel($$('.mrow').findIndex(r => /لوحة مواليد/.test(r.textContent)));
+    const nb = await get(), body = nb.find(m => m.name === 'جسم الاسم'), face = nb.find(m => m.name === 'الاسم');
+    const nbOk = nb.length === 4 && body && face && Math.abs(body.y - 20) < 0.3 && Math.abs(face.y - 2.5) < 0.3 && body.x > face.x + 3;
+    await pickModel($$('.mrow').findIndex(r => /ميدالية حرف واسم/.test(r.textContent)));
+    await kitSet('up', 2); const thick = (await get()).find(m => m.name === 'الحرف');
+    await kitSet('up', -2); const thin = (await get()).find(m => m.name === 'الحرف');
+    await kitSet('up', -0.35);
+    const gapHidden = !vis('gap'); await kitSet('pmode', 'two'); const gapShown = vis('gap');
+    const two = await get(), letter2 = two.find(m => m.name === 'الحرف'), back2 = two.find(m => m.name === 'خلفية الاسم');
+    await kitSet('pmode', 'one');
+    const kcOk = thick.x > thin.x + 2 && gapHidden && gapShown && two.length === 3 && back2.z0 < 0.01 && letter2.z0 < 0.01;
+    await pickModel($$('.mrow').findIndex(r => /حرف كبير مع اسم/.test(r.textContent)));
+    const t1 = shownTabs().join('|'); await kitSet('style', 'tr'); const t2 = shownTabs().join('|'); await kitSet('style', 'ln');
+    const blOk = t1.includes('الشكل الأول') && !t1.includes('|الشكل|') && t2.includes('|الشكل|') && !t2.includes('الشكل الأول');
+    await pickModel(DEF);
+    return (!badFonts.length && nbOk && kcOk && blOk) || `fonts ${badFonts.join(',')}; newborn ${nb.length} ${body?.y} ${face?.y} ${body?.x} ${face?.x}; keychain ${thick?.x} vs ${thin?.x} gap ${gapHidden}/${gapShown} two ${two.length}; big letter [${t1}] [${t2}]`;
   });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
