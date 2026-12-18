@@ -50,6 +50,7 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
   const bw = Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a)), bh = Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a));
   return {
     w, h, bw, bh, k, base: (A - D) / 2 * k,          // base: how far the ink centre sits above the baseline
+    adv: m.width * k * sx,                          // the advance (the width the font gives the text)
     draw(c, cx, cy) {
       c.save();
       c.translate(cx, cy); c.rotate(a); c.scale(k * sx, -k);       // the grid is y-up; text is drawn y-down

@@ -298,6 +298,72 @@ function wallTexture(S, outline, kind, depth = 0.5, size = 4) {
   };
 }
 // The convex hull of points [x, y], anticlockwise (monotone chain).
+// Coverage (0…1 per pixel) of a field.
+const covOf = F => F.f.map(v => Math.min(1, Math.max(0, 0.5 + v * F.g.k)));
+// A field turned by `a` (radians, anticlockwise) about (0, 0) and resampled onto grid g.
+function turnField(S, F, g, a) {
+  const s = F.g, src = covOf(F), { W, H, k, ox, oy } = g, cov = new Float32Array(W * H), cs = Math.cos(a), sn = Math.sin(a);
+  const at = (i, r) => (i < 0 || r < 0 || i >= s.W || r >= s.H ? 0 : src[r * s.W + i]);
+  for (let r = 0; r < H; r++) {
+    const y = oy + (H - r - 0.5) / k;
+    for (let i = 0; i < W; i++) {
+      const x = ox + (i + 0.5) / k, u = x * cs + y * sn, w = -x * sn + y * cs;
+      const fx = (u - s.ox) * s.k - 0.5, fy = s.H - (w - s.oy) * s.k - 0.5, i0 = Math.floor(fx), r0 = Math.floor(fy), tx = fx - i0, ty = fy - r0;
+      cov[r * W + i] = (at(i0, r0) * (1 - tx) + at(i0 + 1, r0) * tx) * (1 - ty) + (at(i0, r0 + 1) * (1 - tx) + at(i0 + 1, r0 + 1) * tx) * ty;
+    }
+  }
+  return S.coverage(g, cov);
+}
+// The loose pieces of a name (dots, letters that don't join the next one) pulled straight onto the
+// rest, nearest first, until each overlaps it by `over` mm: the name prints as one piece.
+function attachPieces(S, F, over = 1.2) {
+  const { W, H, k } = F.g, n = W * H, cov = covOf(F), lab = new Int32Array(n).fill(-1), comps = [];
+  const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (let s0 = 0; s0 < n; s0++) {
+    if (cov[s0] < 0.5 || lab[s0] >= 0) continue;
+    const id = comps.length, px = [s0]; lab[s0] = id;
+    for (let q = 0; q < px.length; q++) {
+      const p = px[q], i = p % W, r = (p - i) / W;
+      for (const [di, dr] of N4) {
+        const ii = i + di, rr = r + dr; if (ii < 0 || rr < 0 || ii >= W || rr >= H) continue;
+        const t = rr * W + ii; if (cov[t] >= 0.5 && lab[t] < 0) { lab[t] = id; px.push(t); }
+      }
+    }
+    comps.push(px);
+  }
+  if (comps.length < 2) return F;
+  const out = Float32Array.from(cov), order = comps.map((_, i) => i).sort((a, b) => comps[b].length - comps[a].length);
+  const thin = (a, m) => (a.length <= m ? a : a.filter((_, i) => i % Math.ceil(a.length / m) === 0));
+  let base = thin(comps[order[0]], 6000).map(p => [p % W, Math.floor(p / W)]);
+  const rest = order.slice(1).map(id => {
+    const pts = thin(comps[id], 500).map(p => [p % W, Math.floor(p / W)]);
+    let best = Infinity, pair = null;
+    for (const a of pts) for (const b of base) { const d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; if (d < best) { best = d; pair = [a, b]; } }
+    return { id, best, pair };
+  }).sort((a, b) => a.best - b.best);
+  for (const { id } of rest) {
+    // the nearest pair again, against the pieces already joined
+    const pts = thin(comps[id], 500).map(p => [p % W, Math.floor(p / W)]);
+    let best = Infinity, pair = null;
+    for (const a of pts) for (const b of base) { const d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; if (d < best) { best = d; pair = [a, b]; } }
+    const L = Math.sqrt(best), f = (L + over * k) / Math.max(L, 1e-6);
+    const dx = Math.round((pair[1][0] - pair[0][0]) * f), dr = Math.round((pair[1][1] - pair[0][1]) * f);
+    // the piece with its soft edge (the partly covered pixels round it)
+    const own = new Map();
+    for (const p of comps[id]) {
+      own.set(p, cov[p]);
+      const i = p % W, r = (p - i) / W;
+      for (const [di, dj] of N4) { const ii = i + di, rr = r + dj; if (ii >= 0 && rr >= 0 && ii < W && rr < H && cov[rr * W + ii] < 0.5 && lab[rr * W + ii] < 0) own.set(rr * W + ii, cov[rr * W + ii]); }
+    }
+    for (const p of own.keys()) out[p] = 0;
+    for (const [p, v] of own) {
+      const i = p % W + dx, r = Math.floor(p / W) + dr;
+      if (i >= 0 && r >= 0 && i < W && r < H) out[r * W + i] = Math.max(out[r * W + i], v);
+    }
+    base = base.concat(thin(comps[id], 2000).map(p => [p % W + dx, Math.floor(p / W) + dr]));
+  }
+  return S.coverage(F.g, out);
+}
 function convexHull(P) {
   const q = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const lo = [], hi = [];
@@ -3445,45 +3511,51 @@ export const KITS = {
         });
       }
       const drawAr = c => { for (const [it, x] of items) it.draw(c, x, it.base); if (bar) c.fillRect(...bar); };
-      // the transform of the Arabic frame: stand angle th, slant, then the line-fall fix (a shear)
-      const slantOf = { L: 7, R: -7, N: 0, C: 0 };
-      const frame = (c, th, tilt) => { c.rotate(th); c.rotate(tilt); if (shear) c.transform(1, -shear, 0, 1, 0, 0); };
-      const toWorld = (x, y, th, tilt) => { const y1 = y - shear * x, a = th + tilt; return [x * Math.cos(a) - y1 * Math.sin(a), x * Math.sin(a) + y1 * Math.cos(a)]; };
+      // the slant is a vertical shear (the letters stay upright and the line falls), and so is the line-fall
+      // fix; v is the shear: y → y + v·x. sc shrinks a tall name so it is at most ¾ as tall as its width.
+      const slantOf = { L: 6, R: -6, N: 0, C: 0 };
       const R0 = Math.hypot(p.arW, Math.max(picH, p.arH * 3)) / 2 + 12;
-      const arField = (g, th, tilt) => (pic ? S.image(g, pic, 0, 0, p.arW, { mode: 'dark', rot: th + tilt })
-        : items.length ? S.draw(g, c => { frame(c, th, tilt); drawAr(c); }) : null);
-      // "straight": turn the name so the middles of its two ends are level
-      let tilt = slantOf[p.tilt] * D2R;
-      if (p.tilt === 'C' && items.length) {
-        const f = arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 500), 0, 0), b = fieldBox(f), w = b.x1 - b.x0;
+      let sc = 1;
+      const arField = (g, v) => (pic ? S.image(g, pic, 0, 0, p.arW * sc, { mode: 'dark', rot: Math.atan(v) })
+        : items.length ? S.draw(g, c => { if (v) c.transform(1, v, 0, 1, 0, 0); c.scale(sc, sc); drawAr(c); }) : null);
+      // the name's own line, as the font writes it: the slope from the middle of its left third to the middle
+      // of its right third. «مايل لليسار / لليمين / مستقيم» shear it to a slight slope (or level); a name the font
+      // writes steeply (such as محمد in Ruqaa) stays as it is written.
+      let v = -shear;
+      if (p.tilt !== 'N' && items.length) {
+        const f = arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 500), 0), b = fieldBox(f), w = b.x1 - b.x0;
         const mid = (x0, x1) => { const { W, H, k, ox, oy } = f.g; let s = 0, n = 0;
           for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) { const x = ox + (i + 0.5) / k; if (x >= x0 && x <= x1 && f.f[r * W + i] > 0) { s += oy + (H - r - 0.5) / k; n++; } }
           return n ? s / n : 0; };
-        tilt = -Math.atan2(mid(b.x1 - w / 3, b.x1) - mid(b.x0, b.x0 + w / 3), (2 * w) / 3);
+        const slope = (mid(b.x1 - w / 3, b.x1) - mid(b.x0, b.x0 + w / 3)) / ((2 * w) / 3);
+        if (Math.abs(slope) < Math.tan(30 * D2R)) v += Math.tan(slantOf[p.tilt] * D2R) - slope;
       }
-      // ---- the English, placed in the unturned frame ----
-      let E = en ? S.textItem(en, enFont, { height: p.enH }) : null;
-      const a0 = pic || items.length ? arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 500), 0, tilt) : null;
-      const ab = a0 ? fieldBox(a0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
-      const maxW = (ab.x1 - ab.x0) * p.enMax / 100;
-      if (E && E.w > maxW) E = S.textItem(en, enFont, { width: maxW });
-      const ex = (p.auto && a0 && E ? ab.x0 + E.w * 0.42 : (ab.x0 + ab.x1) / 2) + p.enX;
-      const ey = (p.auto && a0 && E ? (ab.y0 + ab.y1) / 2 - (ab.y1 - ab.y0) * 0.18 : (ab.y0 + ab.y1) / 2) + p.enY;
-      // one square grid round everything, so turning the whole piece never leaves it
-      const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2) : 0) + 4;
-      const g = S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg });
-      const fields = th => ({ A: a0 && arField(g, th, tilt), E: E && S.draw(g, c => { c.rotate(th); E.draw(c, ex, ey); }) });
-      // pixel samples of a field: [x, y, weight]
-      const pts = (f, step = 1) => { const { W, H, k, ox, oy } = g, out = [];
-        for (let r = 0; r < H; r += step) for (let i = 0; i < W; i += step) if (f.f[r * W + i] > 0) out.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
-        return out; };
-      // ---- stand at the steadiest angle: rest on a bottom edge of the outline's convex hull ----
-      let th = p.stand ? 0 : p.arRot * D2R;
-      if (p.stand) {
-        const f0 = fields(0), U = f0.A && f0.E ? S.union(f0.A, f0.E) : f0.A ?? f0.E, P = pts(U, 2);
-        const com = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]);
-        const hull = convexHull(P);
-        let best = -Infinity;
+      const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
+      // ---- the Arabic, unturned: one piece, at most ¾ as tall as wide ----
+      const gA = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 });
+      let A0 = pic || items.length ? arField(gA, v) : null;
+      if (A0 && !pic) {
+        // joined into one piece, then sized again so the joined name has the width asked for
+        for (let pass = 0; pass < 2; pass++) {
+          A0 = attachPieces(S, A0);
+          const b = fieldBox(A0), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0));
+          if (Math.abs(f - 1) < 0.01) break;
+          sc *= f; A0 = arField(gA, v);
+          if (pass) A0 = attachPieces(S, A0);
+        }
+      }
+      const ab = A0 ? fieldBox(A0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
+      // ---- the English: as wide as «أكبر عرض للإنجليزي» of the Arabic, standing on the ground ----
+      let E = null;
+      if (en) {
+        const adv1 = S.textItem(en, enFont, { k: 1 }).adv;
+        E = A0 ? S.textItem(en, enFont, { k: (ab.x1 - ab.x0) * p.enMax / 100 / adv1 }) : S.textItem(en, enFont, { height: p.enH });
+      }
+      let ey = (E ? ab.y0 + E.h / 2 : 0) + p.enY;
+      // the steadiest way it rests (on a bottom edge of the outline's convex hull) and how steady: [turn, score]
+      const steadiest = P => {
+        const com = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]), hull = convexHull(P);
+        let best = -Infinity, th = 0;
         for (let i = 0; i < hull.length; i++) {
           const [x1, y1] = hull[i], [x2, y2] = hull[(i + 1) % hull.length], t = -Math.atan2(y2 - y1, x2 - x1);
           if (Math.abs(t) > 25 * D2R || Math.hypot(x2 - x1, y2 - y1) < 3) continue;
@@ -3492,6 +3564,48 @@ export const KITS = {
           const s = Math.min(Math.atan2(c[0] - Math.min(a[0], b[0]), h), Math.atan2(Math.max(a[0], b[0]) - c[0], h)) - Math.abs(t) * 0.05;
           if (s > best) { best = s; th = t; }
         }
+        return [th, best];
+      };
+      // automatic: at the end of the name that holds it up best, slid in from outside until it overlaps
+      // the Arabic just enough to join it
+      let ex = (ab.x0 + ab.x1) / 2;
+      if (p.auto && A0 && E) {
+        const { W, H, k, ox, oy } = gA, Ec = covOf(S.draw(gA, c => E.draw(c, 0, ey))), Ac = covOf(A0), Ep = [];
+        for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (Ec[r * W + i] >= 0.5) Ep.push(i, r);
+        const need = Math.max(40 * k * k, Ep.length / 2 * 0.1);
+        const overlap = (dx, dr) => { let s = 0; for (let j = 0; j < Ep.length; j += 2) { const i = Ep[j] + dx, r = Ep[j + 1] - dr; if (i >= 0 && i < W && r >= 0 && r < H && Ac[r * W + i] >= 0.5) s++; } return s; };
+        const P0 = []; for (let r = 0; r < H; r += 3) for (let i = 0; i < W; i += 3) if (Ac[r * W + i] >= 0.5) P0.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
+        let best = -Infinity, lift = 0;
+        for (const side of [-1, 1]) {
+          // from just outside the end towards the middle, a millimetre at a time; if it never meets the Arabic
+          // on the ground there, the same a little higher
+          const start = side < 0 ? ab.x0 - E.w / 2 : ab.x1 + E.w / 2;
+          let x = null, up = 0;
+          for (; up < ab.y1 - ab.y0 && x === null; up += 3) {
+            for (let m = 0; m < E.w; m++) { const t = start - side * m; if (overlap(Math.round(t * k), Math.round(up * k)) >= need) { x = t; break; } }
+          }
+          if (x === null) continue;
+          up -= 3;
+          const P = P0.slice(); for (let j = 0; j < Ep.length; j += 6) P.push([ox + (Ep[j] + 0.5) / k + x, oy + (H - Ep[j + 1] - 0.5) / k + up]);
+          const s = steadiest(P)[1] - up * 0.004;           // on the ground is better
+          if (s > best) { best = s; ex = x; lift = up; }
+        }
+        ey += lift;
+      }
+      ex += p.enX;
+      // one square grid round everything, so turning the whole piece never leaves it
+      const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2) : 0) + 4;
+      const g = S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg });
+      const fields = th => ({ A: A0 && turnField(S, A0, g, th), E: E && S.draw(g, c => { c.rotate(th); E.draw(c, ex, ey); }) });
+      // pixel samples of a field: [x, y]
+      const pts = (f, step = 1) => { const { W, H, k, ox, oy } = g, out = [];
+        for (let r = 0; r < H; r += step) for (let i = 0; i < W; i += step) if (f.f[r * W + i] > 0) out.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
+        return out; };
+      // ---- stand at the steadiest angle ----
+      let th = p.stand ? 0 : p.arRot * D2R;
+      if (p.stand) {
+        const f0 = fields(0), U = f0.A && f0.E ? S.union(f0.A, f0.E) : f0.A ?? f0.E;
+        th = steadiest(pts(U, 2))[0];
       }
       let { A: Af, E: Ef } = fields(th);
       // ---- cuts at the bottom ----
@@ -3502,12 +3616,12 @@ export const KITS = {
       // the writing line: where the letter bodies sit (script fonts such as Ruqaa draw their falling tails
       // above the font's own baseline), i.e. the lowest row at least half as full as the fullest row
       if (p.cutDesc && items.length) {
-        const f = arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 600), 0, 0), { W, H, k, oy } = f.g, rows = [];
+        const f = arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 600), 0), { W, H, k, oy } = f.g, rows = [];
         for (let r = 0; r < H; r++) { let n = 0; for (let i = 0; i < W; i++) if (f.f[r * W + i] > 0) n++; rows.push(n); }
         const top = Math.max(...rows); let r = H - 1;
         while (r > 0 && rows[r] < top * 0.5) r--;
         const yl = oy + (H - r - 1) / k;
-        cut(cutBelow(toWorld(-p.arW, yl - shear * p.arW, th, tilt), toWorld(p.arW, yl + shear * p.arW, th, tilt)));
+        cut(cutBelow(toWorld(-p.arW, yl, th), toWorld(p.arW, yl, th)));
       }
       const union = () => (Af && Ef ? S.union(Af, Ef) : Af ?? Ef);
       if (p.flat) {

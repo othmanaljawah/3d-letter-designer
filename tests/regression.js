@@ -697,6 +697,20 @@ window.runSuite = async function runSuite() {
     return (tabsOk && partsOk && seatOk && tplOk && undoOk && badOk && aloneOk && listOk)
       || `tabs ${tabsOk} (${shownTabs()}), parts ${partsOk} (${a.map(m => `${m.name} ${m.x.toFixed(1)}×${m.y.toFixed(1)}×${m.z.toFixed(1)}@${m.z0.toFixed(1)}`)}), seated ${seatOk} (${seated?.z0}), template ${tplOk}, undo ${undoOk}, bad letter ${badOk}, alone ${aloneOk}, list ${listOk} (${files})`;
   });
+  await T('C32', 'Bilingual name sized as in the reference: the English is about half as wide as the Arabic whatever its height setting, it joins the Arabic (stands through its thickness), and a tall name is kept to ¾ of its width', async () => {
+    await pickModel(0);
+    const get = async () => { const m = (await parse3MF(await press('#exp'))).meshes; return [m.find(x => x.name === 'الاسم العربي'), m.find(x => x.name === 'الاسم الإنجليزي')]; };
+    const out = [];
+    for (const [ar, en, enH] of [['جود', 'Joud', 32], ['جود', 'Joud', 70], ['محمد', 'Mohammed', 32], ['سارة', 'Sara', 32]]) {
+      await kitSet('ar', ar); await kitSet('en', en); await kitSet('enH', enH);
+      const [A, E] = await get();
+      out.push({ ar, enH, ratio: E.x / A.x, joined: E.z > 10, tall: A.y / A.x });
+    }
+    await kitSet('ar', 'جود'); await kitSet('en', 'Joud'); await kitSet('enH', 32);
+    await pickModel(DEF);
+    const ok = out.every(o => o.ratio > 0.45 && o.ratio < 0.62 && o.joined && o.tall < 0.8) && Math.abs(out[0].ratio - out[1].ratio) < 0.02;
+    return ok || out.map(o => `${o.ar}/${o.enH}: en/ar ${o.ratio.toFixed(2)}, joined ${o.joined}, h/w ${o.tall.toFixed(2)}`).join('; ');
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;
