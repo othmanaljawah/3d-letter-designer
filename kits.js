@@ -62,6 +62,8 @@ const box = items => {          // items: [{ cx, cy, bw, bh, pad }]
   return b;
 };
 const part = (label, file, color, geometry, group = 'Model') => (geometry ? { label, file, color, geometry, group } : null);
+// A button in a panel: act(state, found) returns the settings it changes.
+const btn = (k, ar, en, act) => ({ k, type: 'btn', label: [ar, en], act });
 
 // A letter with a name across it, as a flat keychain or tag.
 // Shared by «ميدالية حرف واسم» and the first style of «حرف كبير مع اسم».
@@ -1166,13 +1168,9 @@ const SPECIAL_KITS = {
     nameKey: 'title',
     tabs: [
       tab('جاهز للاستخدام', 'Ready to use',
-        { k: 'preset', type: 'sel', label: ['تصميم جاهز (يملأ عدة حقول وتعدّل بعدها)', 'Ready-made design (fills several fields; adjust afterwards)'], def: 'none', presets: QR_PRESETS,
-          opts: [['none', 'بدون', 'None'], ['cafe', 'منيو الكافيه', 'Café menu'], ['restaurant', 'منيو المطعم', 'Restaurant menu'], ['wifi', 'واي فاي', 'Wi-Fi'],
-            ['review', 'تقييم قوقل', 'Map review'], ['whatsapp', 'واتساب', 'WhatsApp'], ['social', 'حسابات التواصل', 'Social accounts'], ['table', 'أرقام الطاولات', 'Table numbers'],
-            ['contact', 'بطاقة اتصال', 'Contact card'], ['location', 'موقع المحل', 'Shop location'], ['property', 'لوحة عقار', 'Property sign'],
-            ['wedding', 'زواج ومناسبات', 'Weddings and events'], ['saudi', 'طابع سعودي', 'Saudi style'], ['wall', 'لوحة جدار', 'Wall plaque'],
-            ['keychain', 'ميدالية', 'Keychain'], ['magnet', 'مغناطيس ثلاجة', 'Fridge magnet'], ['coaster', 'كوستر واي فاي', 'Wi-Fi coaster'],
-            ['pay', 'ادفع هنا', 'Pay here'], ['stamp', 'ختم المقهى', 'Café stamp'], ['bubble', 'فقاعة رسالة', 'Message bubble'], ['capsule', 'بطاقة كبسولة', 'Capsule card']] }),
+        // one button per ready-made design, as in the reference: it fills several fields, then adjust them
+        ...[['cafe', 'منيو الكافيه', 'Café menu'], ['restaurant', 'منيو المطعم', 'Restaurant menu'], ['wifi', 'واي فاي', 'Wi-Fi'], ['review', 'تقييم قوقل', 'Map review'], ['whatsapp', 'واتساب', 'WhatsApp'], ['social', 'حسابات التواصل', 'Social accounts'], ['table', 'أرقام الطاولات', 'Table numbers'], ['contact', 'بطاقة اتصال', 'Contact card'], ['location', 'موقع المحل', 'Shop location'], ['property', 'لوحة عقار', 'Property sign'], ['wedding', 'زواج ومناسبات', 'Weddings and events'], ['saudi', 'طابع سعودي', 'Saudi style'], ['wall', 'لوحة جدار', 'Wall plaque'], ['keychain', 'ميدالية', 'Keychain'], ['magnet', 'مغناطيس ثلاجة', 'Fridge magnet'], ['coaster', 'كوستر واي فاي', 'Wi-Fi coaster'], ['pay', 'ادفع هنا', 'Pay here'], ['stamp', 'ختم المقهى', 'Café stamp'], ['bubble', 'فقاعة رسالة', 'Message bubble'], ['capsule', 'بطاقة كبسولة', 'Capsule card']]
+          .map(([k, ar, en]) => btn(`qp-${k}`, ar, en, () => ({ ...QR_PRESETS[k] })))),
       tab('المحتوى', 'Content',
         sel('type', 'نوع المحتوى', 'Content type', 'url', QR_TYPES),
         { ...txt('url', 'الرابط أو النص', 'Link or text', 'https://example.com', 200), when: isType('url') },
@@ -1728,7 +1726,6 @@ export const KIT_IMAGES = new Map();
 // What the last build of a model found that the panel shows (e.g. the clicker's picture colours), by kit.
 export const KIT_FOUND = new Map();
 // A button: on click its act(p, found) gives the settings to change.
-const btn = (k, ar, en, act) => ({ k, type: 'btn', label: [ar, en], act });
 const img = (k, ar, en) => ({ k, type: 'img', label: [ar, en], def: '' });
 const PIC_MODES = [['dark', 'الأجزاء الداكنة', 'The dark parts'], ['light', 'الأجزاء الفاتحة', 'The light parts'], ['alpha', 'كل ما ليس شفافًا', 'Everything not transparent']];
 const picField = (S, g, pic, cx, cy, w, mode, level = 50, rot = 0) => S.image(g, pic, cx, cy, w, { mode: mode === 'alpha' ? 'alpha' : 'dark', invert: mode === 'light', level: level / 100, rot });

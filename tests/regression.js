@@ -407,7 +407,7 @@ window.runSuite = async function runSuite() {
     const urlFirst = shown('url') && !shown('ssid');
     await kitSet('type', 'wifi');
     const wifi = shown('ssid') && shown('pass') && !shown('url');
-    await kitSet('preset', 'review');
+    $('[data-kit] [data-k="qp-review"]').click(); await wait(300); await kitReady();
     const preset = $('[data-kit] [data-k="type"]').value === 'url' && $('[data-kit] [data-k="title"]').value === 'قيّمنا' && $('[data-kit] [data-k="logo"]').value === 'symbol';
     await kitSet('url', 'https://example.com/' + 'x'.repeat(300)); await wait(300);
     const long = /أطول|too long/.test(toastText());
