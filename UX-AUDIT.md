@@ -114,7 +114,7 @@ Not present (so not testable): registration, login, password reset, saving desig
 
 ### 6.1 Automated suite — `tests/regression.js` (AUTO)
 
-Run it on the page from the browser console: `await import('/tests/regression.js'); await runSuite()`.
+Run it headless with `npm install` (once) then `npm test` (see `tests/run.mjs`), or on the page from the browser console: `await import('/tests/regression.js'); await runSuite()`.
 
 | ID | Pri | Scenario | Baseline (360×800) | Final |
 |---|---|---|---|---|

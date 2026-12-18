@@ -18,7 +18,7 @@ Nothing is marked Verified without an EXEC or AUTO result.
 The page had **15 controls that did nothing** except show a "not active yet" message, plus «الأدوات» on desktop. **All 16 now work** (§4).
 - **Results:** the automated suite grew from 43 to 60 checks, and every applicable check passes at desktop (1366×768) and phone (390×844) sizes (§8).
 - **Bugs found and fixed:** four found during this round (ENG-02 to ENG-05), all fixed and re-tested.
-- **What it is:** still a **front-end-only static site**. There is no server, database, accounts, API, build step, CI or version control. Those audit areas are N/A and are not scored.
+- **What it is:** still a **front-end-only static site**. There is no server, database, accounts, API, build step or CI. Those audit areas are N/A and are not scored. Follow-up: the folder is now a git repository with a headless test runner (`npm test`).
 - **Blocked on a decision from you (4 items):**
   - sign-in and accounts (needs a server);
   - what picking a model should do (needs the real catalogue);
@@ -129,7 +129,7 @@ Status values: Identified · Under Investigation · Fix Proposed · In Progress 
 | QA-01 | Low | F17 (tashkeel) failed once in an earlier round, then passed on rerun | **Identified** | Has not recurred in the 4 full runs this round |
 | QA-02 | Medium | Only Chromium was tested. No Firefox, Safari, real phones or screen readers | **Identified** | Needs those environments |
 | ARC-01 | Low | `script.js` (1054 lines) mixes DOM wiring with the three.js viewer and export assembly | **Fix Proposed** | See §9. Not done this round, because the rules ask for approval before restructuring |
-| ARC-02 | Medium | No version control, linting or CI. The suite runs only by hand in the browser | **Fix Proposed** | `git init` and a headless runner (e.g. Playwright) for `runSuite()`. Adds a dev dependency, so it needs your OK |
+| ARC-02 | Medium | No version control, linting or CI. The suite ran only by hand in the browser | **Verified** (git + runner); CI and linting still open | `git init` on `main`, first commit made. `npm test` (`tests/run.mjs` + dev dependency `playwright-core` 1.66.1) serves the site, runs the suite in headless Chrome or Edge at 1366×768 and 390×844, and exits 1 on any failed check, page error or HTTP error. EXEC: two clean runs on Chrome, one on Edge; a copy with one template value changed failed C02 and exited 1 |
 
 ## 6. Security review (CODE + EXEC)
 
@@ -186,7 +186,7 @@ Only tested areas are scored. Score = applicable automated checks passing, plus 
    - the content of the three empty tabs (PRD-02);
    - confirm the printer sizes (DATA-01).
 2. **Done:** three.js and fonts self-hosted, CSP added (SEC-01 to SEC-03). **Left:** add `frame-ancestors 'none'` as a hosting header once you choose a host (SEC-07).
-3. **Needs your OK:** `git init`, plus a headless test runner so the suite runs without the browser pane (ARC-02).
+3. **Done:** git and the headless runner (ARC-02). **Left:** run `npm test` in CI (e.g. GitHub Actions) once the repository has a remote.
 4. **Optional:** split out `viewer.js` (ARC-01); test on Firefox, Safari and a real phone (QA-02).
 
 ## 12. Conclusion
