@@ -19,6 +19,7 @@ const col = (k, ar, en, def) => ({ k, type: 'color', label: [ar, en], def });
 const tab = (ar, en, ...c) => ({ t: [ar, en], c });
 const tabIf = (when, ar, en, ...c) => ({ ...tab(ar, en, ...c), when });
 const isPicColors = p => p.mode === 'image' && p.picMode === 'colors';
+const EDGE_KINDS = [['none', 'بدون', 'None'], ['round', 'تدوير', 'Rounded'], ['chamfer', 'شطف', 'Chamfer']];
 // Text over the clicker picture: up to 5 lines, each with its own font, colour, size and place.
 const TEXT_LINE = { t: '', tf: 'lalezar', tc: '#111111', ts: 14, tv: 85, th: 50 };
 const textLine = i => {
@@ -138,6 +139,42 @@ function stack(items, gap, y0 = 0) {
   return items.map(it => { if (!it) return 0; const c = y - it.bh / 2; y -= it.bh + gap; return c; });
 }
 const sq = (S, g, x, y, w, h) => S.draw(g, c => c.fillRect(x - w / 2, y - h / 2, w, h));   // rectangle centred on (x, y)
+// The box round a field's inside, in mm; and the farthest inside point from (cx, cy).
+function fieldBox(a) {
+  const { W, H, k, ox, oy } = a.g, b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+  for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) {
+    if (a.f[r * W + i] <= 0) continue;
+    const x = ox + (i + 0.5) / k, y = oy + (H - r - 0.5) / k;
+    if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y;
+  }
+  return b;
+}
+function fieldReach(a, cx, cy) {
+  const { W, H, k, ox, oy } = a.g; let m = 0;
+  for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (a.f[r * W + i] > 0) m = Math.max(m, Math.hypot(ox + (i + 0.5) / k - cx, oy + (H - r - 0.5) / k - cy));
+  return m;
+}
+// A solid from z0 to z1 whose outline at height z is at(z, d): d is how far a rounded or chamfered edge
+// ({ kind: 'round' | 'chamfer', a }) pulls the outline in near the bottom (bot) and the top (top).
+// It is built in thin slices there; `breaks` are heights where at() changes. Slices overlap by SEAM.
+function edgedStack(S, at, z0, z1, bot, top, breaks = [], foot = 0) {
+  const inset = (e, u) => (!e || u >= e.a ? 0 : e.kind === 'chamfer' ? e.a - u : e.a - Math.sqrt(e.a * e.a - (e.a - u) ** 2));
+  const cuts = new Set([z0, z1, ...breaks.filter(z => z > z0 && z < z1)]);
+  for (const [e, from, dir] of [[bot, z0, 1], [top, z1, -1]]) {
+    if (!e) continue;
+    const n = Math.max(2, Math.ceil(e.a / 0.2));
+    for (let i = 1; i < n; i++) cuts.add(from + dir * e.a * i / n);
+    cuts.add(from + dir * e.a);
+  }
+  const zs = [...cuts].filter(z => z >= z0 && z <= z1).sort((a, b) => a - b), geos = [];
+  for (let i = 0; i < zs.length - 1; i++) {
+    const za = zs[i], zb = zs[i + 1];
+    if (zb - za < 1e-3) continue;
+    const zm = (za + zb) / 2, d = Math.max(inset(bot, zm - z0), inset(top, z1 - zm)), f = at(zm, d);
+    if (f && !S.isEmpty(f)) geos.push(S.extrude(f, za - (i ? SEAM : 0), zb, i ? 0 : foot));
+  }
+  return S.merge(geos);
+}
 
 // A name on a base that follows the letters, with a keyring loop or a cable clip.
 // Shared by «ميدالية الاسم» and «وسم اسم للشاحن».
@@ -1982,8 +2019,15 @@ const GROUP_D_KITS = {
       tab('الشكل والمقاس', 'Shape & size',
         sel('shape', 'شكل الزر', 'Button shape', 'circle', [['outline', 'يتبع التصميم', 'Follows the design'], ['circle', 'دائرة', 'Circle'], ['square', 'مربع', 'Square'], ['hexagon', 'سداسي', 'Hexagon'], ['heart', 'قلب', 'Heart'], ['star', 'نجمة', 'Star'], ['oval', 'بيضة', 'Egg']]),
         rng('size', 'مقاس التصميم (مم)', 'Design size (mm)', 26, 14, 60),
-        rng('top', 'سماكة سطح الزر (مم)', 'Button top thickness (mm)', 1.5, 1, 3, 0.1),
-        rng('cd', 'بروز التصميم (مم)', 'Design relief (mm)', 0.8, 0.4, 2, 0.1)),
+        rng('top', 'سماكة وجه الزر (مم)', 'Button face thickness (mm)', 1.5, 1, 4, 0.1),
+        rng('cd', 'عمق ألوان الصورة / بروز التصميم (مم)', 'Picture colour depth / design relief (mm)', 0.8, 0.2, 3, 0.1),
+        sel('wshape', 'شكل الجدران حول الصورة', 'Wall shape round the picture', 'follow', [['follow', 'تتبع حدود الصورة', 'Follows the picture'], ['rect', 'مستطيل بزوايا مدوّرة', 'Rounded rectangle'], ['pill', 'كبسولة', 'Pill'], ['circle', 'دائرة', 'Circle'], ['hexagon', 'سداسي', 'Hexagon']]),
+        { ...rng('wr', 'تدوير زوايا الجدار (مم) — للمستطيل', 'Wall corner rounding (mm) — rectangle', 4, 0, 25), when: p => p.wshape === 'rect' },
+        rng('wt', 'سماكة الجدار (مم) — 0 = تلقائي', 'Wall thickness (mm) — 0 = automatic', 0, 0, 12, 0.5),
+        sel('bEdge', 'حافة الزر العلوية', 'Button top edge', 'none', EDGE_KINDS),
+        { ...rng('bEa', 'مقدارها (مم)', 'By (mm)', 0.6, 0.2, 2.5, 0.1), when: p => p.bEdge !== 'none' },
+        sel('hEdge', 'حواف القاعدة (فوق وتحت)', 'Base edges (top and bottom)', 'round', EDGE_KINDS),
+        { ...rng('hEa', 'مقدارها (مم)', 'By (mm)', 1.2, 0.2, 2.5, 0.1), when: p => p.hEdge !== 'none' }),
       tab('المفتاح والحلقة', 'Switch & keyring',
         rng('clr', 'خلوص ساق الزر (مم)', 'Stem clearance (mm)', 0.05, 0, 0.2, 0.01),
         chk('ring', 'حلقة مفاتيح في العلبة', 'Keyring loop on the housing', true)),
@@ -2005,7 +2049,7 @@ const GROUP_D_KITS = {
     ],
     async build(p, S) {
       const s = p.size, rot = p.rot * Math.PI / 180, R = Math.max(10.5, (s + 8) / 2);
-      const g = S.grid({ x0: -R - 14, y0: -R - 4, x1: R + 14, y1: R + 4 });
+      const Rg = R * 1.5 + 3, g = S.grid({ x0: -Rg - 16, y0: -Rg, x1: Rg + 16, y1: Rg });
       let design, layers = null;
       if (p.mode === 'letter' || p.mode === 'word') {
         const lines = (p.mode === 'letter' ? p.letter : p.word).split('/').map(x => x.trim()).filter(Boolean);
@@ -2055,8 +2099,23 @@ const GROUP_D_KITS = {
       const skirt = 5, capTop = skirt + p.top, cw = 1.25 + 2 * p.clr, cl = 4.1 + 2 * p.clr;
       const cross = S.draw(g, c => { c.fillRect(-cl / 2, -cw / 2, cl, cw); c.fillRect(-cw / 2, -cl / 2, cw, cl); });
       const stem = S.subtract(S.circle(g, 0, 0, 2.8), cross);
-      const capGeo = S.merge([S.extrude(S.subtract(cap, S.offset(cap, -1.6)), 0, skirt + SEAM, p.foot), S.extrude(stem, 0, skirt + SEAM), S.extrude(cap, skirt, capTop)]);
-      const face = S.offset(cap, -0.8), lift = f => S.extrude(S.intersect(f, face), capTop - SEAM, capTop + p.cd)?.translate(2 * R + 14, 0, 0);
+      // the top edge of the button rounded or chamfered (never deeper than the face plus 1 mm of skirt)
+      const tb = p.bEdge !== 'none' ? { kind: p.bEdge, a: Math.min(p.bEa, p.top + 1) } : null;
+      const capGeo = S.merge([
+        edgedStack(S, (z, d) => (z < skirt ? S.subtract(S.offset(cap, -d), S.offset(cap, -1.6)) : S.offset(cap, -d)), 0, capTop, null, tb, [skirt], p.foot),
+        S.extrude(stem, 0, skirt + SEAM)]);
+      // housing outline: round the button (follows it) or one of the wall shapes, at least the switch's 20 mm
+      const inner = S.union(S.offset(cap, 0.6), S.draw(g, c => { c.beginPath(); c.roundRect(-10, -10, 20, 20, 3); c.fill(); }));
+      let houseF = inner;
+      if (p.wshape !== 'follow') {
+        const b = fieldBox(inner), w = b.x1 - b.x0, h = b.y1 - b.y0, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+        const rr = r => S.draw(g, c => { c.beginPath(); c.roundRect(b.x0, b.y0, w, h, Math.min(r, w / 2, h / 2)); c.fill(); });
+        const reach = () => fieldReach(inner, cx, cy) + 0.3;
+        houseF = S.union(inner, p.wshape === 'rect' ? rr(p.wr) : p.wshape === 'pill' ? rr(Math.min(w, h) / 2)
+          : p.wshape === 'circle' ? S.circle(g, cx, cy, reach()) : S.plate(g, 'hexagon', cx, cy, reach() * 2.32, reach() * 2.32));
+      }
+      const hbx = fieldBox(houseF), dx = Math.max(2 * R + 14, hbx.x1 + (p.ring ? 9.5 : 0) + R + 6);
+      const face = S.offset(cap, -(0.8 + (tb ? tb.a : 0))), lift = f => S.extrude(S.intersect(f, face), capTop - SEAM, capTop + p.cd)?.translate(dx, 0, 0);
       // the design in one colour, or one part per picture colour; the outline as its own part
       // in colour mode each colour grows into the bolding ring round it, smallest colours first
       // (so thin details keep their own colour and get thicker); colours never overlap
@@ -2071,15 +2130,17 @@ const GROUP_D_KITS = {
         : [part('التصميم', 'design', p.c3, lift(outline ? S.subtract(design, outline) : design), 'Button')];
       if (outline) arts.push(part('الإطار حول التصميم', 'outline', p.c4, lift(outline), 'Button'));
       // housing: switch plate (14 mm square hole, 1.5 mm thick) over a hollow for the switch body and pins
-      let house = S.union(S.offset(cap, 0.6), S.draw(g, c => { c.beginPath(); c.roundRect(-10, -10, 20, 20, 3); c.fill(); }));
-      let floor = house;
+      let floor = houseF;
       if (p.ring) {
-        const rx = R + 5;
-        floor = S.subtract(S.union(house, S.draw(g, c => { c.beginPath(); c.roundRect(0, -4.5, rx + 4.5, 9, 4.5); c.fill(); })), S.circle(g, rx, 0, 2.3));
+        const rx = hbx.x1 + 4.4;
+        floor = S.subtract(S.union(houseF, S.draw(g, c => { c.beginPath(); c.roundRect(0, -4.5, rx + 4.5, 9, 4.5); c.fill(); })), S.circle(g, rx, 0, 2.3));
       }
-      const hole = S.draw(g, c => c.fillRect(-7, -7, 14, 14));
-      house = S.merge([S.extrude(floor, 0, 1.6, p.foot), S.extrude(S.subtract(house, S.offset(house, -1.8)), 1.6 - SEAM, 10.5 + SEAM), S.extrude(S.subtract(house, hole), 10.5, 12)]);
-      const dx = 2 * R + 14;
+      // wall: automatic 1.8 mm, or as set; the hollow always keeps room for the switch body
+      const wall = p.wt > 0 ? p.wt : 1.8, hole = S.draw(g, c => c.fillRect(-7, -7, 14, 14));
+      const cavity = S.union(S.offset(houseF, -wall), S.draw(g, c => c.fillRect(-7.8, -7.8, 15.6, 15.6)));
+      // the base's top and bottom edges rounded or chamfered (not deeper than the wall allows)
+      const hb = p.hEdge !== 'none' ? { kind: p.hEdge, a: Math.min(p.hEa, Math.max(0.2, wall - 0.4)) } : null;
+      const house = edgedStack(S, (z, d) => (z < 1.6 ? S.offset(floor, -d) : S.subtract(S.offset(houseF, -d), z < 10.5 ? cavity : hole)), 0, 12, hb, hb, [1.6, 10.5], p.foot);
       return [
         part('العلبة', 'housing', p.c1, house, 'Housing'),
         part('الزر', 'button', p.c2, capGeo?.translate(dx, 0, 0), 'Button'),

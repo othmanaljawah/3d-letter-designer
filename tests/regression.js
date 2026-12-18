@@ -532,6 +532,24 @@ window.runSuite = async function runSuite() {
     // with one symbol the base is narrower than with two: the loop sits against the name, not a missing symbol
     return (classic && puffy && sticker && raised && w1 < w2 - 10) || `classic ${classic}, puffy ${puffy}, sticker ${sticker}, raised ${raised} (${nm && nm.z.toFixed(2)}), widths ${w1?.toFixed(1)} / ${w2?.toFixed(1)}`;
   });
+  await T('C25', 'Clicker edges and walls: a circular wall round a square button makes the base wider; corner rounding shows only for the rectangle; edge styles keep three parts', async () => {
+    await pickModel(15);
+    const base = async () => (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'العلبة');
+    await kitSet('shape', 'square');
+    const b0 = await base();
+    await kitSet('wshape', 'circle');
+    const b1 = await base();
+    const vis = k => !$(`[data-kit] [data-k="${k}"]`).closest('label').hidden;   // its tab need not be open
+    const wrHidden = !vis('wr');
+    await kitSet('wshape', 'rect');
+    const wrShown = vis('wr');
+    await kitSet('bEdge', 'chamfer'); await kitSet('hEdge', 'chamfer');
+    const ms = (await parse3MF(await press('#exp'))).meshes;
+    const three = ms.length === 3 && ms.every(m => m.z > 0.5);
+    for (const [k, v] of [['bEdge', 'none'], ['hEdge', 'round'], ['wshape', 'follow'], ['shape', 'circle']]) await kitSet(k, v);
+    await pickModel(DEF);
+    return (b1.y > b0.y + 4 && wrHidden && wrShown && three) || `base ${b0.y.toFixed(1)} → ${b1.y.toFixed(1)}, corner control hidden ${wrHidden} shown ${wrShown}, parts ${ms.map(m => m.name)}`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;
