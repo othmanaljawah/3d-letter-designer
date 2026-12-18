@@ -28,17 +28,17 @@ Shared: 21 plate outlines and 17 symbols (the original offers 26 symbols; ours a
 
 | # | Model | Not built from the original's controls |
 |---|---|---|
-| 4 | Phone grip disc | — (recess size is fixed at up to 34 mm across, 1 mm deep) |
-| 7 | Name keychain | Each style's own set of sliders (one shared set here); the "letters only + loop" body; link width; joining bar |
+| 4 | Phone grip disc | — (the original has the same on/off recess) |
+| 7 | Name keychain | Each style's own set of sliders (one shared set here). Built: letters-only body with link width and joining bar |
 | 8 | Plaque with shapes | — |
 | 10 | Plant markers | — (12 names in 2 columns are taller than most beds; the size check says so) |
-| 11 | Calligraphy plaque | Expansion compensation; the phrase list is our own six phrases |
-| 13 | Standing word sign | Bend angle; backing on/off (always on); the base is the sign's colour, not a fourth colour |
+| 11 | Calligraphy plaque | The phrase list is our own six phrases. Built: print expansion compensation |
+| 13 | Standing word sign | Bend angle (its effect wasn't visible on the original, so it isn't copied); backing "auto" (only always/none here). Built: backing on/off, base in its own colour |
 | 20 | Round ornament | — (the pattern is our own rosette, three densities) |
 | 26 | Game-style badge | — |
 | 27 | Block-letter keychain | — (our own 5×7 block alphabet; cracks are random grooves seeded by the name) |
-| 28 | Charger cable tag | Level-the-Arabic-baseline, drop-the-last-letter, separate letter height, exploded view |
-| 31 | Eid card | Automatic diacritics; the five "Eid Mubarak" styles are five fonts |
+| 28 | Charger cable tag | The original is two pieces (a base and a cap that clamps the cable, with an exploded view); ours is one piece that the cable snaps into. Built: level a sloping Arabic name, lower the last Arabic letter |
+| 31 | Eid card | The five "Eid Mubarak" styles are five fonts. Built: automatic diacritics for about 80 common names (a name typed with its own marks is kept) |
 
 ### Group C: QR plaque and car-plate keychain
 
@@ -57,19 +57,19 @@ New in the engine for this group: pictures traced into shapes (picked in the pag
 
 | # | Model | Not built from the original's controls |
 |---|---|---|
-| 1 | Key-button name keychain | Stem clearance: the keys are one piece with the base, not caps on stems; body decoration (the ribs are on the keys); a fourth colour |
-| 2 | Desk organiser | Explode-letters slider and show-letters switch: the letters are always a separate piece pressed into the front |
-| 12 | Newborn plaque | Big-letter style's stretch, rounding, name width and position, tilt, moon, depth, white rim and cloud; one-piece mode (always a plaque in a slotted base); name width, max height and depth; background margin and offset; small icons by the details; text on the base; minimum base length. English script fonts: 4 of 6 |
+| 1 | Key-button name keychain | — (built as the original: a ribbed or plain case with a 14 mm hole per key switch, separate keycaps with a cross socket and stem clearance, a dividing line option, and the heart/star in a fourth colour) |
+| 2 | Desk organiser | — (show-letters switch, and a slider that raises the letters over their place in the front; at 0 they lie beside it for printing) |
+| 12 | Newborn plaque | Big-letter style's stretch, rounding, name width and position, tilt, moon, depth, white rim and cloud; background margin and offset. English script fonts: 4 of 6. Built: the original's default style, a thick name standing on a base with the English name, birth details and small icons on the base front, as one piece or a name with a tab in a slot |
 | 15 | Key-button clicker | Flags and emoji; automatic background removal; keep-whole-image; your own font file; icon search; picture editing (crop, exposure, contrast and the rest); several colours from one picture (a picture prints in one colour); chamfers, edge styles, wall shapes and side textures; more than one switch; test-fit piece; keyring position by angle or a hole in the base; switch preview and exploded view |
 | 16 | Name on a spider web | — |
 | 18 | NFC stand | Brand icons (Instagram, WhatsApp, TikTok, X, Facebook, YouTube): replaced by plain icons (phone, chat, website, mail, camera, map pin, …); own picture per button; icon direction; a second logo for the white plate (one logo, inside the circle) |
-| 19 | Letter with moving legs | Hand distance and hand turn. Legs and arms are separate pieces on printed pegs, not print-in-place |
+| 19 | Letter with moving legs | Legs and arms are separate pieces on printed pegs, not print-in-place. Built: hand distance and hand turn |
 | 21 | Block-letter name | — (the grass is a jagged outline, not separate blades) |
 | 22 | Name readable both ways | Arabic: Latin letters and digits only, because each letter has to stand on its own |
-| 23 | Design your vase | Tea-light holder type (the candle-holder preset is a short hollow vase) |
+| 23 | Design your vase | — (tea-light holder type: solid, with a 40 mm pocket 17 mm deep) |
 | 24 | Two letters and a heart | — |
-| 25 | Espresso tray | Keep-logo-background (a logo prints its dark, light or opaque parts) |
-| 29 | Wrapped-sweet box | Rim wave; the side name is a flat plate to glue on |
+| 25 | Espresso tray | — (keep-background: the picture becomes a raised tile with its traced parts cut through) |
+| 29 | Wrapped-sweet box | The side name is a flat plate to glue on. Built: rim wave |
 | 30 | Ramadan countdown | — (the file holds the frame and all 30 slices, each its own object; "One slice" builds a single day instead. Each slice prints in two colours: a lower layer in the frame colour shows through the engraved number and window (slices 1.4 mm thick and numbers 1.0 mm deep by default, set by "Slice thickness" and "Number depth", with at least 0.4 mm left under the number); a switch makes it one colour). How the original builds its slices was not visible, so this is our own design: a pointed-arch frame with the Eid phrase inside, and 30 numbered slices that stack in it, one taken out each day |
 | 32 | Articulated name keychain | — |
 

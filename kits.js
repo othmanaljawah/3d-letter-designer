@@ -121,20 +121,47 @@ async function nameTag(S, o) {
   await S.loadFont(o.font, name);
   const puff = o.style === 'puffy' ? o.puff : 0, grow = o.bold + puff;
   const N = S.textItem(name, o.font, { height: o.size, spacing: o.spacing });
+  const drop = /[\u0600-\u06FF]/.test(name) && name.length > 1 ? o.drop ?? 0 : 0;
   const symS = o.sym && o.sym !== 'none' ? o.size * o.symPct / 100 : 0;
   const gap = 1.5 + grow, sides = symS ? (o.where === 'both' ? [-1, 1] : [1]) : [];
   const halfW = N.w / 2 + (symS ? gap + symS : 0), halfH = Math.max(N.h, symS) / 2;
-  const margin = o.margin + puff, clip = o.clip;
+  const lettersOnly = o.body === 'letters' && !o.clip, margin = (lettersOnly ? o.link : o.margin) + puff, clip = o.clip;
   const R = clip ? clip.d / 2 + clip.fit + 1.6 : o.hr + o.wall, hole = clip ? clip.d / 2 + clip.fit : o.hr;
   const where = clip ? 'left' : o.ring;
   const rc = where === 'none' ? null : where === 'top' ? [0, halfH + grow + margin + R * 0.55]
     : [(where === 'right' ? 1 : -1) * (halfW + grow + margin + R * 0.55), 0];
-  const ex = halfW + grow + margin + 2 * R + 3, ey = halfH + grow + margin + 2 * R + 3;
+  const ex = halfW + grow + margin + 2 * R + 3, ey = halfH + grow + margin + 2 * R + 3 + drop;
   const g = S.grid({ x0: -ex, y0: -ey, x1: ex, y1: ey });
-  let Tf = S.draw(g, c => N.draw(c, 0, 0));
+  // Arabic fonts like Ruqaa climb or fall along a word: measure the slope of the ink
+  // (its middle height near each end) and shear it back by o.level (0 = as drawn, 1 = level).
+  let shear = 0;
+  if (o.level && /[\u0600-\u06FF]/.test(name)) {
+    const raw = S.draw(g, c => N.draw(c, 0, 0)), q = N.w * 0.3, ends = [[], []];
+    for (let y = -N.h / 2; y <= N.h / 2; y += 0.25) {
+      for (const [a, b] of S.runs(raw, y)) {
+        if (a < -N.w / 2 + q) ends[0].push([y, Math.min(b, -N.w / 2 + q) - a]);
+        if (b > N.w / 2 - q) ends[1].push([y, b - Math.max(a, N.w / 2 - q)]);
+      }
+    }
+    const mid = e => e.reduce((s, [y, w]) => s + y * w, 0) / Math.max(1e-6, e.reduce((s, [, w]) => s + w, 0));
+    if (ends[0].length && ends[1].length) shear = -o.level * (mid(ends[1]) - mid(ends[0])) / (N.w - q);
+  }
+  // the last Arabic letter is the leftmost one; it is drawn on its own, `drop` mm lower
+  const xb = drop ? N.w / 2 - S.textItem(name.slice(0, -1) + '\u200d', o.font, { k: N.k, spacing: o.spacing }).w : 0;
+  const drawName = c => {
+    const pass = (clipX, dy) => {
+      c.save(); c.beginPath(); c.rect(clipX[0], -ey * 3, clipX[1] - clipX[0], ey * 6); c.clip();
+      c.translate(0, -dy); c.transform(1, shear, 0, 1, 0, 0); N.draw(c, 0, 0); c.restore();
+    };
+    if (!drop) { pass([-ex * 3, ex * 3], 0); return; }
+    pass([xb, ex * 3], 0); pass([-ex * 3, xb], drop);
+  };
+  let Tf = S.draw(g, drawName);
   if (grow) Tf = S.offset(Tf, grow);
   if (symS) Tf = S.union(Tf, S.symbol(g, o.sym, sides.map(s => [s * (N.w / 2 + gap + symS / 2), 0]), symS));
   let base = S.close(S.offset(Tf, margin), 1.5), ringF = null;
+  // a bar along the middle of the name keeps separate letters and dots joined
+  if (lettersOnly && o.bar) base = S.union(base, sq(S, g, 0, 0, N.w, Math.max(1.4, o.size * 0.12)));
   if (rc) {
     const slot = clip && sq(S, g, rc[0] - R / 2 - 0.5, rc[1], R + 1, clip.d * 0.8);   // the cable snaps in through it
     const cut = f => { f = S.subtract(f, S.circle(g, rc[0], rc[1], hole)); return slot ? S.subtract(f, slot) : f; };
@@ -213,7 +240,10 @@ const PLATE_KITS = {
         rng('symPct', 'حجم الرمز % من الحروف', 'Symbol size, % of the letters', 80, 40, 140, 5)),
       tab('الشكل', 'Shape',
         rng('T', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 3, 1.6, 5, 0.1),
-        rng('margin', 'هامش القاعدة حول الحروف (مم)', 'Base margin round the letters (mm)', 2, 1, 5, 0.1),
+        sel('body', 'جسم الميدالية', 'Body', 'base', [['base', 'قاعدة تتبع الحروف + حلقة', 'Base following the letters + loop'], ['letters', 'الحروف فقط + حلقة', 'Letters only + loop']]),
+        { ...rng('margin', 'هامش القاعدة حول الحروف (مم)', 'Base margin round the letters (mm)', 2, 1, 5, 0.1), when: p => p.body !== 'letters' },
+        { ...rng('link', 'عرض الربط حول الحروف (مم)', 'Link width round the letters (mm)', 1, 0, 3, 0.1), when: p => p.body === 'letters' },
+        { ...chk('bar', 'شريط يربط الحروف والنقاط', 'A bar joining the letters and dots', true), when: p => p.body === 'letters' },
         rng('relief', 'بروز الاسم (مم)', 'Name relief (mm)', 0.8, 0.3, 2.5, 0.1),
         sel('ring', 'مكان الحلقة', 'Loop position', 'left', [['left', 'يسار', 'Left'], ['top', 'فوق', 'Top'], ['right', 'يمين', 'Right'], ['none', 'بدون', 'None']]),
         rng('hr', 'نصف قطر الثقب (مم)', 'Hole radius (mm)', 2.2, 1.5, 3.5, 0.1),
@@ -362,6 +392,7 @@ const PLATE_KITS = {
         rng('clr', 'خلوص الشق (مم)', 'Slot clearance (mm)', 0.1, 0, 0.4, 0.05)),
       tab('الارتفاعات والألوان', 'Heights & colours',
         rng('bold', 'تسميك الكتابة (مم)', 'Text bolder by (mm)', 0.4, 0, 1.2, 0.1),
+        rng('comp', 'تعويض تمدد الطباعة (مم) — يصغّر الخطوط والزخارف وحجم القطع قليلاً', 'Print expansion compensation (mm) — shrinks lines, ornaments and pieces slightly', 0.1, 0, 0.3, 0.05),
         rng('tH', 'ارتفاع الكتابة (مم)', 'Text height (mm)', 1.6, 0.6, 3, 0.1),
         rng('dH', 'ارتفاع الزخرفة (مم)', 'Decoration height (mm)', 0.8, 0.4, 2, 0.1),
         col('c1', 'اللوحة', 'Plate', '#f3ead8'), col('c2', 'الكتابة', 'Text', '#1d3b2a'), col('c3', 'الزخرفة', 'Decoration', '#b8892b'), col('c4', 'القاعدة', 'Stand', '#1d3b2a')),
@@ -405,10 +436,13 @@ const PLATE_KITS = {
         const top = Math.max(...items.map((it, i) => (it ? ys[i] + it.bh / 2 : -Infinity)));
         deco.push(S.intersect(S.symbol(g, p.topSym, [[0, top + 12]], 14), inside));
       }
-      const decoF = deco.length ? S.subtract(S.union(...deco), S.offset(text, 1)) : null;
+      let decoF = deco.length ? S.subtract(S.union(...deco), S.offset(text, 1)) : null;
       text = S.intersect(text, S.offset(pl, -fi - fl - 1));
+      // plastic spreads a little as it prints: lines, ornaments and the plate are drawn that much smaller
+      if (p.comp) { text = S.offset(text, -p.comp); decoF = decoF && S.offset(decoF, -p.comp); }
+      const plate = p.comp ? S.offset(pl, -p.comp) : pl;
       const out = [
-        part('اللوحة', 'plate', p.c1, S.extrude(pl, 0, T, p.foot), 'Plaque'),
+        part('اللوحة', 'plate', p.c1, S.extrude(plate, 0, T, p.foot), 'Plaque'),
         part('الكتابة', 'text', p.c2, S.extrude(text, T - SEAM, T + p.tH), 'Plaque'),
         decoF && part('الزخرفة', 'decoration', p.c3, S.extrude(decoF, T - SEAM, T + p.dH), 'Plaque'),
       ];
@@ -436,12 +470,13 @@ const PLATE_KITS = {
       tab('الشكل', 'Shape',
         rng('lean', 'ميلان اللوحة للخلف (درجة)', 'Lean back (degrees)', 14, 0, 30),
         rng('st', 'سماكة اللوحة (مم)', 'Sign thickness (mm)', 4, 2.4, 8, 0.2),
-        rng('margin', 'هامش الخلفية حول الحروف (مم)', 'Backing margin round the letters (mm)', 0.4, 0, 3, 0.1),
-        rng('smooth', 'نعومة الخلفية (مم)', 'Backing smoothing (mm)', 2.5, 0, 6, 0.5),
+        sel('backing', 'خلفية تمسك الحروف والنقاط والسطرين', 'Backing that holds the letters, dots and both lines', 'always', [['always', 'دائماً', 'Always'], ['none', 'بدون (الحروف نفسها هي اللوحة)', 'None (the letters are the sign)']]),
+        { ...rng('margin', 'هامش الخلفية حول الحروف (مم)', 'Backing margin round the letters (mm)', 0.4, 0, 3, 0.1), when: p => p.backing !== 'none' },
+        { ...rng('smooth', 'نعومة الخلفية (مم)', 'Backing smoothing (mm)', 2.5, 0, 6, 0.5), when: p => p.backing !== 'none' },
         sel('baseShape', 'شكل القاعدة', 'Base shape', 'rect', [['rect', 'مستطيل ناعم', 'Rounded rectangle'], ['pill', 'كبسولة', 'Pill']]),
         rng('bt', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 2.4, 1.6, 5, 0.1),
         rng('bm', 'هامش القاعدة (مم)', 'Base margin (mm)', 4, 2, 12, 0.5)),
-      tab('الألوان', 'Colours', col('c1', 'اللوحة والقاعدة', 'Sign and base', '#1b2a41'), col('c2', 'الحروف', 'Letters', '#ffffff'), col('c3', 'الأيقونة', 'Icon', '#e63946')),
+      tab('الألوان', 'Colours', col('c1', 'اللوحة', 'Sign', '#1b2a41'), col('c2', 'الحروف', 'Letters', '#ffffff'), col('c3', 'الأيقونة', 'Icon', '#e63946'), col('c4', 'القاعدة', 'Base', '#1b2a41')),
     ],
     async build(p, S) {
       await S.loadFont(p.font, (p.l1 + p.l2).trim() || 'A');
@@ -459,11 +494,13 @@ const PLATE_KITS = {
       const iconF = icon ? S.subtract(S.symbol(g, p.icon, places, iS), S.offset(text, 0.6)) : null;
       // backing: the letters merged into one piece, with a flat bottom edge to stand on
       const yb = bot - p.margin - p.bold;
-      let back = S.close(S.offset(iconF ? S.union(text, iconF) : text, p.margin), p.smooth);
+      const none = p.backing === 'none';
+      let back = none ? (iconF ? S.union(text, iconF) : text) : S.close(S.offset(iconF ? S.union(text, iconF) : text, p.margin), p.smooth);
       back = S.union(back, S.draw(g, c => c.fillRect(xmin + 2, yb, xmax - xmin - 4, 3)));
       back = S.intersect(back, S.draw(g, c => c.fillRect(xmin - pad, yb, xmax - xmin + 2 * pad, top + pad - yb)));
       const st = p.st, lean = p.lean * Math.PI / 180, up = geo => geo && geo.rotateX(Math.PI / 2 - lean);
-      const backG = up(S.extrude(back, 0, st)), textG = up(S.extrude(text, st - SEAM, st + 1.2)), iconG = up(iconF && S.extrude(iconF, st - SEAM, st + 1.2));
+      // without a backing the letters themselves are the sign, full thickness, in the letters' colour
+      const backG = up(S.extrude(back, 0, st)), textG = none ? null : up(S.extrude(text, st - SEAM, st + 1.2)), iconG = none ? null : up(iconF && S.extrude(iconF, st - SEAM, st + 1.2));
       backG.computeBoundingBox();
       const bb = backG.boundingBox, lift = Math.max(0, p.bt - 0.6 - st * Math.sin(lean)) - bb.min.z;   // sink the sign 0.6 mm into the base
       [backG, textG, iconG].forEach(x => x?.translate(0, 0, lift));
@@ -473,7 +510,8 @@ const PLATE_KITS = {
       const g2 = S.grid({ x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2 }, 900);
       const base = S.plate(g2, p.baseShape, (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0);
       return [
-        part('اللوحة والقاعدة', 'sign', p.c1, S.merge([backG, S.extrude(base, 0, p.bt)])),
+        part(none ? 'الحروف' : 'اللوحة', 'sign', none ? p.c2 : p.c1, backG),
+        part('القاعدة', 'base', p.c4, S.extrude(base, 0, p.bt)),
         part('الحروف', 'letters', p.c2, textG),
         iconG && part('الأيقونة', 'icon', p.c3, iconG),
       ].filter(Boolean);
@@ -654,6 +692,8 @@ const PLATE_KITS = {
         font('font', 'الخط', 'Font', 'lalezar', ['lalezar', 'ruqaa', 'rakkas', 'reemkufi', 'cairo', 'marhey', 'lemonada', 'fredoka', 'titan', 'pacifico']),
         chk('caps', 'حروف إنجليزية كبيرة', 'Latin capitals', false),
         rng('size', 'ارتفاع الحروف (مم)', 'Letter height (mm)', 14, 8, 30),
+        rng('level', 'تسوية ميل الاسم العربي (لخطوط تطلع أو تنزل مثل الرقعة)', 'Level a sloping Arabic name (fonts like Ruqaa)', 0.8, 0, 1, 0.1),
+        rng('drop', 'إنزال آخر حرف في الاسم العربي (مم)', 'Lower the last Arabic letter (mm)', 0, 0, 3, 0.1),
         rng('margin', 'الحد حول الاسم (مم)', 'Border round the name (mm)', 1.8, 0.8, 4, 0.1),
         rng('relief', 'بروز الاسم (مم)', 'Name relief (mm)', 0.8, 0.3, 2, 0.1),
         rng('bold', 'تسميك الحروف (مم)', 'Letters bolder by (mm)', 0.2, 0, 1.5, 0.1),
@@ -675,6 +715,7 @@ const PLATE_KITS = {
       tab('الاسم', 'Name',
         txt('name', 'الاسم', 'Name', 'دلال', 20),
         font('font', 'الخط', 'Font', 'ruqaa', ARABIC),
+        sel('harakat', 'تشكيل الاسم (الحركات)', 'Name diacritics', 'auto', [['auto', 'تلقائي للأسماء الشائعة — وأي اسم اكتب حركاته بنفسك', 'Automatic for common names — type them yourself for any other'], ['none', 'بدون تشكيل', 'None']]),
         sel('deco', 'الزخرفة حول الاسم', 'Decoration round the name', 'full', [['full', 'كاملة', 'Full'], ['light', 'خفيفة', 'Light'], ['none', 'بدون', 'None']]),
         rng('ns', 'حجم الاسم %', 'Name size %', 100, 60, 130, 5)),
       tab('عيد مبارك', 'Eid Mubarak',
@@ -692,7 +733,9 @@ const PLATE_KITS = {
       const card = S.draw(g, c => { c.beginPath(); c.roundRect(-W / 2, -L / 2, W, L, 5); c.fill(); });
       const E = fit(S, 'عيد مبارك', p.eid, L * 0.16, (W - 10) * p.el / 100), ey = L / 2 - 8 - E.bh / 2;
       const eid = S.draw(g, c => E.draw(c, 0, ey));
-      const N = fit(S, p.name, p.font, L * 0.2 * p.ns / 100, Math.min(W - 12, (W - 16) * p.ns / 100)), ny = -L * 0.06;
+      const nm = p.harakat === 'auto' ? withHarakat(p.name) : p.name.replace(/[\u064B-\u0652]/g, '');
+      if (nm !== p.name) await S.loadFont(p.font, nm);
+      const N = fit(S, nm, p.font, L * 0.2 * p.ns / 100, Math.min(W - 12, (W - 16) * p.ns / 100)), ny = -L * 0.06;
       const name = N && S.intersect(S.offset(S.draw(g, c => N.draw(c, 0, ny)), 0.2), S.offset(card, -4.5));
       const deco = [S.subtract(S.offset(card, -2.5), S.offset(card, -3.5))];
       if (N && p.deco !== 'none') {
@@ -714,6 +757,18 @@ const PLATE_KITS = {
     },
   },
 };
+
+// Common names with their vowel marks, for «بطاقة العيدية». A name typed with its own marks is kept as typed.
+const HARAKAT = Object.fromEntries(('دلال:دَلَال محمد:مُحَمَّد أحمد:أَحْمَد فاطمة:فَاطِمَة عائشة:عَائِشَة نورة:نُورَة سارة:سَارَة مريم:مَرْيَم '
+  + 'ليان:لَيَان جود:جُود ريم:رِيم هند:هِنْد علي:عَلِيّ عمر:عُمَر خالد:خَالِد عبدالله:عَبْدُالله عبدالرحمن:عَبْدُالرَّحْمَن '
+  + 'عبدالعزيز:عَبْدُالعَزِيز فهد:فَهْد سلمان:سَلْمَان يوسف:يُوسُف إبراهيم:إِبْرَاهِيم سعود:سُعُود تركي:تُرْكِي ناصر:نَاصِر '
+  + 'سلطان:سُلْطَان حمد:حَمَد راشد:رَاشِد لمى:لَمَى رهف:رَهَف غلا:غَلَا شهد:شَهْد رنا:رَنَا دانة:دَانَة حصة:حِصَّة '
+  + 'منيرة:مُنِيرَة لطيفة:لَطِيفَة جواهر:جَوَاهِر العنود:العَنُود أمل:أَمَل غيث:غَيْث عباس:عَبَّاس زياد:زِيَاد ياسر:يَاسِر '
+  + 'ماجد:مَاجِد بدر:بَدْر مشاري:مِشَارِي نواف:نَوَّاف فيصل:فَيْصَل حسن:حَسَن حسين:حُسَيْن مها:مَهَا نوف:نُوف '
+  + 'جنى:جَنَى تالا:تَالَا لين:لِين رغد:رَغَد وعد:وَعْد ديما:دِيمَا هيا:هَيَا نايف:نَايِف بندر:بَنْدَر طلال:طَلَال '
+  + 'مازن:مَازِن هاني:هَانِي سامي:سَامِي كريم:كَرِيم مالك:مَالِك آدم:آدَم سلمى:سَلْمَى ملك:مَلَك جمانة:جُمَانَة')
+  .split(' ').map(x => x.split(':')));
+const withHarakat = name => name.trim().split(/\s+/).map(w => (/[\u064B-\u0652]/.test(w) ? w : HARAKAT[w] ?? w)).join(' ');
 
 // ===== Group C: plates with special content (QR code, car plate) =====
 // A block with a slot for a plaque to stand in, printed below the plaque on the bed.
@@ -1060,6 +1115,58 @@ const SPECIAL_KITS = {
   },
 };
 
+// «لوحة مواليد», standing style: a thick name standing on a long base, with the English
+// name and the birth details (and small icons) raised on the base's front face.
+async function standingName(S, p, ar, en, details) {
+  const A = ar ? fit(S, ar, p.arFont, p.nh, p.nw) : null;
+  if (!A) return [];
+  const nd = p.nd, bh = p.sbh, bd = Math.max(p.sbd, nd + 6), clr = p.clr;
+  const bl = Math.max(p.bl, A.w + 20), sd = Math.min(10, bh - 4), rel = 1.2;
+  // the name: letters joined by a bar along the bottom, with a tab underneath for the slot
+  const tabW = A.w * 0.6, barH = Math.max(4, A.h * 0.07), ny = barH + A.h / 2 - 1;
+  const gn = S.grid({ x0: -A.w / 2 - 4, y0: -sd - 2, x1: A.w / 2 + 4, y1: ny + A.h / 2 + 4 });
+  let nameF = S.union(S.draw(gn, c => A.draw(c, 0, ny)), sq(S, gn, 0, barH / 2, A.w * 0.9, barH));
+  if (!p.onePiece) nameF = S.union(nameF, sq(S, gn, 0, -sd / 2 + 0.2, tabW, sd + 0.4));
+  // the base's front face, drawn as x across and y up the face (0 = the bed)
+  const gf = S.grid({ x0: -bl / 2 - 2, y0: -2, x1: bl / 2 + 2, y1: bh + 2 });
+  const E = en ? fit(S, en, p.enFont, bh * 0.45, bl * 0.34) : null;
+  const D = details.map(t => (t ? fit(S, t, p.numFont, p.bts * 0.55, bl * 0.24) : null));
+  const col = bl * 0.33, rowY = [bh * 0.66, bh * 0.3], ic = p.bts * 0.55;
+  const icon = (c, k, x, y) => {             // calendar, clock, ruler, weight — plain line icons
+    const r = ic / 2; c.save(); c.translate(x, y); c.lineWidth = Math.max(0.6, ic * 0.12); c.strokeStyle = '#fff';
+    if (k === 0) { c.strokeRect(-r, -r, 2 * r, 1.8 * r); c.fillRect(-r, 0.5 * r, 2 * r, 0.3 * r); }
+    else if (k === 1) { c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.moveTo(0, 0); c.lineTo(0, r * 0.65); c.moveTo(0, 0); c.lineTo(r * 0.5, 0); c.stroke(); }
+    else if (k === 2) { c.strokeRect(-r, -r * 0.4, 2 * r, r * 0.8); for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * r * 0.4, r * 0.4); c.lineTo(i * r * 0.4, 0); c.stroke(); } }
+    else { c.beginPath(); c.moveTo(-r * 0.6, r * 0.5); c.lineTo(r * 0.6, r * 0.5); c.lineTo(r, -r); c.lineTo(-r, -r); c.closePath(); c.stroke(); c.beginPath(); c.arc(0, r * 0.75, r * 0.3, 0, Math.PI * 2); c.stroke(); }
+    c.restore();
+  };
+  const front = S.draw(gf, c => {
+    E?.draw(c, 0, bh / 2);
+    D.forEach((it, i) => {
+      if (!it) return;
+      const sx = i % 2 ? 1 : -1, x = sx * col, y = rowY[i < 2 ? 0 : 1];
+      it.draw(c, x + (p.icons ? ic * 0.7 : 0), y);
+      if (p.icons) icon(c, i, x - it.w / 2 - ic * 0.2, y);
+    });
+  });
+  // the base block, with the slot (two-piece) on top
+  const gb = S.grid({ x0: -bl / 2 - 2, y0: -bd / 2 - 2, x1: bl / 2 + 2, y1: bd / 2 + 2 });
+  const blk = S.draw(gb, c => { c.beginPath(); c.roundRect(-bl / 2, -bd / 2, bl, bd, 4); c.fill(); });
+  const slot = sq(S, gb, 0, 0, tabW + 2 * clr, nd + 2 * clr);
+  const baseGeo = p.onePiece ? S.extrude(blk, 0, bh, p.foot)
+    : S.merge([S.extrude(blk, 0, bh - sd, p.foot), S.extrude(S.subtract(blk, slot), bh - sd - SEAM, bh)]);
+  const frontGeo = alongY(S, front, -bd / 2 - rel, -bd / 2 + SEAM);
+  const out = [part('القاعدة', 'base', p.c1, baseGeo, 'Base'), part('البيانات', 'details', p.c3, frontGeo, 'Base')];
+  if (p.onePiece) {
+    // standing on the base, sunk 0.6 mm into it
+    out.push(part('الاسم', 'name', p.c2, alongY(S, nameF, -nd / 2, nd / 2)?.translate(0, 0, bh - 0.6), 'Base'));
+  } else {
+    // printed lying down behind the base; the tab goes into the slot
+    out.push(part('الاسم', 'name', p.c2, S.extrude(nameF, 0, nd, p.foot)?.translate(0, bd / 2 + 12 + sd, 0), 'Name'));
+  }
+  return out.filter(Boolean);
+}
+
 // ===== Group D: models with their own geometry =====
 // Pictures picked in an image control, by `${kit}.${key}`. Kept in memory only (script.js fills it).
 export const KIT_IMAGES = new Map();
@@ -1109,51 +1216,76 @@ const GROUP_D_KITS = {
         txt('name', 'الحروف: زر لكل حرف (♥ و ★ مسموحة)', 'Letters: one key each (♥ and ★ allowed)', 'M♥A', 10),
         font('font', 'الخط', 'Font', 'titan', ALL_FONTS),
         rng('size', 'حجم الحرف % من الزر', 'Letter size, % of the key', 70, 40, 90)),
-      tab('الأزرار', 'Keys',
-        sel('style', 'شكل الزر', 'Key style', 'ribbed', [['ribbed', 'عريض بأخاديد على الجوانب', 'Chunky, ribbed sides'], ['flat', 'ناعم مسطح', 'Smooth and flat']]),
+      tab('النوع', 'Type',
+        sel('style', 'شكل الزر', 'Key style', 'ribbed', [['ribbed', 'سميك مضلّع', 'Chunky, ribbed'], ['flat', 'ناعم مسطح', 'Smooth and flat']]),
         rng('keyH', 'ارتفاع الزر (مم)', 'Key height (mm)', 7, 5, 10, 0.5),
-        rng('relief', 'بروز الحرف (مم)', 'Letter relief (mm)', 1, 0.4, 2, 0.1),
-        chk('walls', 'جدار بين الأزرار', 'Wall between the keys', false),
-        chk('ring', 'حلقة مفاتيح', 'Keyring loop', true),
+        rng('relief', 'بروز الحروف (مم)', 'Letter relief (mm)', 1, 0.4, 2, 0.1),
+        sel('sep', 'الفواصل بين الأزرار', 'Between the keys', 'none', [['none', 'بدون (مفتوح كامل)', 'Nothing (fully open)'], ['line', 'خط فاصل بين كل زر وزر', 'A dividing line between keys']]),
+        sel('deco', 'زخرفة جسم الميدالية', 'Body decoration', 'ribs', [['ribs', 'أضلاع', 'Ribs'], ['plain', 'سادة', 'Plain']]),
+        rng('clr', 'توسعة فتحة الساق (مم) — زِدها لو الزر ضيق على السويتش', 'Stem socket clearance (mm) — raise it if a key is tight on its switch', 0.06, 0, 0.2, 0.01),
+        chk('ring', 'حلقة تعليق', 'Keyring loop', true),
         { ...sel('side', 'جهة الحلقة', 'Loop side', 'L', [['L', 'يسار', 'Left'], ['R', 'يمين', 'Right']]), when: p => p.ring }),
-      tab('الألوان', 'Colours', col('c1', 'القاعدة', 'Base', '#2b2b2b'), col('c2', 'الأزرار', 'Keys', '#f2f2f2'), col('c3', 'الحروف', 'Letters', '#e63946')),
+      tab('الألوان', 'Colours', col('c1', 'القاعدة', 'Base', '#2b2b2b'), col('c2', 'الأزرار', 'Keys', '#f2f2f2'), col('c3', 'الحروف', 'Letters', '#2b2b2b'), col('c4', 'القلب', 'Heart', '#e63946')),
       PRINT_TAB,
     ],
+    // A case that holds one MX-style key switch per letter (14 mm plate holes), and a keycap per
+    // letter with a cross socket for the switch's stem, printed apart below the case.
     async build(p, S) {
       const chars = [...p.name].filter(ch => ch.trim()).slice(0, 10);
       if (!chars.length) return [];
       const sym = { '♥': 'heart', '★': 'star' }, text = chars.filter(ch => !sym[ch]);
       if (text.length) await S.loadFont(p.font, text.join(''));
-      const u = 17, key = 15.4, n = chars.length, Wb = n * u + 3, Hb = u + 3, base = 3, top = base + p.keyH, mid = base + p.keyH * 0.55;
-      const rx = (p.side === 'R' ? 1 : -1) * (Wb / 2 + 3.6);
-      const g = S.grid({ x0: -Wb / 2 - 11, y0: -Hb / 2 - 2, x1: Wb / 2 + 11, y1: Hb / 2 + 2 });
-      const cx = i => -Wb / 2 + 1.5 + u * (i + 0.5);
+      const u = 19.05, cap = 18, n = chars.length, Wb = n * u + 4, Hb = u + 4, floor = 1.6, plate = 10.5, caseTop = 12;
+      const rx = (p.side === 'R' ? 1 : -1) * (Wb / 2 + 4);
+      const g = S.grid({ x0: -Wb / 2 - 12, y0: -Hb / 2 - 2, x1: Wb / 2 + 12, y1: Hb / 2 + 2 });
+      const cx = i => -Wb / 2 + 2 + u * (i + 0.5);
       const rect = S.draw(g, c => { c.beginPath(); c.roundRect(-Wb / 2, -Hb / 2, Wb, Hb, 4); c.fill(); });
-      let body = rect;
-      if (p.ring) body = S.subtract(S.union(rect, S.circle(g, rx, 0, 5.4)), S.circle(g, rx, 0, 2.6));
-      const keys = (w, r) => S.draw(g, c => chars.forEach((_, i) => { c.beginPath(); c.roundRect(cx(i) - w / 2, -w / 2, w, w, r); c.fill(); }));
-      let low = keys(key, 2.2);
+      let shell = S.subtract(rect, S.offset(rect, -1.8));
+      if (p.deco === 'ribs') {                       // vertical grooves round the outside of the case
+        shell = S.subtract(shell, S.draw(g, c => {
+          for (let x = -Wb / 2 + 3; x <= Wb / 2 - 3; x += 2.4) for (const y of [Hb / 2, -Hb / 2]) { c.beginPath(); c.arc(x, y, 0.6, 0, Math.PI * 2); c.fill(); }
+          for (let y = -Hb / 2 + 3; y <= Hb / 2 - 3; y += 2.4) for (const x of [Wb / 2, -Wb / 2]) { c.beginPath(); c.arc(x, y, 0.6, 0, Math.PI * 2); c.fill(); }
+        }));
+      }
+      let floorF = rect;
+      if (p.ring) floorF = S.subtract(S.union(rect, S.draw(g, c => { c.beginPath(); c.roundRect(p.side === 'R' ? rx - 6 : rx - 4.5, -4.5, 10.5, 9, 4.5); c.fill(); })), S.circle(g, rx, 0, 2.3));
+      const holes = S.draw(g, c => chars.forEach((_, i) => c.fillRect(cx(i) - 7, -7, 14, 14)));
+      const caseGeo = [S.extrude(floorF, 0, floor, p.foot), S.extrude(shell, floor - SEAM, plate + SEAM), S.extrude(S.subtract(rect, holes), plate, caseTop)];
+      if (p.sep === 'line' && n > 1) {
+        const lines = S.draw(g, c => { for (let i = 1; i < n; i++) c.fillRect(-Wb / 2 + 2 + u * i - 0.4, -Hb / 2 + 1, 0.8, Hb - 2); });
+        caseGeo.push(S.extrude(lines, caseTop - SEAM, caseTop + 1));
+      }
+      // keycaps, in a row below the case: a hollow skirt with the stem socket, closed on top
+      const ky = -Hb / 2 - 8 - cap / 2, kx = i => cx(i);
+      const gk = S.grid({ x0: -Wb / 2 - 2, y0: ky - cap / 2 - 2, x1: Wb / 2 + 2, y1: ky + cap / 2 + 2 });
+      const caps = (w, r) => S.draw(gk, c => chars.forEach((_, i) => { c.beginPath(); c.roundRect(kx(i) - w / 2, ky - w / 2, w, w, r); c.fill(); }));
+      let outer = caps(cap, p.style === 'ribbed' ? 2.2 : 3);
       if (p.style === 'ribbed') {
-        low = S.subtract(low, S.draw(g, c => chars.forEach((_, i) => {
-          for (let t = -5; t <= 5; t += 2.5) for (const [x, y] of [[cx(i) + t, key / 2], [cx(i) + t, -key / 2], [cx(i) - key / 2, t], [cx(i) + key / 2, t]]) { c.beginPath(); c.arc(x, y, 0.55, 0, Math.PI * 2); c.fill(); }
+        outer = S.subtract(outer, S.draw(gk, c => chars.forEach((_, i) => {
+          for (let t = -6; t <= 6; t += 2.4) for (const [x, y] of [[kx(i) + t, ky + cap / 2], [kx(i) + t, ky - cap / 2], [kx(i) - cap / 2, ky + t], [kx(i) + cap / 2, ky + t]]) { c.beginPath(); c.arc(x, y, 0.55, 0, Math.PI * 2); c.fill(); }
         })));
       }
-      const up = p.style === 'ribbed' ? keys(13, 3.2) : keys(14.6, 2.6);
+      const top = p.style === 'ribbed' ? caps(15, 3.2) : caps(16.4, 2.8);
+      const cw = 1.25 + 2 * p.clr, cl = 4.1 + 2 * p.clr;
+      const stems = S.subtract(S.draw(gk, c => chars.forEach((_, i) => { c.beginPath(); c.arc(kx(i), ky, 2.8, 0, Math.PI * 2); c.fill(); })),
+        S.draw(gk, c => chars.forEach((_, i) => { c.fillRect(kx(i) - cl / 2, ky - cw / 2, cl, cw); c.fillRect(kx(i) - cw / 2, ky - cl / 2, cw, cl); })));
+      const skirt = Math.max(3.5, p.keyH - 2), kTop = p.keyH;
+      const capGeo = S.merge([S.extrude(S.subtract(outer, S.offset(outer, -1.4)), 0, skirt + SEAM, p.foot), S.extrude(stems, 0, skirt + SEAM),
+        S.extrude(outer, skirt, skirt + 0.8), S.extrude(top, skirt + 0.8 - SEAM, kTop)]);
+      // letters and symbols on the caps' tops; ♥ and ★ have their own colour
       const gl = text.length ? glyphs(S, text, p.font, 13 * p.size / 100, 12) : null;
       let ti = 0;
-      let letters = S.draw(g, c => chars.forEach((ch, i) => {
+      const letters = S.intersect(S.draw(gk, c => chars.forEach((ch, i) => {
         if (sym[ch]) return;
         const it = gl.items[ti++];
-        it.draw(c, cx(i), -gl.base + it.base);
-      }));
-      chars.forEach((ch, i) => { if (sym[ch]) letters = S.union(letters, S.symbol(g, sym[ch], [[cx(i), 0]], 14 * p.size / 100)); });
-      letters = S.intersect(letters, S.offset(up, -0.5));
-      const baseGeo = [S.extrude(body, 0, base, p.foot)];
-      if (p.walls) baseGeo.push(S.extrude(S.subtract(rect, S.offset(keys(key, 2.2), 0.8)), base - SEAM, base + p.keyH * 0.5));
+        it.draw(c, kx(i), ky - gl.base + it.base);
+      })), S.offset(top, -0.5));
+      const syms = chars.some(ch => sym[ch]) ? S.intersect(chars.reduce((acc, ch, i) => (sym[ch] ? (acc ? S.union(acc, S.symbol(gk, sym[ch], [[kx(i), ky]], 14 * p.size / 100)) : S.symbol(gk, sym[ch], [[kx(i), ky]], 14 * p.size / 100)) : acc), null), S.offset(top, -0.5)) : null;
       return [
-        part('القاعدة', 'base', p.c1, S.merge(baseGeo)),
-        part('الأزرار', 'keys', p.c2, S.merge([S.extrude(low, base - SEAM, mid), S.extrude(up, mid - SEAM, top)])),
-        part('الحروف', 'letters', p.c3, S.extrude(letters, top - SEAM, top + p.relief)),
+        part('القاعدة', 'case', p.c1, S.merge(caseGeo), 'Case'),
+        part('الأزرار', 'keys', p.c2, capGeo, 'Keys'),
+        text.length && part('الحروف', 'letters', p.c3, S.extrude(letters, kTop - SEAM, kTop + p.relief), 'Keys'),
+        syms && part('القلب', 'heart', p.c4, S.extrude(syms, kTop - SEAM, kTop + p.relief), 'Keys'),
       ].filter(Boolean);
     },
   },
@@ -1179,6 +1311,8 @@ const GROUP_D_KITS = {
         rng('pocket', 'عمق تجويف الحروف في الواجهة (مم)', 'Letter pocket depth in the front (mm)', 1.6, 0.6, 3, 0.1),
         rng('relief', 'بروز الحروف فوق الواجهة (مم)', 'Letters stand above the front (mm)', 1.6, 0.6, 3, 0.1),
         rng('clr', 'خلوص الحروف في التجويف (مم)', 'Letter clearance in the pocket (mm)', 0.2, 0, 0.6, 0.05),
+        chk('show', 'إظهار الحروف (أطفئه لتطبع الواجهة بدونها)', 'Show the letters (turn off to print the front without them)', true),
+        { ...rng('explode', 'رفع الحروف فوق مكانها في الواجهة (مم) — 0 يضعها بجانب الواجهة للطباعة', 'Raise the letters over their place in the front (mm) — 0 lays them beside it for printing', 0, 0, 40), when: p => p.show },
         col('c1', 'المنظم والواجهة', 'Organiser and front', '#f4f1ea'), col('c2', 'الحروف', 'Letters', '#e07a5f')),
       PRINT_TAB,
     ],
@@ -1202,7 +1336,9 @@ const GROUP_D_KITS = {
       if (p.bold) L = S.offset(L, p.bold);
       const front = S.union(S.offset(L, p.outline), S.draw(gf, c => { c.beginPath(); c.roundRect(-W / 2, fy - p.H / 2, W, bar, 4); c.fill(); }));
       const panel = S.merge([S.extrude(front, 0, PT - p.pocket, p.foot), S.extrude(S.subtract(front, S.offset(L, p.clr)), PT - p.pocket - SEAM, PT)]);
-      const letters = S.extrude(L, 0, p.pocket + p.relief, p.foot)?.translate(0, -p.H - 10, 0);
+      const lg = p.show ? S.extrude(L, 0, p.pocket + p.relief, p.foot) : null;
+      // raised over the front to show how they sit; at 0 they lie beside it, ready to print
+      const letters = !lg ? null : p.explode > 0 ? lg.translate(0, 0, PT - p.pocket + p.explode) : lg.translate(0, -p.H - 10, 0);
       return [
         part('المنظم', 'tray', p.c1, tray, 'Tray'),
         part('الواجهة', 'front', p.c1, panel, 'Front'),
@@ -1216,32 +1352,42 @@ const GROUP_D_KITS = {
     nameKey: 'ar',
     tabs: [
       tab('الشكل والاسم', 'Style & name',
-        sel('style', 'الشكل', 'Style', 'plate', [['plate', 'الاسم على لوحة', 'Name on a plate'], ['arch', 'قوس ودائرة', 'Arch and circle'], ['letter', 'حرف كبير', 'Big letter'], ['moon', 'هلال وغيمة', 'Moon and cloud']]),
+        sel('style', 'الشكل', 'Style', 'stand', [['stand', 'الاسم واقف على قاعدة (المعلومات على القاعدة)', 'Name standing on a base (details on the base)'], ['plate', 'الاسم على لوحة', 'Name on a plate'], ['arch', 'قوس ودائرة', 'Arch and circle'], ['letter', 'حرف كبير', 'Big letter'], ['moon', 'هلال وغيمة', 'Moon and cloud']]),
         txt('ar', 'الاسم بالعربي', 'Arabic name', 'أمل', 20), font('arFont', 'الخط العربي', 'Arabic font', 'ruqaa', ARABIC),
         txt('en', 'الاسم بالإنجليزي', 'English name', 'Ghala', 20), font('enFont', 'خط الإنجليزي', 'English font', 'pacifico', LATIN_SCRIPT),
         { ...letter('letter', 'الحرف الكبير', 'Big letter', 'K'), when: p => p.style === 'letter' },
         { ...font('lFont', 'خط الحرف', 'Letter font', 'titan', ALL_FONTS), when: p => p.style === 'letter' },
-        rng('stars', 'نجوم صغيرة', 'Small stars', 6, 0, 10)),
+        { ...rng('stars', 'نجوم صغيرة', 'Small stars', 6, 0, 10), when: p => p.style !== 'stand' }),
       tab('بيانات الولادة', 'Birth details',
         txt('date', 'التاريخ', 'Date', '2026-4-8', 16), txt('time', 'الوقت', 'Time', '16:17', 8),
         txt('len', 'الطول', 'Length', '41 cm', 10), txt('wt', 'الوزن', 'Weight', '1700 gr', 10),
-        font('numFont', 'خط البيانات', 'Details font', 'cairo', ['cairo', 'tajawal', 'bebas', 'fredoka', 'elmessiri'])),
+        font('numFont', 'خط البيانات', 'Details font', 'cairo', ['cairo', 'tajawal', 'bebas', 'fredoka', 'elmessiri']),
+        { ...chk('icons', 'أيقونات صغيرة بجانب المعلومات', 'Small icons by the details', true), when: p => p.style === 'stand' }),
       tab('المقاسات', 'Sizes',
-        rng('W', 'عرض اللوحة (مم)', 'Plate width (mm)', 170, 100, 240, 5),
-        rng('T', 'سماكة اللوحة (مم)', 'Plate thickness (mm)', 5, 3, 8, 0.5),
-        rng('relief', 'بروز الاسم (مم)', 'Name relief (mm)', 2.5, 0.8, 4, 0.1),
+        { ...chk('onePiece', 'قطعة واحدة (وإلا الاسم بلسان يدخل في شق القاعدة)', 'One piece (else the name has a tab that fits a slot in the base)', false), when: p => p.style === 'stand' },
+        { ...rng('nw', 'عرض الاسم (مم)', 'Name width (mm)', 150, 60, 260, 5), when: p => p.style === 'stand' },
+        { ...rng('nh', 'أقصى ارتفاع للاسم (مم)', 'Name max height (mm)', 130, 40, 200, 5), when: p => p.style === 'stand' },
+        { ...rng('nd', 'عمق الاسم (مم)', 'Name depth (mm)', 20, 8, 40), when: p => p.style === 'stand' },
+        { ...rng('bl', 'أقل طول للقاعدة (مم)', 'Minimum base length (mm)', 190, 80, 260, 5), when: p => p.style === 'stand' },
+        { ...rng('sbh', 'ارتفاع القاعدة (مم)', 'Base height (mm)', 34, 16, 60), when: p => p.style === 'stand' },
+        { ...rng('sbd', 'عمق القاعدة (مم)', 'Base depth (mm)', 24, 16, 60), when: p => p.style === 'stand' },
+        { ...rng('bts', 'حجم كتابة القاعدة (مم)', 'Base text size (mm)', 11, 6, 18, 0.5), when: p => p.style === 'stand' },
+        { ...rng('W', 'عرض اللوحة (مم)', 'Plate width (mm)', 170, 100, 240, 5), when: p => p.style !== 'stand' },
+        { ...rng('T', 'سماكة اللوحة (مم)', 'Plate thickness (mm)', 5, 3, 8, 0.5), when: p => p.style !== 'stand' },
+        { ...rng('relief', 'بروز الاسم (مم)', 'Name relief (mm)', 2.5, 0.8, 4, 0.1), when: p => p.style !== 'stand' },
         rng('tRelief', 'بروز البيانات والنجوم (مم)', 'Details and stars relief (mm)', 1.2, 0.6, 2, 0.1),
-        chk('base', 'قاعدة بشق تقف فيها اللوحة (قطعة منفصلة)', 'Base with a slot to stand in (separate piece)', true),
-        { ...rng('bw', 'عمق القاعدة (مم)', 'Base depth (mm)', 24, 16, 40), when: p => p.base },
-        { ...rng('bh', 'ارتفاع القاعدة (مم)', 'Base height (mm)', 14, 8, 34), when: p => p.base },
-        { ...rng('clr', 'خلوص الشق (مم)', 'Slot clearance (mm)', 0.25, 0, 0.6, 0.05), when: p => p.base }),
-      tab('الألوان', 'Colours', col('c1', 'اللوحة', 'Plate', '#fdf6ec'), col('c2', 'الاسم', 'Name', '#d4a5a5'), col('c3', 'البيانات والنجوم', 'Details and stars', '#8e9aaf')),
+        { ...chk('base', 'قاعدة بشق تقف فيها اللوحة (قطعة منفصلة)', 'Base with a slot to stand in (separate piece)', true), when: p => p.style !== 'stand' },
+        { ...rng('bw', 'عمق القاعدة (مم)', 'Base depth (mm)', 24, 16, 40), when: p => p.style !== 'stand' && p.base },
+        { ...rng('bh', 'ارتفاع القاعدة (مم)', 'Base height (mm)', 14, 8, 34), when: p => p.style !== 'stand' && p.base },
+        rng('clr', 'خلوص الشق (مم)', 'Slot clearance (mm)', 0.25, 0, 0.6, 0.05)),
+      tab('الألوان', 'Colours', col('c1', 'اللوحة / القاعدة', 'Plate / base', '#fdf6ec'), col('c2', 'الاسم', 'Name', '#d4a5a5'), col('c3', 'البيانات والنجوم', 'Details and stars', '#8e9aaf')),
       PRINT_TAB,
     ],
     async build(p, S) {
       const ar = p.ar.trim(), en = p.en.trim(), details = [p.date, p.time, p.len, p.wt].map(x => x.trim());
       await Promise.all([S.loadFont(p.arFont, ar || 'ا'), S.loadFont(p.enFont, en || 'A'), S.loadFont(p.numFont, details.join('') || '1'),
         p.style === 'letter' ? S.loadFont(p.lFont, p.letter) : null]);
+      if (p.style === 'stand') return standingName(S, p, ar, en, details);
       const W = p.W, H = W * 0.97, Wc = W - 24;
       const g = S.grid({ x0: -W / 2 - 6, y0: -H / 2 - 6, x1: W / 2 + 6, y1: H / 2 + 6 });
       let plateF, ny = H * 0.1, dy = -H * 0.3;
@@ -1472,6 +1618,8 @@ const GROUP_D_KITS = {
         chk('arms', 'أيدٍ', 'Arms', true),
         { ...rng('as', 'حجم الأيدي', 'Arm size', 2.2, 1, 4, 0.1), when: p => p.arms },
         { ...rng('sh', 'ارتفاع الكتفين % من الحرف', 'Shoulder height, % of the letter', 48, 8, 60), when: p => p.arms },
+        { ...rng('hd', 'بُعد الكف عن الحرف (مم)', 'Hand distance from the letter (mm)', 14, 0, 40), when: p => p.arms },
+        { ...rng('turn', 'لفّة الكف (درجة)', 'Hand turn (degrees)', 0, -60, 60, 5), when: p => p.arms },
         sel('bow', 'فيونكة', 'Bow', 'none', [['none', 'بدون', 'None'], ['tie', 'ربطة عنق في الوسط', 'Bow tie in the middle'], ['hair', 'فيونكة شعر في الأعلى', 'Hair bow on top']])),
       tab('الألوان', 'Colours', col('c1', 'الحرف', 'Letter', '#ffb703'), col('c2', 'الأرجل والمسامير', 'Legs and pegs', '#023047'), col('c3', 'الأيدي', 'Arms', '#219ebc'), col('c4', 'الفيونكة', 'Bow', '#e63946')),
       PRINT_TAB,
@@ -1506,18 +1654,23 @@ const GROUP_D_KITS = {
         out.push(part('الفيونكة', 'bow', p.c4, S.extrude(S.intersect(bow, S.offset(Lf, -1)), dep - SEAM, dep + 1.6), 'Letter'));
       }
       // swinging pieces, laid out below the letter: a ring round the peg, then the limb
-      const PT = 4, py = -L.h / 2 - 20, step = Math.max(30, 16 * f, 14 + 7 * a);
-      const gp = S.grid({ x0: -2.5 * step, y0: py - 24 * f - 40, x1: 2.5 * step, y1: py + 8 });
+      const PT = 4, py = -L.h / 2 - 20, step = Math.max(30, 16 * f, 14 + 4 * a + (6 + p.hd) * p.H / 100);
+      const gp = S.grid({ x0: -2.5 * step, y0: py - 24 * f - 40, x1: 2.5 * step, y1: py + 8 + 3 * a });
       const piece = (x, y, limb) => S.subtract(S.union(S.circle(gp, x, y, 5), S.draw(gp, c => limb(c, x, y))), S.circle(gp, x, y, 2.35));
       const legF = legs.map((_, i) => piece((i - 1.5) * step, py, (c, x, y) => {
         c.fillRect(x - 1.6 * f, y - 16 * f, 3.2 * f, 16 * f);
         c.beginPath(); c.ellipse(x + (i ? 1 : -1) * 3 * f, y - 16 * f, 6 * f, 3 * f, 0, 0, Math.PI * 2); c.fill();
       }));
       const ay = py - 24 * f - 12;
+      // arm: from the peg (about 6 mm inside the letter's edge) out to a mitten hand hd mm past the edge
+      const armLen = (6 + p.hd) * p.H / 100 + 1.5 * a, turn = p.turn * Math.PI / 180;
       const armF = arms.map((_, i) => piece((i + 0.5) * step, py, (c, x, y) => {
-        const s = i ? 1 : -1;
-        c.fillRect(Math.min(x, x + s * 6 * a), y - 1.3, 6 * a, 2.6);
-        c.beginPath(); c.arc(x + s * 6 * a, y, 1.5 * a, 0, Math.PI * 2); c.fill();
+        const s = i ? 1 : -1, hx = x + s * armLen;
+        c.fillRect(Math.min(x, hx), y - 1.3, armLen, 2.6);
+        c.save(); c.translate(hx, y); c.rotate(s * turn); c.scale(s, 1);
+        c.beginPath(); c.ellipse(0.4 * a, 0, 1.6 * a, 1.25 * a, 0, 0, Math.PI * 2); c.fill();           // palm
+        c.beginPath(); c.ellipse(-0.1 * a, 1.25 * a, 0.45 * a, 0.75 * a, -0.5, 0, Math.PI * 2); c.fill(); // thumb
+        c.restore();
       }));
       const un = fs => fs.reduce((A, B) => S.union(A, B));
       if (legF.length) out.push(part('الأرجل', 'legs', p.c2, S.extrude(un(legF), 0, PT, p.foot), 'Pieces'));
@@ -1670,7 +1823,7 @@ const GROUP_D_KITS = {
         { k: 'preset', type: 'sel', label: ['قالب جاهز', 'Ready-made'], def: 'ribbed', presets: VASE_PRESETS,
           opts: [['ribbed', 'مزهرية مضلّعة', 'Ribbed vase'], ['twisted', 'ملتوية', 'Twisted'], ['waves', 'أمواج', 'Waves'], ['gem', 'جوهرة', 'Gem'],
             ['pen', 'حامل أقلام', 'Pen holder'], ['planter', 'أصيص نبات', 'Planter'], ['candle', 'حامل شمعة', 'Candle holder'], ['custom', 'مخصص', 'Custom']] },
-        sel('type', 'النوع', 'Type', 'hollow', [['hollow', 'مجوفة بجدار وأرضية', 'Hollow, with wall and floor'], ['solid', 'مصمتة (لطباعة الحلزون vase mode)', 'Solid (for spiral vase mode)']]),
+        sel('type', 'النوع', 'Type', 'hollow', [['hollow', 'مجوفة بجدار وأرضية', 'Hollow, with wall and floor'], ['solid', 'مصمتة (لطباعة الحلزون vase mode)', 'Solid (for spiral vase mode)'], ['tealight', 'حامل شمعة صغيرة (تجويف 40 مم بعمق 17 مم)', 'Tea-light holder (40 mm pocket, 17 mm deep)']]),
         sel('profile', 'الشكل الجانبي', 'Profile', 'bulb', [['bottle', 'زجاجة', 'Bottle'], ['bulb', 'منتفخة', 'Bulb'], ['cylinder', 'أسطوانة', 'Cylinder'], ['taper', 'تضيق للأعلى', 'Taper'], ['flare', 'تتسع للأعلى', 'Flare'], ['gem', 'جوهرة', 'Gem']]),
         rng('H', 'الارتفاع (مم)', 'Height (mm)', 160, 30, 250, 5),
         rng('Dm', 'القطر (مم)', 'Diameter (mm)', 100, 40, 160, 5),
@@ -1728,7 +1881,10 @@ const GROUP_D_KITS = {
         const cTop = pos.length / 3; pos.push(0, 0, H);
         for (let j = 0; j < NT; j++) idx.push(cTop, outer[NZ] + j, outer[NZ] + J(j));
       } else {
-        const f = Math.min(p.floor, H - 5), rIn = (th, z) => Math.max(1, rOut(th, z) - p.wall);
+        // a tea-light holder is solid with a straight 39.6 mm pocket on top (a tea light is 38–39 mm across)
+        const tl = p.type === 'tealight';
+        const f = tl ? Math.max(2, H - 17) : Math.min(p.floor, H - 5);
+        const rIn = tl ? (th, z) => Math.max(1, Math.min(19.8, rOut(th, z) - 1.6)) : (th, z) => Math.max(1, rOut(th, z) - p.wall);
         const inner = Array.from({ length: NZ + 1 }, (_, k) => ring(f + (H - f) * k / NZ, rIn));
         for (let k = 0; k < NZ; k++) for (let j = 0; j < NT; j++) {
           const a = inner[k] + j, bb = inner[k] + J(j), c = inner[k + 1] + J(j), d = inner[k + 1] + j;
@@ -1824,6 +1980,7 @@ const GROUP_D_KITS = {
       tab('الشعار', 'Logo',
         img('logo', 'شعارك (اختياري)', 'Your logo (optional)'),
         { ...sel('logoMode', 'ما يُطبع من الشعار', 'Which parts of the logo', 'dark', PIC_MODES), when: p => !!p.logo },
+        { ...chk('keepBg', 'لا تشيل الخلفية (خلّها جزء من الشعار)', "Keep the background (it becomes part of the logo)", false), when: p => !!p.logo },
         { ...rng('lsize', 'الحجم (مم)', 'Size (mm)', 40, 10, 140), when: p => !!p.logo },
         { ...rng('lx', 'تحريك يسار ويمين (مم)', 'Move left–right (mm)', 0, -140, 140), when: p => !!p.logo },
         { ...rng('ly', 'تحريك تحت وفوق (مم)', 'Move down–up (mm)', 0, -120, 120), when: p => !!p.logo }),
@@ -1856,7 +2013,13 @@ const GROUP_D_KITS = {
       const it = text ? fit(S, text, p.font, p.tsize, L - 2 * p.rimW - 6, { rot: p.trot }) : null;
       const T = it ? S.intersect(S.draw(g, c => it.draw(c, p.tx, p.ty)), inner) : null;
       const pic = p.logo && KIT_IMAGES.get('espressoTray.logo');
-      const logo = pic ? S.intersect(picField(S, g, pic, p.lx, p.ly, p.lsize, p.logoMode), inner) : null;
+      let logo = pic ? picField(S, g, pic, p.lx, p.ly, p.lsize, p.logoMode) : null;
+      // keeping the background: the whole picture is a raised tile, and its traced parts are cut through it
+      if (logo && p.keepBg) {
+        const lh = p.lsize * pic.height / pic.width;
+        logo = S.subtract(S.draw(g, c => { c.beginPath(); c.roundRect(p.lx - p.lsize / 2, p.ly - lh / 2, p.lsize, lh, 2); c.fill(); }), logo);
+      }
+      if (logo) logo = S.intersect(logo, inner);
       const engr = T && p.mode !== 'raised' ? Math.min(p.relief, p.base - 0.8) : 0;
       // the base in layers: cup seats are 1 mm deep, engraved writing `engr` deep
       const cuts = [[1, seats], [engr, T]].filter(([dd, f]) => dd > 0 && f);
@@ -1891,6 +2054,7 @@ const GROUP_D_KITS = {
         rng('wall', 'سماكة الجدار (مم)', 'Wall (mm)', 1.6, 1.2, 3, 0.1)),
       tab('الشكل', 'Shape',
         rng('wrinkle', 'عمق التجاعيد (مم)', 'Wrinkle depth (mm)', 2.6, 0, 6, 0.2),
+        rng('wave', 'تموّج الحافة (مم)', 'Rim wave (mm)', 0, 0, 4, 0.2),
         rng('seed', 'شكل التجاعيد', 'Wrinkle pattern', 3, 1, 30)),
       tab('الاسم', 'Name',
         sel('place', 'الاسم', 'Name', 'tag', [['tag', 'بطاقة تُعلّق بخيط', 'A tag on a string'], ['side', 'لوحة تُلصق على الجانب', 'A plate to stick on the side'], ['none', 'بدون', 'None']]),
@@ -1913,7 +2077,24 @@ const GROUP_D_KITS = {
           c.quadraticCurveTo(s * (L / 2 + p.endR * 0.2), h0 * 0.8, x0, h0); c.closePath(); c.fill();
         }
       });
-      const box = S.merge([S.extrude(shape, 0, wall, p.foot), S.extrude(S.subtract(shape, S.offset(shape, -wall)), wall - SEAM, H)]);
+      const ringF = S.subtract(shape, S.offset(shape, -wall));
+      const boxGeo = [S.extrude(shape, 0, wall, p.foot), S.extrude(ringF, wall - SEAM, H - p.wave)];
+      // the top edge rises and falls round the box: 12 waves, built in thin steps
+      if (p.wave > 0) {
+        const steps = Math.max(2, Math.round(p.wave / 0.25)), dz = p.wave / steps, waves = 12;
+        for (let i = 0; i < steps; i++) {
+          const need = (i + 0.5) / steps;          // where the wave is at least this high
+          const mask = S.draw(g, c => {
+            for (let j = 0; j < 360; j++) {
+              const a0 = j * Math.PI / 180, a1 = (j + 1) * Math.PI / 180;
+              if (0.5 + 0.5 * Math.cos(waves * (a0 + a1) / 2) < need) continue;
+              c.beginPath(); c.moveTo(0, 0); c.lineTo(3 * ext * Math.cos(a0), 3 * ext * Math.sin(a0)); c.lineTo(3 * ext * Math.cos(a1), 3 * ext * Math.sin(a1)); c.closePath(); c.fill();
+            }
+          });
+          boxGeo.push(S.extrude(S.intersect(ringF, mask), H - p.wave + i * dz - SEAM, H - p.wave + (i + 1) * dz));
+        }
+      }
+      const box = S.merge(boxGeo);
       const lipOut = S.offset(shape, -wall - 0.3);
       const lid = S.merge([S.extrude(shape, 0, 2, p.foot), S.extrude(S.subtract(lipOut, S.offset(lipOut, -1.2)), 2 - SEAM, 6)]);
       const out = [part('العلبة', 'box', p.c1, box, 'Box'), part('الغطاء', 'lid', p.c2, lid?.translate(0, -2 * ey - 6, 0), 'Lid')];
