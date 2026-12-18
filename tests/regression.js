@@ -346,6 +346,25 @@ window.runSuite = async function runSuite() {
       && $('#topnav [data-tn=models]').classList.contains('on') && getComputedStyle($('#rail')).animationName === 'navflash';
     return (toolsOk && modelsOk) || `tools ${toolsOk}, models ${modelsOk}`;
   }, !mobile);
+  await T('C16', 'Picking a model applies its settings, keeps letter and name, and can be undone', async () => {
+    if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); }
+    const before = { w: W.value, d: D.value, f: $('#letterFont').value };
+    await setVal(letter, 'ب'); await setVal(nm, 'Test'); await wait(800);
+    $$('.mrow')[10].querySelector('.mb').click();              // Arabic script plaque: deco, ruqaa, 180 mm, 10 mm, maroon
+    for (let i = 0; i < 100 && $('#nameFont').value !== 'ruqaa'; i++) await wait(50);
+    await wait(500);
+    const applied = $('#letterFont').value === 'deco' && $('#nameFont').value === 'ruqaa' && W.value === '180' && D.value === '10'
+      && $('#swatches .on')?.dataset.color === '#8a1538' && letter.value === 'ب' && nm.value === 'Test' && /180/.test($('#toast').textContent);
+    const closed = !mobile || !$('#rail').classList.contains('sheet');
+    $('#undo').click();
+    for (let i = 0; i < 100 && $('#letterFont').value !== before.f; i++) await wait(50);
+    await wait(500);
+    const undone = W.value === before.w && D.value === before.d;
+    if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); }
+    $$('.mrow')[4].querySelector('.mb').click(); await wait(800);   // back to the default model's settings
+    await setVal(letter, 'A'); await setVal(nm, saved.n); await setVal(W, saved.w); await setVal(D, saved.d);
+    return (applied && closed && undone) || `applied ${applied}, sheet closed ${closed}, undone ${undone} (${W.value}/${D.value})`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;

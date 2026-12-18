@@ -66,6 +66,7 @@ mods.addEventListener('click', e => {
     activeModel = i;
     $$('.mb').forEach(b => { const on = b.parentElement === row; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     if (MOBILE.matches) setSheet(false);
+    applyModel(i);
   }
   const fav = e.target.closest('.fav');
   if (fav) {
@@ -509,6 +510,22 @@ $('#tpls').addEventListener('click', async e => {
 });
 $$('#tpls [data-tpl]').forEach(x => x.setAttribute('aria-pressed', 'false'));
 
+// Picking a model applies its settings (like a template) and keeps the letter and name.
+// The toast lists what changed; «تراجع» undoes it.
+async function applyModel(i) {
+  const m = MODELS[i][4];
+  const color = COLORS.find(([key]) => key === m.color)[1];
+  const before = getDesign();
+  await app.setDesign({ ...before, ...m, color });
+  $$('#tpls [data-tpl]').forEach(x => x.setAttribute('aria-pressed', 'false'));
+  const after = getDesign();
+  const changed = Object.keys(DEFAULT_DESIGN).filter(k => before[k] !== after[k]);
+  const sep = getLang() === 'en' ? ', ' : '، ';
+  showToast(changed.length
+    ? t('model.applied', { name: modelName(i), what: changed.map(k => `${t('chg.' + k)} ${valueText(k, after[k])}`).join(sep) })
+    : t('model.same', { name: modelName(i) }), 6000);
+}
+
 if (!THREE) {
   $('#vfallback').hidden = false;
   canvas.setAttribute('aria-label', t('view.none'));
@@ -832,7 +849,7 @@ if (!THREE) {
       status = m < Math.max(2, 0.05 * W) ? 'edge' : 'ok';
       text = t(status === 'ok' ? 'stand.ok' : 'stand.edge', { m: f1(m) });
     }
-    if (H / depth > 5) {
+    if (H / depth > 6) {          // the default A (120 mm tall, 20 mm deep) is 6× and stands fine
       if (status === 'ok') { status = 'edge'; text = t('stand.tallOnly', { r: f1(H / depth) }); }
       else text += t('stand.tall', { r: f1(H / depth) });
     }

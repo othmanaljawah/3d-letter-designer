@@ -1,6 +1,9 @@
-# Runs the regression suite (tests/regression.js) in headless Chrome at a desktop
-# and a phone size, on every push and pull request, after ESLint. Same commands as
-# locally: npm run lint, npm test.
+# On every push and pull request: ESLint, then the regression suite
+# (tests/regression.js) in headless Chrome at a desktop and a phone size.
+# Same commands as locally: npm run lint, npm test.
+# On a push to main, if both pass, the site is published to GitHub Pages.
+# Publishing is off until the repository variable DEPLOY_PAGES is set to true
+# (Settings → Secrets and variables → Actions → Variables), after Pages is enabled.
 name: Tests
 
 on:
@@ -8,13 +11,14 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Read-only: the job only checks out code and runs tests.
+# Read-only by default; only the deploy job gets Pages rights.
 permissions:
   contents: read
 
 concurrency:
   group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  # never cancel a run on main part-way through a deploy
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
@@ -37,3 +41,36 @@ jobs:
       - run: npm run lint
 
       - run: npm test
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_PAGES == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write      # publish to Pages
+      id-token: write   # prove to Pages that the upload comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Publish only what the page needs: no tests, docs, configs or node_modules.
+      - name: Collect site files
+        run: |
+          mkdir _site
+          cp index.html styles.css favicon.svg *.js _site/
+          rm _site/eslint.config.js
+          cp -r vendor _site/
+          ls -R _site | head -40
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

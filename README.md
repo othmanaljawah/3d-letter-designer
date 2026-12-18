@@ -18,6 +18,10 @@ npm test
 ```
 `npm test` serves the site, opens it in headless Chrome (or Edge if Chrome is missing) at 1366×768 and 390×844, runs `tests/regression.js`, and exits with code 1 if any check fails. Use `npm run test:desktop` or `npm run test:phone` for one size, and add `-- --headed` to watch it. Downloads made by the tests are intercepted, so nothing is saved. `npm run lint` runs ESLint (`eslint.config.js`; `vendor/` is skipped). On GitHub, `.github/workflows/test.yml` runs lint and then the tests on every push and pull request.
 
+## Publish
+
+On a push to `main`, after lint and tests pass, `.github/workflows/test.yml` publishes the page files (not tests, docs or configs) to GitHub Pages. It is switched off until Pages is enabled for the repository (Settings → Pages → Source: GitHub Actions) and the Actions variable `DEPLOY_PAGES` is `true`. The site works from a sub-path such as `/3d-letter-designer/`.
+
 ## Layout
 
 | Path | What it is |

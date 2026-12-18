@@ -1,17 +1,31 @@
 // ===== Static data: models, colours, templates, printers =====
 // Model names are placeholders — replace them with your own catalogue.
 
+// Each model sets the settings that suit it (fonts, outline, size, depth, colour);
+// like the templates, it keeps the letter and name the user typed.
+// p(letterFont, nameFont, thickness mm, size mm, depth mm, colour key from COLORS)
+const p = (letterFont, nameFont, thickness, size, depth, color) => ({ letterFont, nameFont, thickness, size, depth, color });
+
 export const MODELS = [
-  // [Arabic name, English name, version, downloads]
-  ['ميدالية مفاتيح بالاسم', 'Name keychain', '1.5', 51], ['حامل أقلام بالاسم', 'Name pen holder', '1.5', 28],
-  ['حرف مع إطار واسم', 'Framed letter & name', '1.8', 13], ['حامل جوال باسمك', 'Name phone stand', '1.0', 0],
-  ['حرف واسم', 'Letter & name', '2.4', 30], ['لوحة باركود', 'Barcode plaque', '1.6', 19],
-  ['ميدالية الاسم', 'Name medallion', '1.5', 241], ['لوحة وأشكال', 'Plaque with shapes', '1.6', 66],
-  ['ميدالية بشكل لوحة', 'Plaque keychain', '1.2', 9], ['علامات للنباتات', 'Plant markers', '1.0', 4],
-  ['لوحة بخط عربي', 'Arabic script plaque', '1.3', 17], ['اسم بلغتين', 'Bilingual name', '1.1', 22],
-  ['لوحة مواليد', 'Newborn plaque', '1.0', 11], ['لافتة مكتب واقفة', 'Standing desk sign', '1.4', 8],
-  ['قاعدة أكواب', 'Coaster', '1.0', 5], ['فاصل كتب بالاسم', 'Name bookmark', '1.2', 14],
-  ['مغناطيس ثلاجة', 'Fridge magnet', '1.0', 3], ['علبة هدايا صغيرة', 'Small gift box', '1.1', 7],
+  // [Arabic name, English name, version, downloads, settings]
+  ['ميدالية مفاتيح بالاسم', 'Name keychain', '1.5', 51,       p('bold', 'lalezar', 0.8, 40, 5, 'red')],
+  ['حامل أقلام بالاسم', 'Name pen holder', '1.5', 28,          p('bold', 'tajawal', 0.6, 100, 40, 'navy')],
+  ['حرف مع إطار واسم', 'Framed letter & name', '1.8', 13,      p('deco', 'rakkas', 0.8, 140, 15, 'maroon')],
+  ['حامل جوال باسمك', 'Name phone stand', '1.0', 0,            p('bold', 'lalezar', 0.8, 120, 30, 'blue')],
+  ['حرف واسم', 'Letter & name', '2.4', 30,                     p('bold', 'tajawal', 0.6, 120, 20, 'navy')],
+  ['لوحة باركود', 'Barcode plaque', '1.6', 19,                  p('thin', 'tajawal', 0.6, 150, 6, 'beige')],
+  ['ميدالية الاسم', 'Name medallion', '1.5', 241,               p('bold', 'tajawal', 0.8, 50, 5, 'green')],
+  ['لوحة وأشكال', 'Plaque with shapes', '1.6', 66,              p('deco', 'rakkas', 0.8, 160, 8, 'beige')],
+  ['ميدالية بشكل لوحة', 'Plaque keychain', '1.2', 9,           p('thin', 'tajawal', 0.6, 45, 5, 'blue')],
+  ['علامات للنباتات', 'Plant markers', '1.0', 4,                p('bold', 'lalezar', 1.0, 60, 4, 'green')],
+  ['لوحة بخط عربي', 'Arabic script plaque', '1.3', 17,          p('deco', 'ruqaa', 1.0, 180, 10, 'maroon')],
+  ['اسم بلغتين', 'Bilingual name', '1.1', 22,                   p('thin', 'tajawal', 0.6, 120, 12, 'navy')],
+  ['لوحة مواليد', 'Newborn plaque', '1.0', 11,                  p('thin', 'rakkas', 0.8, 160, 10, 'beige')],
+  ['لافتة مكتب واقفة', 'Standing desk sign', '1.4', 8,          p('bold', 'tajawal', 0.8, 180, 25, 'navy')],
+  ['قاعدة أكواب', 'Coaster', '1.0', 5,                          p('bold', 'lalezar', 0.8, 90, 4, 'red')],
+  ['فاصل كتب بالاسم', 'Name bookmark', '1.2', 14,               p('thin', 'tajawal', 0.6, 50, 4, 'maroon')],
+  ['مغناطيس ثلاجة', 'Fridge magnet', '1.0', 3,                  p('bold', 'lalezar', 0.8, 60, 6, 'red')],
+  ['علبة هدايا صغيرة', 'Small gift box', '1.1', 7,              p('deco', 'rakkas', 0.8, 80, 40, 'maroon')],
 ];
 
 // Body colours offered in «الألوان» (key → i18n label 'c.<key>').
