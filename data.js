@@ -108,6 +108,7 @@ export const FONTS = {
   poppins: { file: 'Poppins-Black.ttf', w: 900, ar: 'Poppins — حديث', en: 'Poppins — modern' },
   qahiri: { file: 'Qahiri-Regular.ttf', w: 400, ar: 'قاهري', en: 'Qahiri' },
   rubik: { file: 'Rubik-Variable.ttf', w: 900, v: true, ar: 'Rubik — حديث (عربي/إنجليزي)', en: 'Rubik — modern (Arabic/Latin)' },
+  righteous: { file: 'Righteous-Regular.ttf', w: 400, ar: 'Righteous — عصري', en: 'Righteous — modern' },
   russo: { file: 'RussoOne-Regular.ttf', w: 400, ar: 'Russo One — رياضي', en: 'Russo One — sporty' },
   ruwudu: { file: 'Ruwudu-Regular.ttf', w: 400, ar: 'رؤودو', en: 'Ruwudu' },
   scheherazade: { file: 'ScheherazadeNew-Bold.ttf', w: 700, ar: 'شهرزاد', en: 'Scheherazade New' },

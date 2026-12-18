@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FONTS } from './data.js';
+import { TABLER } from './vendor/icons/tabler-filled.js';
 
 const FONT_DIR = 'vendor/fonts/';
 const family = key => `KF-${key}`;
@@ -174,6 +175,11 @@ export const SYMBOL_KEYS = Object.keys(SYMBOL_PATHS);
 // Symbol of size s mm at each [cx, cy] (several at once, all in one field).
 export function symbol(g, kind, places, s, rot = 0) {
   return draw(g, c => { for (const [cx, cy] of places) { c.save(); c.translate(cx, cy); c.rotate(rot); c.scale(s, s); (SYMBOL_PATHS[kind] ?? SYMBOL_PATHS.star)(c); c.restore(); } });
+}
+
+// Tabler icons as symbols «t-name»: drawn on their 24-unit grid, scaled to one unit and turned y-up
+for (const [k, ds] of Object.entries(TABLER)) {
+  SYMBOL_PATHS[`t-${k}`] = c => { c.save(); c.scale(1 / 24, -1 / 24); c.translate(-12, -12); for (const d of ds) c.fill(new Path2D(d)); c.restore(); };
 }
 
 // ---------- grid and distance fields ----------

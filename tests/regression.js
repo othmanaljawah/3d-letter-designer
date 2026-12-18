@@ -486,7 +486,7 @@ window.runSuite = async function runSuite() {
     const withIcon = (await parse3MF(await press('#exp'))).meshes.map(m => m.name).includes('اللوحة');
     await kitSet('icon', 'none'); await kitSet('l2', '');
     const noIcon = (await parse3MF(await press('#exp'))).meshes.map(m => m.name).join('|');
-    await kitSet('icon', 'heart'); await kitSet('bend', 88); await kitSet('l2', 'CARRY ON');
+    await kitSet('icon', 't-crown'); await kitSet('bend', 88); await kitSet('l2', 'CARRY ON');
     await pickModel(DEF);
     return (d30 < d88 - 8 && withIcon && noIcon === 'القاعدة|الحروف') || `depth 88° ${d88.toFixed(1)}, 30° ${d30.toFixed(1)}, backing with icons ${withIcon}, parts without icons ${noIcon}`;
   });
