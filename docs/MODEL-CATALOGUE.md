@@ -10,6 +10,18 @@ Build groups (how far each is from what this copy already does: an extruded lett
 - **C: plate with special content.** Needs a QR encoder or plate-number layout: 6, 9
 - **D: own geometry.** Each needs its own generator: 1, 2, 12, 15, 16, 18, 19, 21, 22, 23, 24, 25, 29, 30, 32
 
+## What is built (group A)
+
+| # | Model | Status | Not built from the original's controls |
+|---|---|---|---|
+| 0 | Bilingual name | Built: Arabic + English names, slant, widths, placement, two layer modes, thicknesses, colours, first-layer shrink | Image import, kashida stretch, auto-rest/stability check, the "cap" layer mode, a separate second-name font |
+| 3 | Letter frame with name inside | Built: every control listed below | Some letter fonts (Lilita, Luckiest, Bungee, Anton) and name fonts (Yellowtail, Shrikhand): replaced by the closest open fonts we ship |
+| 5 | Letter and name | The original engine of this copy, unchanged | — |
+| 14 | Letter-and-name keychain | Built: letter, name, sizes, stretch, stroke, rounding, rim, backing, ring and hole, colours | Print mode "two colours on one nozzle" (always multi-part here), gap control, some fonts (Ultra, Rubik) |
+| 17 | Big letter with name | Built: classic style (one print or two pieces, raised edge) and the keychain-like style | Separate "style 1" tab values: the keychain-like style reuses the main tab's values; Ultra and Cinzel fonts |
+
+Models from groups B, C and D show "قريبًا" (soon) in the list and say so when picked.
+
 Trademark note: four models are named after brands (a game, a phone grip, keyboard keycaps). The copy must use generic names, such as "block letters", "phone grip disc", "key-button keychain".
 
 ---

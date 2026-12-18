@@ -124,7 +124,7 @@ Status values: Identified · Under Investigation · Fix Proposed · In Progress 
 | SEC-04 | Info | Two `innerHTML` writes (`i18n.js:320`, `script.js:598`) | **Accepted Risk** | CODE: both write one fixed dictionary string with no variables. User text never reaches them |
 | SEC-05 | Info | Saved data in localStorage can be edited by hand | **Verified** | EXEC: tampered settings and designs (script tags, out-of-range sizes, bad fonts and colours, junk entries) were cleaned, clamped or dropped. No HTML ran and no console errors |
 | SEC-06 | — | Sign-in / accounts | **Blocked** | Needs a decision: an auth provider and a server. The UI does not pretend to sign in |
-| PRD-01 | Medium | Picking a model in the list only highlighted it | **Verified** (settings); shapes still open | Each of the 18 models now applies its own settings (fonts, outline, size, depth, colour), keeps the letter and name, lists the changes in a message, and can be undone. EXEC: real click; AUTO C16. Still open: model-specific parts (keyring hole, frame, stand, box) are not generated, and the presets are my suggestions until you supply the real catalogue |
+| PRD-01 | Medium | Picking a model in the list only highlighted it | **Verified** for group A; groups B–D open | The list is now the reference site's 33 models (`docs/MODEL-CATALOGUE.md`). The five letter-and-name models (0, 3, 5, 14, 17) each show their own tabs and controls and build their own geometry (`kits.js`, `shapes.js`); switching model is undoable and saved with the design. The other 28 say "soon". EXEC: each model opened, sliders moved, 3MF exported and read back, every part checked closed (0 open edges), Arabic and English UI; AUTO C16, C17. The earlier presets were removed |
 | PRD-02 | Medium | The «الحفر والتركيب», «الزخرفة» and «الطباعة» tabs have no features. They now say "not available in this version" | **Blocked** | Needs product scope |
 | DATA-01 | Low | Printer bed sizes in `data.js` are from my own knowledge, not checked against manufacturer spec sheets | **Identified** | Confirm the 9 sizes before relying on the fit check |
 | ALG-01 | Info | The stand test is a 2D estimate. It uses the outline's centre of mass and contact width, plus a height-to-depth warning. It ignores infill and printed supports | **Accepted Risk** | Explained in the result text. Good for catching obvious cases (و balanced on its tail, very thin ا) |
@@ -159,8 +159,8 @@ Status values: Identified · Under Investigation · Fix Proposed · In Progress 
 
 | Run | Viewport | Result |
 |---|---|---|
-| Suite, final (after self-hosting) | 1366×768 | **55 pass, 0 fail**, 5 N/A (phone-only) |
-| Suite, final (after self-hosting) | 390×844 | **59 pass, 0 fail**, 1 N/A (desktop-only R02) |
+| Suite, after the letter-and-name models | 1366×768 | **58 pass, 0 fail**, 5 N/A (phone-only) |
+| Suite, after the letter-and-name models | 390×844 | **61 pass, 0 fail**, 2 N/A |
 | Manual (EXEC) | 1366×768, 375×812 | Every control in §4, in Arabic and English; tampered storage; English screenshots; dialogs on phone |
 
 Not re-run this round: 1920×1080, 844×390, 768×1024, 360×800.

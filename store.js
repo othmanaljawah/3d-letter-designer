@@ -1,7 +1,9 @@
 // ===== Local storage: settings and saved designs (this browser only) =====
 // Everything read back is validated, because localStorage can be edited by
 // hand, by an older version of the page, or by an extension.
-import { COLORS, LETTER_FONT_KEYS, NAME_FONT_KEYS, LIMITS, DEFAULT_DESIGN, PRINTERS } from './data.js';
+import { COLORS, LETTER_FONT_KEYS, NAME_FONT_KEYS, LIMITS, DEFAULT_DESIGN, PRINTERS, LETTER_OK } from './data.js';
+import { KITS, cleanParams } from './kits.js';
+export { LETTER_OK };
 
 const SETTINGS_KEY = 'tk.settings';
 const DESIGNS_KEY = 'tk.designs';
@@ -16,9 +18,6 @@ const write = (key, value) => {
 };
 const clamp = (v, [lo, hi], d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
 
-// Letter rule kept in one place (same as the «الحرف» field).
-export const LETTER_OK = /^[A-Za-z0-9\u0621-\u063A\u0641-\u064A\u0660-\u0669]$/;
-
 export function cleanDesign(d) {
   const o = d && typeof d === 'object' ? d : {};
   const D = DEFAULT_DESIGN;
@@ -31,6 +30,8 @@ export function cleanDesign(d) {
     size: Math.round(clamp(o.size, LIMITS.size, D.size)),
     depth: Math.round(clamp(o.depth, LIMITS.depth, D.depth)),
     color: COLORS.some(([, hex]) => hex === o.color) ? o.color : D.color,
+    // a model with its own panel (kits.js) keeps its settings in `params`
+    ...(Object.hasOwn(KITS, o.kit) ? { kit: o.kit, params: cleanParams(o.kit, o.params) } : { kit: 'letterName', params: null }),
   };
 }
 

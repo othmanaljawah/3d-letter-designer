@@ -1,33 +1,76 @@
 // ===== Static data: models, colours, templates, printers =====
-// Model names are placeholders — replace them with your own catalogue.
-
-// Each model sets the settings that suit it (fonts, outline, size, depth, colour);
-// like the templates, it keeps the letter and name the user typed.
-// p(letterFont, nameFont, thickness mm, size mm, depth mm, colour key from COLORS)
-const p = (letterFont, nameFont, thickness, size, depth, color) => ({ letterFont, nameFont, thickness, size, depth, color });
-
+// The model list follows the reference site's catalogue (docs/MODEL-CATALOGUE.md),
+// with generic names where the original used a brand. `kit` says which settings
+// panel and 3D builder a model uses: 'letterName' is the original panel in
+// index.html, the others are in kits.js, and null means not built yet.
 export const MODELS = [
-  // [Arabic name, English name, version, downloads, settings]
-  ['ميدالية مفاتيح بالاسم', 'Name keychain', '1.5', 51,       p('bold', 'lalezar', 0.8, 40, 5, 'red')],
-  ['حامل أقلام بالاسم', 'Name pen holder', '1.5', 28,          p('bold', 'tajawal', 0.6, 100, 40, 'navy')],
-  ['حرف مع إطار واسم', 'Framed letter & name', '1.8', 13,      p('deco', 'rakkas', 0.8, 140, 15, 'maroon')],
-  ['حامل جوال باسمك', 'Name phone stand', '1.0', 0,            p('bold', 'lalezar', 0.8, 120, 30, 'blue')],
-  ['حرف واسم', 'Letter & name', '2.4', 30,                     p('bold', 'tajawal', 0.6, 120, 20, 'navy')],
-  ['لوحة باركود', 'Barcode plaque', '1.6', 19,                  p('thin', 'tajawal', 0.6, 150, 6, 'beige')],
-  ['ميدالية الاسم', 'Name medallion', '1.5', 241,               p('bold', 'tajawal', 0.8, 50, 5, 'green')],
-  ['لوحة وأشكال', 'Plaque with shapes', '1.6', 66,              p('deco', 'rakkas', 0.8, 160, 8, 'beige')],
-  ['ميدالية بشكل لوحة', 'Plaque keychain', '1.2', 9,           p('thin', 'tajawal', 0.6, 45, 5, 'blue')],
-  ['علامات للنباتات', 'Plant markers', '1.0', 4,                p('bold', 'lalezar', 1.0, 60, 4, 'green')],
-  ['لوحة بخط عربي', 'Arabic script plaque', '1.3', 17,          p('deco', 'ruqaa', 1.0, 180, 10, 'maroon')],
-  ['اسم بلغتين', 'Bilingual name', '1.1', 22,                   p('thin', 'tajawal', 0.6, 120, 12, 'navy')],
-  ['لوحة مواليد', 'Newborn plaque', '1.0', 11,                  p('thin', 'rakkas', 0.8, 160, 10, 'beige')],
-  ['لافتة مكتب واقفة', 'Standing desk sign', '1.4', 8,          p('bold', 'tajawal', 0.8, 180, 25, 'navy')],
-  ['قاعدة أكواب', 'Coaster', '1.0', 5,                          p('bold', 'lalezar', 0.8, 90, 4, 'red')],
-  ['فاصل كتب بالاسم', 'Name bookmark', '1.2', 14,               p('thin', 'tajawal', 0.6, 50, 4, 'maroon')],
-  ['مغناطيس ثلاجة', 'Fridge magnet', '1.0', 3,                  p('bold', 'lalezar', 0.8, 60, 6, 'red')],
-  ['علبة هدايا صغيرة', 'Small gift box', '1.1', 7,              p('deco', 'rakkas', 0.8, 80, 40, 'maroon')],
+  // [Arabic name, English name, version, kit]
+  ['اسم بلغتين', 'Bilingual name', '1.0', 'bilingual'],
+  ['ميدالية بأزرار كيبورد', 'Key-button name keychain', '', null],
+  ['منظم مكتب بالاسم', 'Name desk organiser', '', null],
+  ['حرف إطار واسم بالوسط', 'Letter frame with a name', '1.0', 'frame'],
+  ['قرص خلفي للجوال بالاسم', 'Phone grip disc with name', '', null],
+  ['حرف واسم', 'Letter & name', '2.4', 'letterName'],
+  ['لوحة QR', 'QR plaque', '', null],
+  ['ميدالية الاسم', 'Name tag keychain', '', null],
+  ['لوحة وأشكال', 'Plaque with shapes', '', null],
+  ['ميدالية لوحة سيارة', 'Car-plate keychain', '', null],
+  ['علامات نباتات', 'Plant markers', '', null],
+  ['لوحة خط عربي', 'Arabic calligraphy plaque', '', null],
+  ['لوحة مواليد', 'Newborn plaque', '', null],
+  ['لافتة كتابة واقفة', 'Standing word sign', '', null],
+  ['ميدالية حرف واسم', 'Letter & name keychain', '1.0', 'keychain'],
+  ['كليكر بزر كيبورد', 'Key-button clicker', '', null],
+  ['اسم على شبكة عنكبوت', 'Name on a spider web', '', null],
+  ['حرف كبير مع اسم (22 سم)', 'Big letter with name (22 cm)', '1.0', 'bigLetter'],
+  ['ستاند NFC', 'NFC stand', '', null],
+  ['حرف برجلين متحركة', 'Letter with moving legs', '', null],
+  ['زخرفة دائرية بالاسم', 'Round ornament with name', '', null],
+  ['اسم بحروف مكعّبة', 'Block-letter name', '', null],
+  ['الاسم من جهتين', 'Name readable both ways', '', null],
+  ['صمّم مزهريتك', 'Design your vase', '', null],
+  ['حرفين وقلب', 'Two letters and a heart', '', null],
+  ['صينية اسبرسو', 'Espresso tray', '', null],
+  ['ميدالية بستايل الألعاب', 'Game-style badge keychain', '', null],
+  ['ميدالية بحروف مكعّبة', 'Block-letter keychain', '', null],
+  ['وسم اسم للشاحن', 'Charger cable name tag', '', null],
+  ['علبة حلاوة', 'Wrapped-sweet box', '', null],
+  ['تقويم رمضان', 'Ramadan countdown calendar', '', null],
+  ['بطاقة العيدية بالاسم', 'Eid gift card with name', '', null],
+  ['ميدالية مفصّلية', 'Articulated name keychain', '', null],
 ];
+export const DEFAULT_MODEL = MODELS.findIndex(m => m[3] === 'letterName');
 
+// Letter rule kept in one place (the «الحرف» fields and saved designs).
+export const LETTER_OK = /^[A-Za-z0-9\u0621-\u063A\u0641-\u064A\u0660-\u0669]$/;
+
+// Fonts for the models in kits.js (SIL Open Font License; see vendor/fonts/*-OFL.txt),
+// files in vendor/fonts. Drawn on a canvas by shapes.js.
+// v: variable font (any weight). Family names are prefixed so they never clash
+// with the page's own fonts.
+export const FONTS = {
+  tajawal:   { file: 'Tajawal-ExtraBold.ttf', w: 800, ar: 'تجوال — عريض', en: 'Tajawal — bold' },
+  ruqaa:     { file: 'ArefRuqaa-Bold.ttf', w: 700, ar: 'عارف رقعة — رقعة', en: 'Aref Ruqaa — Ruqaa' },
+  rakkas:    { file: 'Rakkas-Regular.ttf', w: 400, ar: 'رقاص — مزخرف', en: 'Rakkas — decorative' },
+  lalezar:   { file: 'Lalezar-Regular.ttf', w: 400, ar: 'لالزار — عريض جدًا', en: 'Lalezar — heavy' },
+  amiri:     { file: 'Amiri-Bold.ttf', w: 700, ar: 'أميري — نسخ', en: 'Amiri — Naskh' },
+  reemkufi:  { file: 'ReemKufi-Variable.ttf', w: 700, v: true, ar: 'ريم كوفي — كوفي', en: 'Reem Kufi — Kufi' },
+  cairo:     { file: 'Cairo-Variable.ttf', w: 900, v: true, ar: 'القاهرة — ثقيل', en: 'Cairo — black' },
+  elmessiri: { file: 'ElMessiri-Variable.ttf', w: 700, v: true, ar: 'المسيري — عصري', en: 'El Messiri — modern' },
+  marhey:    { file: 'Marhey-Variable.ttf', w: 700, v: true, ar: 'مرحي — مرح', en: 'Marhey — playful' },
+  lemonada:  { file: 'Lemonada-Variable.ttf', w: 700, v: true, ar: 'ليمونادة — دائري (عربي/إنجليزي)', en: 'Lemonada — round (Arabic/Latin)' },
+  pacifico:  { file: 'Pacifico-Regular.ttf', w: 400, ar: 'باسيفيكو — خط يد عريض', en: 'Pacifico — bold script' },
+  lobster:   { file: 'Lobster-Regular.ttf', w: 400, ar: 'لوبستر — خط يد', en: 'Lobster — script' },
+  dancing:   { file: 'DancingScript-Variable.ttf', w: 700, v: true, ar: 'دانسنغ — خط يد رشيق', en: 'Dancing Script — light script' },
+  kaushan:   { file: 'KaushanScript-Regular.ttf', w: 400, ar: 'كاوشان — فرشاة', en: 'Kaushan — brush' },
+  abril:     { file: 'AbrilFatface-Regular.ttf', w: 400, ar: 'أبريل — كلاسيكي عريض', en: 'Abril Fatface — classic heavy' },
+  playfair:  { file: 'PlayfairDisplay-Variable.ttf', w: 900, v: true, ar: 'بلاي فير — فاخر', en: 'Playfair — elegant' },
+  graduate:  { file: 'Graduate-Regular.ttf', w: 400, ar: 'جامعي — رفيع', en: 'Graduate — collegiate' },
+  alfaslab:  { file: 'AlfaSlabOne-Regular.ttf', w: 400, ar: 'ألفا سلاب — جامعي عريض', en: 'Alfa Slab — heavy collegiate' },
+  fredoka:   { file: 'Fredoka-Variable.ttf', w: 700, v: true, ar: 'فريدوكا — دائري', en: 'Fredoka — rounded' },
+  titan:     { file: 'TitanOne-Regular.ttf', w: 400, ar: 'تايتن — دائري ثقيل', en: 'Titan One — heavy round' },
+  bebas:     { file: 'BebasNeue-Regular.ttf', w: 400, ar: 'بيباس — طويل', en: 'Bebas — tall' },
+};
 // Body colours offered in «الألوان» (key → i18n label 'c.<key>').
 export const COLORS = [
   ['navy', '#1b2a41'], ['red', '#c8102e'], ['green', '#2e5e4e'],
@@ -43,6 +86,7 @@ export const LIMITS = { size: [40, 220], depth: [4, 60], thickness: [0.2, 2], na
 export const DEFAULT_DESIGN = {
   letter: 'A', letterFont: 'bold', name: 'اسم تجريبي', nameFont: 'tajawal',
   thickness: 0.6, size: 120, depth: 20, color: '#1b2a41',
+  kit: 'letterName', params: null,
 };
 
 // Templates keep the letter and name and change everything else.

@@ -28,9 +28,11 @@ On a push to `main`, after lint and tests pass, `.github/workflows/test.yml` pub
 |---|---|
 | `index.html`, `styles.css` | Page and styles |
 | `script.js` | UI wiring, design state and undo, 3D preview, export |
+| `kits.js` | The models with their own settings panel: each one's tabs and controls, and how it is built |
+| `shapes.js` | 2D shape engine for those models: text and shapes drawn in mm, grown, shrunk, combined and rounded, then extruded into closed solids |
 | `panels.js` | The five dialogs (settings, my designs, sign-in notice, name list, new design) |
 | `i18n.js` | Arabic and English text |
-| `data.js` | Models, colours, templates, printers, limits |
+| `data.js` | Models (33, matching the reference catalogue in `docs/MODEL-CATALOGUE.md`), the model fonts, colours, templates, printers, limits |
 | `store.js` | Settings and saved designs in localStorage, validated on read |
 | `export.js` | 3MF / STL / ZIP writers |
 | `vendor/` | three.js 0.160.0 and the fonts, with their licences |

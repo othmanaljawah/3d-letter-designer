@@ -36,13 +36,13 @@ export function initPanels(app) {
   // ---------- my designs (this browser only) ----------
   const dA = $('#dlgAccount'), list = $('#designs'), emptyNote = $('#designsEmpty');
   const fmtDate = ms => new Date(ms).toLocaleString(getLang() === 'en' ? 'en-GB' : 'ar', { dateStyle: 'medium', timeStyle: 'short' });
-  const titleOf = d => d.name.trim() || t('acct.untitled');
+  const titleOf = d => app.designTitle(d);
   function render() {
     const designs = loadDesigns();
     list.replaceChildren(...designs.map(x => {
       const li = document.createElement('li');
       const info = document.createElement('div');
-      const b = document.createElement('b'); b.textContent = `${x.design.letter} · ${titleOf(x.design)}`;   // user text: textContent only
+      const b = document.createElement('b'); b.textContent = app.designLabel(x.design);   // user text: textContent only
       const small = document.createElement('small'); small.textContent = fmtDate(x.savedAt);
       info.append(b, small);
       const openB = Object.assign(document.createElement('button'), { type: 'button', className: 'btn-s', textContent: t('acct.open') });
@@ -115,7 +115,7 @@ export function initPanels(app) {
   area.addEventListener('input', () => { const { msg } = validate(); if (!err.hidden) showErr(msg); });
   $('#openList').addEventListener('click', e => {
     $('#listBody').textContent = t('list.body', { max: MAX_NAMES });
-    if (!area.value.trim() && app.getDesign().name.trim()) area.value = app.getDesign().name.trim() + '\n';
+    if (!area.value.trim() && app.currentName()) area.value = app.currentName() + '\n';
     validate(); showErr(''); prog.textContent = '';
     open(dL, e.currentTarget);
     area.focus();
@@ -142,7 +142,7 @@ export function initPanels(app) {
       }
       if (cancelled) { prog.textContent = ''; showToast(t('list.cancelled')); return; }
       const zip = new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' });   // 3MF is already compressed
-      const letter = app.getDesign().letter;
+      const letter = app.currentLetter();
       const fname = `${getLang() === 'en' ? 'name-list' : 'قائمة-أسماء'}-${letter}-${names.length}.zip`;
       app.saveBlob(zip, fname);
       prog.textContent = '';

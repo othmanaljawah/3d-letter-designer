@@ -38,9 +38,14 @@ window.runSuite = async function runSuite() {
 
   if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
 
-  await T('F02', 'Model list: picking a model selects exactly one', async () => {
-    const mb = $$('.mb')[1]; mb.click(); await wait(30);
-    const on = $$('.mb.on'); const r = on.length === 1 && on[0] === mb ? true : `${on.length} selected`;
+  // Row 5 is «حرف واسم» (the default); rows without a version are not built yet.
+  const DEF = 5;
+  await T('F02', 'Model list: one model selected; a not-built model says so and keeps the selection', async () => {
+    const def = $$('.mb')[DEF];
+    $$('.mb')[1].click(); await wait(30);
+    const soon = /لم يُبنَ|not built/.test($('#toast').textContent) && $$('.mrow')[1].querySelector('.ver.soon');
+    def.click(); await wait(30);
+    const on = $$('.mb.on'); const r = on.length === 1 && on[0] === def && soon ? true : `${on.length} selected, soon notice ${!!soon}`;
     if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
     return r;
   });
@@ -189,7 +194,7 @@ window.runSuite = async function runSuite() {
   await T('M03', 'Mobile: picking a model closes the sheet', async () => {
     const btn = $('#topnav [data-tn=models]'), rail = $('#rail');
     if (!rail.classList.contains('sheet')) btn.click(); await wait(50);
-    $$('.mb')[4].click(); await wait(50); return !rail.classList.contains('sheet') || 'still open';
+    $$('.mb')[DEF].click(); await wait(50); return !rail.classList.contains('sheet') || 'still open';
   }, mobile);
   await T('M04', 'Mobile: nav state matches the sheet', async () => {
     const m = $('#topnav [data-tn=models]'); return m.classList.contains('on') === $('#rail').classList.contains('sheet') || 'النماذج highlighted while sheet is closed';
@@ -346,24 +351,47 @@ window.runSuite = async function runSuite() {
       && $('#topnav [data-tn=models]').classList.contains('on') && getComputedStyle($('#rail')).animationName === 'navflash';
     return (toolsOk && modelsOk) || `tools ${toolsOk}, models ${modelsOk}`;
   }, !mobile);
-  await T('C16', 'Picking a model applies its settings, keeps letter and name, and can be undone', async () => {
-    if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); }
-    const before = { w: W.value, d: D.value, f: $('#letterFont').value };
-    await setVal(letter, 'ب'); await setVal(nm, 'Test'); await wait(800);
-    $$('.mrow')[10].querySelector('.mb').click();              // Arabic script plaque: deco, ruqaa, 180 mm, 10 mm, maroon
-    for (let i = 0; i < 100 && $('#nameFont').value !== 'ruqaa'; i++) await wait(50);
-    await wait(500);
-    const applied = $('#letterFont').value === 'deco' && $('#nameFont').value === 'ruqaa' && W.value === '180' && D.value === '10'
-      && $('#swatches .on')?.dataset.color === '#8a1538' && letter.value === 'ب' && nm.value === 'Test' && /180/.test($('#toast').textContent);
-    const closed = !mobile || !$('#rail').classList.contains('sheet');
-    $('#undo').click();
-    for (let i = 0; i < 100 && $('#letterFont').value !== before.f; i++) await wait(50);
-    await wait(500);
-    const undone = W.value === before.w && D.value === before.d;
-    if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); }
-    $$('.mrow')[4].querySelector('.mb').click(); await wait(800);   // back to the default model's settings
-    await setVal(letter, 'A'); await setVal(nm, saved.n); await setVal(W, saved.w); await setVal(D, saved.d);
-    return (applied && closed && undone) || `applied ${applied}, sheet closed ${closed}, undone ${undone} (${W.value}/${D.value})`;
+  // ---------- Models with their own panel (kits.js) ----------
+  const kitReady = async () => { await wait(250); for (let i = 0; i < 200 && /جارٍ|Preparing/.test($('#dims').textContent); i++) await wait(50); };
+  const pickModel = async i => {
+    if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
+    $$('.mrow')[i].querySelector('.mb').click(); await kitReady();
+  };
+  const kitSet = async (k, v) => { const el = $(`[data-kit] [data-k="${k}"]`); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); await kitReady(); };
+  const shownTabs = () => $$('#tabs [data-sec]').filter(x => !x.hidden).map(x => x.textContent);
+  await T('C16', 'Picking «ميدالية حرف واسم» shows its own tabs; a slider changes the model; undo works', async () => {
+    await pickModel(14);
+    const tabsOk = shownTabs().join('|') === 'الحرف والاسم|الشكل|الألوان' && !$('#tabs [data-sec=text]').checkVisibility();
+    const h0 = $('#dims').textContent;
+    await kitSet('H', 70); await wait(900);                     // let the change reach the history
+    const blob = await press('#exp'); if (!blob) return 'no file produced';
+    const { meshes } = await parse3MF(blob);
+    const L = meshes.find(m => m.name === 'الحرف');
+    const partsOk = meshes.map(m => m.name).join('|') === 'الحرف|خلفية الاسم|الاسم' && L && L.y > 70 && L.y < 85 && Math.abs(L.z - 2.5) < 0.05;
+    $('#undo').click(); await kitReady(); await wait(200);
+    const undoH = $('[data-kit] [data-k="H"]').value === '48' && $('#dims').textContent === h0;
+    $('#undo').click(); await kitReady(); await wait(200);
+    const back = $('#tabs [data-sec=text]').checkVisibility() && !$('[data-kit]') && $$('.mb')[DEF].classList.contains('on');
+    return (tabsOk && partsOk && undoH && back) || `tabs ${tabsOk} (${shownTabs()}), parts ${meshes.map(m => `${m.name} ${m.y.toFixed(1)}×${m.z.toFixed(2)}`)}, undo ${undoH}, back ${back}`;
+  });
+  await T('C17', 'Every letter-and-name model exports closed (watertight) parts', async () => {
+    const { mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.js');
+    const THREE = await import('three');
+    const openEdges = g => {
+      const m = mergeVertices(new THREE.BufferGeometry().setAttribute('position', g.getAttribute('position')), 1e-4), ix = m.index.array, c = new Map();
+      for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const a = ix[i + k], b = ix[i + (k + 1) % 3], key = a < b ? `${a}_${b}` : `${b}_${a}`; c.set(key, (c.get(key) || 0) + 1); }
+      let n = 0; for (const v of c.values()) if (v !== 2) n++; return n;
+    };
+    const bad = [];
+    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 2]]) {
+      await pickModel(i);
+      const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
+      const ms = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && ms.push(o));
+      if (ms.length !== n) bad.push(`${i}: ${ms.length} parts`);
+      for (const m of ms) { const e = openEdges(m.geometry); if (e) bad.push(`${i} ${m.name}: ${e} open edges`); }
+    }
+    await pickModel(DEF);
+    return !bad.length || bad.join(', ');
   });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;

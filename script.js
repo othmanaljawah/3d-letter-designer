@@ -1,6 +1,7 @@
 // ===== App shell: UI wiring, design state, 3D preview and export =====
 import { t, getLang, setLang } from './i18n.js';
-import { MODELS, COLORS, PRINTERS, DEFAULT_DESIGN, TEMPLATES } from './data.js';
+import { MODELS, DEFAULT_MODEL, COLORS, PRINTERS, DEFAULT_DESIGN, TEMPLATES, FONTS as KIT_FONTS } from './data.js';
+import { KITS, kitDefaults } from './kits.js';
 import { LETTER_OK, cleanDesign, loadSettings, saveSettings } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -34,7 +35,7 @@ const onSettings = fn => { settingsListeners.push(fn); fn(settings); };
 // ===== Model library =====
 const mods = $('#mods');
 const favs = new Set();
-let activeModel = 4;
+let activeModel = DEFAULT_MODEL;
 const search = $('#msearch');
 const favOnly = $('#favonly');
 const empty = $('#mempty');
@@ -47,13 +48,13 @@ function renderModels() {
     row.dataset.i = i;
     const mb = Object.assign(document.createElement('button'), { type: 'button', className: 'mb' + (i === activeModel ? ' on' : ''), textContent: modelName(i) });
     mb.setAttribute('aria-pressed', i === activeModel);
-    const ver = Object.assign(document.createElement('span'), { className: 'ver', textContent: 'v' + m[2] });
+    // models not built yet say so instead of showing a version
+    const ver = Object.assign(document.createElement('span'), { className: 'ver' + (m[3] ? '' : ' soon'), textContent: m[3] ? 'v' + m[2] : t('model.soon') });
     const on = favs.has(i);
     const fav = Object.assign(document.createElement('button'), { type: 'button', className: 'fav' + (on ? ' on' : ''), textContent: on ? '★' : '☆' });
     fav.setAttribute('aria-pressed', on);
     fav.setAttribute('aria-label', t(on ? 'model.remove' : 'model.add', { name: modelName(i) }));
-    const cnt = Object.assign(document.createElement('span'), { className: 'cnt', textContent: t('model.downloads', { n: m[3] }) });
-    row.append(mb, ver, fav, cnt);
+    row.append(mb, ver, fav);
     return row;
   }));
   filterModels();
@@ -63,10 +64,9 @@ mods.addEventListener('click', e => {
   const row = e.target.closest('.mrow'); if (!row) return;
   const i = +row.dataset.i;
   if (e.target.closest('.mb')) {
-    activeModel = i;
-    $$('.mb').forEach(b => { const on = b.parentElement === row; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    if (!MODELS[i][3]) { showToast(t('model.soon.toast', { name: modelName(i) })); return; }
     if (MOBILE.matches) setSheet(false);
-    applyModel(i);
+    if (i !== activeModel) selectModel(i);
   }
   const fav = e.target.closest('.fav');
   if (fav) {
@@ -85,6 +85,16 @@ const norm = s => s.normalize('NFKC').toLowerCase()
   .replace(/[ً-ٰٟـ]/g, '')   // tashkeel + tatweel
   .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
   .replace(/\s+/g, ' ').trim();
+
+function markModel(i) {
+  activeModel = i;
+  $$('.mrow').forEach(r => { const b = r.querySelector('.mb'), on = +r.dataset.i === i; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+}
+// Switching model is a design change like any other, so «تراجع» can undo it.
+function selectModel(i) {
+  const kit = MODELS[i][3];
+  return app.setDesign({ ...getDesign(), kit, params: kit === 'letterName' ? null : (kitState[kit] ?? kitDefaults(kit)) });
+}
 
 function filterModels() {
   const q = norm(search.value);
@@ -157,39 +167,42 @@ navTools.addEventListener('click', () => {
   // desktop: the tools panel is always visible; highlight it and move focus into it
   setNav('tools');
   flash($('#fly'));
-  (tabs.find(x => x.classList.contains('on')) || tabs[0]).focus();
+  const tb = tabsNow();
+  (tb.find(x => x.classList.contains('on')) || tb[0]).focus();
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && rail.classList.contains('sheet') && !document.querySelector('dialog[open]')) { setSheet(false); navModels.focus(); }
 });
 
 // ===== Flyout tabs (WAI-ARIA tabs pattern) =====
-const tabs = $$('#tabs [data-sec]');
-const panels = $$('.sec');
-tabs.forEach(tb => {
+// The tabs change with the model (see renderKitPanel), so they are looked up live.
+const tabsNow = () => $$('#tabs [data-sec]').filter(x => !x.hidden);
+function initTab(tb) {
   tb.setAttribute('role', 'tab');
   tb.id = `tab-${tb.dataset.sec}`;
   tb.setAttribute('aria-controls', `panel-${tb.dataset.sec}`);
-});
-panels.forEach(p => {
+}
+function initPanel(p) {
   p.setAttribute('role', 'tabpanel');
   p.id = `panel-${p.dataset.sec}`;
   p.setAttribute('aria-labelledby', `tab-${p.dataset.sec}`);
-});
+}
+$$('#tabs [data-sec]').forEach(initTab);
+$$('.sec').forEach(initPanel);
 function selectTab(tb, focus) {
-  tabs.forEach(x => {
+  tabsNow().forEach(x => {
     const on = x === tb;
     x.classList.toggle('on', on);
     x.setAttribute('aria-selected', on);
     x.tabIndex = on ? 0 : -1;
   });
-  panels.forEach(p => p.classList.toggle('on', p.dataset.sec === tb.dataset.sec));
+  $$('.sec').forEach(p => p.classList.toggle('on', p.dataset.sec === tb.dataset.sec));
   if (focus) tb.focus();
   tb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
-tabs.forEach(tb => tb.addEventListener('click', () => selectTab(tb)));
+$('#tabs').addEventListener('click', e => { const tb = e.target.closest('[data-sec]'); if (tb) selectTab(tb); });
 $('#tabs').addEventListener('keydown', e => {
-  const i = tabs.indexOf(document.activeElement);
+  const tabs = tabsNow(), i = tabs.indexOf(document.activeElement);
   if (i < 0) return;
   // ArrowLeft moves to the next tab in RTL and the previous one in LTR.
   const rtl = document.documentElement.dir === 'rtl';
@@ -198,7 +211,7 @@ $('#tabs').addEventListener('keydown', e => {
   if (e.key === 'Home') { e.preventDefault(); selectTab(tabs[0], true); }
   if (e.key === 'End') { e.preventDefault(); selectTab(tabs.at(-1), true); }
 });
-selectTab(tabs.find(x => x.classList.contains('on')) || tabs[0]);
+selectTab(tabsNow().find(x => x.classList.contains('on')) || tabsNow()[0]);
 
 // ===== Form controls =====
 const letterIn = $('#letter');
@@ -221,6 +234,93 @@ function readLetter() {
   return msg ? null : v;
 }
 const setRange = (el, v) => { el.value = v; document.getElementById({ thk: 'thkv', w: 'wv', d: 'dv' }[el.id]).textContent = el.value; };
+
+// ===== Models with their own settings panel (kits.js) =====
+// 'letterName' is the original panel in index.html; any other kit replaces the
+// tabs with its own, built from its control list.
+const kitState = {};                // kit → its settings, kept while switching models
+let activeKit = 'letterName';
+let kitRebuild = () => {};          // the 3D branch replaces it
+const fbody = $('.fbody');
+const langIdx = () => (getLang() === 'en' ? 1 : 0);
+const kitControls = kit => KITS[kit].tabs.flatMap(tb => tb.c);
+const kitName = kit => modelName(MODELS.findIndex(m => m[3] === kit));
+function kitValueText(c, v) {
+  if (c.type === 'chk') return t(v ? 'chg.on' : 'chg.off');
+  if (c.type === 'sel') return c.opts.find(o => o[0] === v)?.[1 + langIdx()] ?? v;
+  if (c.type === 'font') return KIT_FONTS[v]?.[langIdx() ? 'en' : 'ar'] ?? v;
+  return v === '' ? t('chg.empty') : String(v);
+}
+function controlEl(kit, c, v) {
+  const lab = document.createElement('label');
+  const name = Object.assign(document.createElement('span'), { textContent: c.label[langIdx()] });
+  let input;
+  if (c.type === 'rng') {
+    lab.className = 'rng';
+    const head = document.createElement('span');
+    head.append(name, ' ', Object.assign(document.createElement('b'), { textContent: v }));
+    input = Object.assign(document.createElement('input'), { type: 'range', min: c.min, max: c.max, step: c.step, value: v });
+    lab.append(head, input);
+  } else if (c.type === 'sel' || c.type === 'font') {
+    input = document.createElement('select');
+    for (const o of c.opts) input.append(c.type === 'font' ? new Option(KIT_FONTS[o][langIdx() ? 'en' : 'ar'], o) : new Option(o[1 + langIdx()], o[0]));
+    input.value = v;
+    lab.append(name, input);
+  } else if (c.type === 'chk') {
+    lab.className = 'chk';
+    input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: v });
+    lab.append(input, name);
+  } else if (c.type === 'color') {
+    lab.className = 'clr';
+    input = Object.assign(document.createElement('input'), { type: 'color', value: v });
+    lab.append(name, input);
+  } else {
+    input = Object.assign(document.createElement('input'), { type: 'text', value: v, maxLength: c.type === 'letter' ? 1 : c.max, autocomplete: 'off', spellcheck: false });
+    lab.append(name, input);
+    if (c.type === 'letter') {
+      const err = Object.assign(document.createElement('small'), { className: 'err', hidden: true });
+      err.setAttribute('role', 'alert');
+      lab.append(err);
+    }
+  }
+  input.id = `k-${kit}-${c.k}`;
+  input.dataset.k = c.k;
+  return lab;
+}
+function renderKitPanel(tabIndex = 0) {
+  $$('[data-kit]').forEach(e => e.remove());
+  const legacy = activeKit === 'letterName';
+  $$('#tabs [data-sec]').forEach(b => { b.hidden = !legacy; });
+  if (legacy) { selectTab($$('#tabs [data-sec]').find(x => x.classList.contains('on')) || $('#tabs [data-sec=text]')); return; }
+  KITS[activeKit].tabs.forEach((tb, n) => {
+    const sec = `${activeKit}-${n}`;
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: tb.t[langIdx()] });
+    const p = Object.assign(document.createElement('section'), { className: 'sec' });
+    b.dataset.sec = p.dataset.sec = sec;
+    b.dataset.kit = p.dataset.kit = activeKit;
+    p.append(Object.assign(document.createElement('h2'), { textContent: tb.t[langIdx()] }), ...tb.c.map(c => controlEl(activeKit, c, kitState[activeKit][c.k])));
+    $('#tabs').append(b); fbody.append(p);
+    initTab(b); initPanel(p);
+  });
+  const tabs = tabsNow();
+  selectTab(tabs[Math.min(Math.max(0, tabIndex), tabs.length - 1)]);
+}
+fbody.addEventListener('input', e => {
+  const el = e.target;
+  if (!el.dataset.k || !el.closest('[data-kit]')) return;
+  const c = kitControls(activeKit).find(x => x.k === el.dataset.k);
+  let v = c.type === 'chk' ? el.checked : el.value;
+  if (c.type === 'rng') { v = +v; el.previousElementSibling.querySelector('b').textContent = v; }
+  if (c.type === 'letter') {
+    v = v.replace(/[\u064B-\u065F\u0670]/g, '').trim();
+    const err = el.parentElement.querySelector('.err');
+    const msg = !v ? t('f.letter.empty') : LETTER_OK.test(v) ? '' : t('f.letter.bad', { v });
+    err.textContent = msg; err.hidden = !msg; el.setAttribute('aria-invalid', !!msg);
+    if (msg) return;
+  }
+  kitState[activeKit][c.k] = v;
+  kitRebuild();
+});
 
 // colour swatches
 const swatches = $('#swatches');
@@ -248,9 +348,11 @@ export function getDesign() {
     letter: letterIn.value.replace(/[\u064B-\u065F\u0670]/g, '').trim(),
     letterFont: fontSel.value, name: nameIn.value, nameFont: nameSel.value,
     thickness: +thkIn.value, size: +widthIn.value, depth: +depthIn.value, color: currentColor(),
+    kit: activeKit, params: activeKit === 'letterName' ? null : { ...kitState[activeKit] },
   };
 }
-const sameDesign = (a, b) => Object.keys(DEFAULT_DESIGN).every(k => a[k] === b[k]);
+const LEGACY_KEYS = Object.keys(DEFAULT_DESIGN).filter(k => k !== 'kit' && k !== 'params');
+const sameDesign = (a, b) => LEGACY_KEYS.every(k => a[k] === b[k]) && a.kit === b.kit && JSON.stringify(a.params) === JSON.stringify(b.params);
 
 // ===== Change history (undo) =====
 const HIST_MAX = 50;
@@ -267,9 +369,13 @@ function valueText(k, v) {
   return v === '' ? t('chg.empty') : v;
 }
 function changeText({ before, after }) {
-  const keys = Object.keys(DEFAULT_DESIGN).filter(k => before[k] !== after[k]);
-  if (keys.length !== 1) return t('chg.many', { n: keys.length });
-  const k = keys[0], arrow = getLang() === 'en' ? '→' : '←';
+  const arrow = getLang() === 'en' ? '→' : '←';
+  if (before.kit !== after.kit) return `${t('chg.model')}: ${kitName(before.kit)} ${arrow} ${kitName(after.kit)}`;
+  const keys = LEGACY_KEYS.filter(k => before[k] !== after[k]);
+  const pk = after.params ? kitControls(after.kit).filter(c => before.params?.[c.k] !== after.params[c.k]) : [];
+  if (keys.length + pk.length !== 1) return t('chg.many', { n: keys.length + pk.length });
+  if (pk.length) { const c = pk[0]; return `${c.label[langIdx()]}: ${kitValueText(c, before.params[c.k])} ${arrow} ${kitValueText(c, after.params[c.k])}`; }
+  const k = keys[0];
   return `${t('chg.' + k)}: ${valueText(k, before[k])} ${arrow} ${valueText(k, after[k])}`;
 }
 function renderHistory() {
@@ -339,12 +445,13 @@ const canvas = $('#view');
 const UNIT_MM = 40;            // 1 scene unit = 40 mm
 const NAME_DEPTH_MM = 3;       // printed name thickness
 const NAME_GAP_MM = 8;         // gap between letter and name on the build plate
-let THREE, OrbitControls, FontLoader, Font, EXP;
+let THREE, OrbitControls, FontLoader, Font, EXP, SH;
 try {
   THREE = await import('three');
   ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
   ({ FontLoader, Font } = await import('three/addons/loaders/FontLoader.js'));
   EXP = await import('./export.js');
+  SH = await import('./shapes.js');
   const probe = document.createElement('canvas');
   if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) throw new Error('WebGL unavailable');
 } catch (err) {
@@ -361,8 +468,8 @@ const busy = { on: false };       // shared with the name-list export
 expBtns.forEach(b => b.addEventListener('click', async () => {
   if (busy.on) return;                        // ignore double clicks
   if (!exportFn) { showToast(t('dl.no3d')); return; }
-  if (!readLetter()) {
-    selectTab(tabs.find(x => x.dataset.sec === 'text'));
+  if (activeKit === 'letterName' && !readLetter()) {
+    selectTab($('#tabs [data-sec=text]'));
     letterIn.focus();
     showToast(t('dl.fixLetter'));
     return;
@@ -457,6 +564,17 @@ export const app = {
   setDesign: async d => applyDesignToControls(cleanDesign(d)),
   exportDesign: (format, opts) => exportFn(format, opts),
   setLang,
+  // dialogs: what to call a design, and the current name / letter
+  designLabel: d => {
+    if (d.kit && d.kit !== 'letterName' && d.params) {
+      const k = KITS[d.kit];
+      return [kitName(d.kit), k.letterKey && d.params[k.letterKey], k.nameKey && d.params[k.nameKey]?.trim()].filter(Boolean).join(' · ');
+    }
+    return `${d.letter} · ${d.name.trim() || t('acct.untitled')}`;
+  },
+  designTitle: d => (d.kit && d.kit !== 'letterName' && d.params ? (KITS[d.kit].nameKey && d.params[KITS[d.kit].nameKey].trim()) || kitName(d.kit) : d.name.trim() || t('acct.untitled')),
+  currentName: () => (activeKit === 'letterName' ? nameIn.value : (KITS[activeKit].nameKey ? kitState[activeKit][KITS[activeKit].nameKey] : '')).trim(),
+  currentLetter: () => (activeKit === 'letterName' ? readLetter() : (KITS[activeKit].letterKey ? kitState[activeKit][KITS[activeKit].letterKey] : '')) || '',
 };
 
 // Writes a (clean) design into the form. The 3D branch replaces `rebuild`.
@@ -479,6 +597,11 @@ async function applyDesignNow(d, { record = true } = {}) {
     setRange(thkIn, d.thickness); thickness = +thkIn.value;
     setRange(widthIn, d.size); setRange(depthIn, d.depth);
     selectSwatch(d.color);
+    if (d.kit !== 'letterName') kitState[d.kit] = { ...d.params };
+    const tabIdx = d.kit === activeKit ? tabsNow().findIndex(x => x.classList.contains('on')) : 0;
+    activeKit = d.kit;
+    markModel(MODELS.findIndex(m => m[3] === d.kit));
+    renderKitPanel(tabIdx);
     readLetter();
     await rebuild(d);
   } finally {
@@ -509,22 +632,6 @@ $('#tpls').addEventListener('click', async e => {
   showToast(t('tpl.applied', { name: t('tpl.' + key) }));
 });
 $$('#tpls [data-tpl]').forEach(x => x.setAttribute('aria-pressed', 'false'));
-
-// Picking a model applies its settings (like a template) and keeps the letter and name.
-// The toast lists what changed; «تراجع» undoes it.
-async function applyModel(i) {
-  const m = MODELS[i][4];
-  const color = COLORS.find(([key]) => key === m.color)[1];
-  const before = getDesign();
-  await app.setDesign({ ...before, ...m, color });
-  $$('#tpls [data-tpl]').forEach(x => x.setAttribute('aria-pressed', 'false'));
-  const after = getDesign();
-  const changed = Object.keys(DEFAULT_DESIGN).filter(k => before[k] !== after[k]);
-  const sep = getLang() === 'en' ? ', ' : '، ';
-  showToast(changed.length
-    ? t('model.applied', { name: modelName(i), what: changed.map(k => `${t('chg.' + k)} ${valueText(k, after[k])}`).join(sep) })
-    : t('model.same', { name: modelName(i) }), 6000);
-}
 
 if (!THREE) {
   $('#vfallback').hidden = false;
@@ -568,7 +675,7 @@ if (!THREE) {
     controls.target.copy(TARGET);
     controls.update();
   }
-  $('#fit').addEventListener('click', fit);
+  $('#fit').addEventListener('click', () => (activeKit === 'letterName' ? fit() : fitKit()));
 
   // ▶ assembled view: turntable rotation of the main view
   const spinBtn = $('#spin');
@@ -586,6 +693,58 @@ if (!THREE) {
   const group = new THREE.Group();
   group.rotation.y = -0.35;
   scene.add(group);
+  // ---- models from kits.js: built from 2D shapes in mm, shown lying on the bed as printed ----
+  const kitGroup = new THREE.Group();
+  kitGroup.rotation.x = -Math.PI / 2;           // print coordinates (z up) → scene (y up)
+  kitGroup.scale.setScalar(1 / UNIT_MM);
+  kitGroup.visible = false;
+  scene.add(kitGroup);
+  let kitParts = [], kitBox = new THREE.Box3(), kitGen = 0, kitBuilding = Promise.resolve(), kitTimer = 0, kitFitted = '';
+  const insetTarget = new THREE.Vector3(0.6, 1.2, 0);
+  let insetR = 8;
+  function showKit(on) { group.visible = !on; label.visible = !on; kitGroup.visible = on; }
+  async function buildKit() {
+    const gen = ++kitGen, kit = activeKit;
+    dimsOut.textContent = t('model.building');
+    let parts;
+    try { parts = await KITS[kit].build({ ...kitState[kit] }, SH); }
+    catch (err) { console.error(err); if (gen === kitGen) { showToast(t('model.buildFail')); describe(); } return; }
+    if (gen !== kitGen || kit !== activeKit) { parts.forEach(x => x.geometry.dispose()); return; }
+    const b = new THREE.Box3();
+    parts.forEach(x => { x.geometry.computeBoundingBox(); b.union(x.geometry.boundingBox); });
+    if (parts.length) {                         // centre on the bed
+      const c = new THREE.Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, 0);
+      parts.forEach(x => x.geometry.translate(-c.x, -c.y, 0));
+      b.translate(c.negate());
+    }
+    kitParts.forEach(x => x.geometry.dispose());
+    kitGroup.children.slice().forEach(o => { kitGroup.remove(o); o.material.dispose(); });
+    kitParts = parts; kitBox = b;
+    for (const x of parts) kitGroup.add(new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: x.color, roughness: .6, metalness: .05 })));
+    if (kitFitted !== kit && parts.length) { kitFitted = kit; fitKit(); }
+    describe();
+  }
+  const kitNow = () => { clearTimeout(kitTimer); kitTimer = 0; kitBuilding = buildKit(); return kitBuilding; };
+  kitRebuild = () => { clearTimeout(kitTimer); kitTimer = setTimeout(kitNow, 160); };
+  function fitKit() {
+    const s = kitBox.getSize(new THREE.Vector3()).multiplyScalar(1 / UNIT_MM);
+    const r = Math.max(s.x, s.y, s.z, 1);
+    const target = new THREE.Vector3(0, s.z / 2, 0);
+    const dist = Math.min(controls.maxDistance, r * 1.35 * Math.min(1.7, Math.max(1, 1.25 / camera.aspect)) + 2);
+    camera.position.copy(target).addScaledVector(new THREE.Vector3(-0.3, 0.85, 0.6).normalize(), dist);
+    controls.target.copy(target); controls.update();
+    insetTarget.copy(target); insetR = r * 1.5 + 2;
+  }
+  // Parts in different groups are separate objects (printed apart), so the
+  // printer has to fit the largest group, not everything at once.
+  const kitPlate = () => {
+    const boxes = new Map();
+    for (const x of kitParts) (boxes.get(x.group) ?? boxes.set(x.group, new THREE.Box3()).get(x.group)).union(x.geometry.boundingBox);
+    let best = new THREE.Vector3();
+    for (const bx of boxes.values()) { const s = bx.getSize(new THREE.Vector3()); if (s.x * s.y > best.x * best.y) best = s; }
+    return { x: best.x, y: best.y, z: best.z, kit: true, n: boxes.size };
+  };
+
   const bodyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(currentColor()), roughness: .7, metalness: .05 });
   const topMat = new THREE.MeshStandardMaterial({ color: 0xe0d25a, roughness: .5, emissive: 0x3a3400 });
   const lineMat = new THREE.LineBasicMaterial({ color: 0xf3e86a });
@@ -784,6 +943,7 @@ if (!THREE) {
   function fitCheck(pl = plateMM()) {
     const p = currentPrinter(), [bx, by, bz] = p.bed;
     const fits = pl.z <= bz && ((pl.x <= bx && pl.y <= by) || (pl.x <= by && pl.y <= bx));
+    if (pl.kit) return { p, fits };
     // largest size slider value that fits: x scales with size, y = scaled part + fixed gap
     const size = +widthIn.value, gap = pl.nb ? NAME_GAP_MM : 0;
     const k = Math.max(
@@ -793,6 +953,15 @@ if (!THREE) {
   }
   const r0 = v => Math.round(v);
   function describe() {
+    if (activeKit !== 'letterName') {
+      canvas.setAttribute('aria-label', modelName(activeModel));
+      const pl = kitPlate();
+      dimsOut.textContent = !kitParts.length ? t('model.empty') : pl.n > 1 ? t('dims.kitApart', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.length, g: pl.n }) : t('dims.kit', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.length });
+      const f = fitCheck(pl), [bx, by, bz] = f.p.bed;
+      fitOut.textContent = t(f.fits ? 'dims.fits' : 'dims.noFitKit', { p: f.p.name, bx, by, bz });
+      fitOut.classList.toggle('bad', !f.fits);
+      return;
+    }
     const n = nameIn.value.trim();
     canvas.setAttribute('aria-label', t('view.desc', { letter, name: n ? t('view.desc.name', { name: n }) : t('view.desc.noName') }));
     const pl = plateMM();
@@ -806,6 +975,7 @@ if (!THREE) {
   const onPrinter = () => {
     updateSettings({ printer: printerSel.value });
     describe();
+    if (activeKit !== 'letterName') { showToast(fitOut.textContent); return; }
     const f = fitCheck();
     showToast(t(f.fits ? 'printer.toast.fit' : 'printer.toast.noFit', { p: f.p.name, max: f.max }));
   };
@@ -816,6 +986,7 @@ if (!THREE) {
   // Uses the 2D outline: centre of mass (uniform material) vs the contact with the table.
   let standTimer = 0;
   function standTest() {
+    if (activeKit !== 'letterName') { showToast(t('stand.na')); return { status: 'na' }; }
     const { s, dx, dy } = lastXf;
     const mm = p => ({ x: (p.x * s + dx) * UNIT_MM, y: (p.y * s + dy) * UNIT_MM });
     const polyStats = pts => {         // signed area and centroid (shoelace)
@@ -871,7 +1042,7 @@ if (!THREE) {
   }
   $('#stand').addEventListener('click', standTest);
   app.standTest = standTest;
-  app.fitCheck = () => fitCheck();
+  app.fitCheck = () => fitCheck(activeKit === 'letterName' ? undefined : kitPlate());
 
   fontSel.value = 'bold';
   const fontReady = loadFont(LETTER_FONTS.bold.latin).then(
@@ -942,6 +1113,9 @@ if (!THREE) {
 
   // Called by applyDesignToControls (templates, undo, saved designs, new design).
   rebuild = async d => {
+    showKit(d.kit !== 'letterName');
+    if (d.kit !== 'letterName') { await kitNow(); return; }
+    if (kitFitted) { kitFitted = ''; fit(); insetTarget.set(0.6, 1.2, 0); insetR = 8; }
     bodyMat.color.set(d.color);
     if (d.nameFont !== nameFontKey) await applyNameFont(d.nameFont);
     const v = readLetter();
@@ -953,7 +1127,29 @@ if (!THREE) {
 
   // ---- export: same geometry as the preview, converted to mm, lying flat ----
   // opts.name overrides the name (used by «قائمة أسماء»).
+  // control characters are not allowed in file names, so stripping them is intended
+  // eslint-disable-next-line no-control-regex
+  const safe = s => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').replace(/\s+/g, '-').slice(0, 40);
+  function pack(format, parts, base, note) {
+    if (format === '3mf') return { blob: EXP.build3MF(parts, base), filename: `${base}.3mf`, note };
+    if (format === 'stl') return { blob: EXP.buildSTL(parts), filename: `${base}.stl`, note };
+    if (format === 'zip') return { blob: EXP.buildSTLZip(parts), filename: `${base}-${getLang() === 'en' ? 'colours' : 'ألوان'}.zip`, note };
+    throw new Error('unknown format ' + format);
+  }
+  async function exportKit(format, opts) {
+    if (kitTimer) await kitNow(); else await kitBuilding;
+    const kit = KITS[activeKit], p = kitState[activeKit];
+    let parts = kitParts;
+    if (opts.name !== undefined && kit.nameKey) parts = await kit.build({ ...p, [kit.nameKey]: opts.name }, SH);
+    if (!parts.length) throw new Error('empty model');
+    const notes = [];
+    if (opts.name === undefined && !fitCheck(kitPlate()).fits) notes.push(t('dl.tooBig'));
+    const name = (opts.name ?? (kit.nameKey ? p[kit.nameKey] : '')).trim();
+    const base = [safe(modelName(activeModel)), kit.letterKey ? p[kit.letterKey] : '', safe(name)].filter(Boolean).join('-');
+    return pack(format, parts.map(x => ({ ...x, geometry: x.geometry.clone() })), base, notes.join(' '));
+  }
   exportFn = async (format, opts = {}) => {
+    if (activeKit !== 'letterName') return exportKit(format, opts);
     await fontReady;
     await document.fonts.ready;
     const want = readLetter();
@@ -989,15 +1185,8 @@ if (!THREE) {
     } else notes.push(t('dl.noName'));
     if (opts.name === undefined && !fitCheck().fits) notes.push(t('dl.tooBig'));
 
-    // control characters are not allowed in file names, so stripping them is intended
-    // eslint-disable-next-line no-control-regex
-    const safe = s => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').replace(/\s+/g, '-').slice(0, 40);
     const base = [getLang() === 'en' ? 'design' : 'تصميم', letter, safe(name)].filter(Boolean).join('-');
-    const note = notes.join(' ');
-    if (format === '3mf') return { blob: EXP.build3MF(parts, base), filename: `${base}.3mf`, note };
-    if (format === 'stl') return { blob: EXP.buildSTL(parts), filename: `${base}.stl`, note };
-    if (format === 'zip') return { blob: EXP.buildSTLZip(parts), filename: `${base}-${getLang() === 'en' ? 'colours' : 'ألوان'}.zip`, note };
-    throw new Error('unknown format ' + format);
+    return pack(format, parts, base, notes.join(' '));
   };
 
   // keyboard orbit for users without a mouse
@@ -1038,8 +1227,8 @@ if (!THREE) {
       const x = r.left - s.left, y = s.bottom - r.bottom;
       const a = reducedMotion.matches ? 0.6 : time / 3000;
       insetCam.aspect = r.width / r.height;
-      insetCam.position.set(Math.sin(a) * 8 + 0.6, 4, Math.cos(a) * 8);
-      insetCam.lookAt(0.6, 1.2, 0);
+      insetCam.position.set(Math.sin(a) * insetR + insetTarget.x, insetTarget.y + insetR / 2, Math.cos(a) * insetR + insetTarget.z);
+      insetCam.lookAt(insetTarget);
       insetCam.updateProjectionMatrix();
       renderer.setScissorTest(true);
       renderer.setScissor(x, y, r.width, r.height);
@@ -1065,6 +1254,7 @@ function onLang() {
   lb.setAttribute('aria-label', t('tb.lang.label'));
   lb.setAttribute('lang', getLang() === 'ar' ? 'en' : 'ar');
   renderModels(); renderSwatches(); renderHistory(); renderPrinters();
+  if (activeKit !== 'letterName') renderKitPanel(tabsNow().findIndex(x => x.classList.contains('on')));
   setWide(appEl.classList.contains('wide-rail'));
   expBadge.textContent = t('dl.badge.' + settings.format);
   if (!letterErr.hidden) readLetter();          // re-word a visible error
