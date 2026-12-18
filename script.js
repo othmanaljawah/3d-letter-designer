@@ -783,7 +783,8 @@ if (!THREE) {
     kitGroup.children.slice().forEach(o => { kitGroup.remove(o); o.material.dispose(); });
     kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg;
     showWhen();                                 // what the build found can show or fill controls
-    for (const x of parts) kitGroup.add(new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: x.color, roughness: .6, metalness: .05 })));
+    // a view-only part (a switch shown for the fit, say) is see-through and never printed
+    for (const x of parts) kitGroup.add(new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: x.color, roughness: .6, metalness: .05, ...(x.view && { transparent: true, opacity: 0.45 }) })));
     if (kitFitted !== kit && parts.length) { kitFitted = kit; fitKit(); }
     describe();
   }
@@ -802,7 +803,7 @@ if (!THREE) {
   // printer has to fit the largest group, not everything at once.
   const kitPlate = () => {
     const boxes = new Map();
-    for (const x of kitParts) (boxes.get(x.group) ?? boxes.set(x.group, new THREE.Box3()).get(x.group)).union(x.geometry.boundingBox);
+    for (const x of kitParts.filter(q => !q.view)) (boxes.get(x.group) ?? boxes.set(x.group, new THREE.Box3()).get(x.group)).union(x.geometry.boundingBox);
     let best = new THREE.Vector3();
     for (const bx of boxes.values()) { const s = bx.getSize(new THREE.Vector3()); if (s.x * s.y > best.x * best.y) best = s; }
     return { x: best.x, y: best.y, z: best.z, kit: true, n: boxes.size };
@@ -1019,7 +1020,7 @@ if (!THREE) {
     if (activeKit !== 'letterName') {
       canvas.setAttribute('aria-label', modelName(activeModel));
       const pl = kitPlate();
-      dimsOut.textContent = !kitParts.length ? t(kitEmptyMsg ?? 'model.empty') : pl.n > 1 ? t('dims.kitApart', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.length, g: pl.n }) : t('dims.kit', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.length });
+      dimsOut.textContent = !kitParts.length ? t(kitEmptyMsg ?? 'model.empty') : pl.n > 1 ? t('dims.kitApart', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.filter(q => !q.view).length, g: pl.n }) : t('dims.kit', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.filter(q => !q.view).length });
       const f = fitCheck(pl), [bx, by, bz] = f.p.bed;
       fitOut.textContent = t(f.fits ? 'dims.fits' : 'dims.noFitKit', { p: f.p.name, bx, by, bz });
       fitOut.classList.toggle('bad', !f.fits);
@@ -1212,7 +1213,12 @@ if (!THREE) {
     if (kitTimer) await kitNow(); else await kitBuilding;
     const kit = KITS[activeKit], p = kitState[activeKit];
     let parts = kitParts;
-    if (opts.name !== undefined && kit.nameKey) parts = await kit.build({ ...p, [kit.nameKey]: opts.name, _bed: currentPrinter().bed }, SH);
+    // view-only settings (an exploded view, a switch shown for the fit) never reach the file
+    const viewOff = Object.fromEntries((kit.viewOnly ?? []).filter(k => p[k]).map(k => [k, false]));
+    if ((opts.name !== undefined && kit.nameKey) || Object.keys(viewOff).length) {
+      parts = await kit.build({ ...p, ...viewOff, ...(opts.name !== undefined && kit.nameKey && { [kit.nameKey]: opts.name }), _bed: currentPrinter().bed }, SH);
+    }
+    parts = parts.filter(x => !x.view);
     if (!parts.length) throw new Error('empty model');
     const notes = [];
     if (opts.name === undefined && !fitCheck(kitPlate()).fits) notes.push(t('dl.tooBig'));

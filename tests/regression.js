@@ -385,8 +385,8 @@ window.runSuite = async function runSuite() {
     };
     const bad = [];
     // [row, parts]: letter-and-name group, flat plates, QR plaque and car plate, then group D
-    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 3], [4, 3], [7, 2], [8, 3], [10, 2], [11, 4], [13, 4], [20, 4], [26, 3], [27, 2], [28, 3], [31, 4], [6, 4], [9, 4],
-      [1, 4], [2, 3], [12, 4], [15, 3], [16, 4], [18, 3], [19, 5], [21, 3], [22, 2], [23, 1], [24, 2], [25, 1], [29, 4], [30, 62], [32, 2]]) {
+    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 3], [4, 3], [7, 2], [8, 3], [10, 2], [11, 4], [13, 4], [20, 4], [26, 3], [27, 2], [28, 3], [31, 3], [6, 2], [9, 4],
+      [1, 4], [2, 3], [12, 4], [15, 4], [16, 4], [18, 3], [19, 5], [21, 3], [22, 2], [23, 1], [24, 2], [25, 1], [29, 4], [30, 62], [32, 2]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
       const ms = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && ms.push(o));
@@ -403,7 +403,7 @@ window.runSuite = async function runSuite() {
     let h = 0; for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) h = (h * 31 + (q.dark(x, y) ? 1 : 0)) >>> 0;
     const codeOk = q.size === 25 && h === 2664212668;
     await pickModel(6);
-    const shown = k => !!$(`[data-kit] [data-k="${k}"]`)?.checkVisibility();
+    const shown = k => { const e = $(`[data-kit] [data-k="${k}"]`); return !!e && !e.closest('label').hidden; };   // its tab need not be open
     const urlFirst = shown('url') && !shown('ssid');
     await kitSet('type', 'wifi');
     const wifi = shown('ssid') && shown('pass') && !shown('url');
@@ -428,7 +428,7 @@ window.runSuite = async function runSuite() {
     const kept = !JSON.stringify(localStorage).includes('data:image');
     await pickModel(23);
     await kitSet('preset', 'twisted');
-    const preset = $('[data-kit] [data-k="twist"]').value === '180' && $('[data-kit] [data-k="profile"]').value === 'cylinder';
+    const preset = $('[data-kit] [data-k="twist"]').value === '180' && $('[data-kit] [data-k="profile"]').value === 'bulb';
     await pickModel(DEF);
     return (asks && built && kept && preset) || `asks ${asks}, built ${built} (${$('#dims').textContent}), not stored ${kept}, preset ${preset}`;
   });
@@ -527,7 +527,7 @@ window.runSuite = async function runSuite() {
     const w1 = (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'القاعدة').x;
     await kitSet('where', 'both');
     const w2 = (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'القاعدة').x;
-    await kitSet('where', 'one'); await kitSet('sym', 'none'); await kitSet('ring', 'left');
+    await kitSet('where', 'one'); await kitSet('sym', 'none'); await kitSet('ring', 'right');
     await pickModel(DEF);
     // with one symbol the base is narrower than with two: the loop sits against the name, not a missing symbol
     return (classic && puffy && sticker && raised && w1 < w2 - 10) || `classic ${classic}, puffy ${puffy}, sticker ${sticker}, raised ${raised} (${nm && nm.z.toFixed(2)}), widths ${w1?.toFixed(1)} / ${w2?.toFixed(1)}`;
@@ -535,7 +535,7 @@ window.runSuite = async function runSuite() {
   await T('C25', 'Clicker edges and walls: a circular wall round a square button makes the base wider; corner rounding shows only for the rectangle; edge styles keep three parts', async () => {
     await pickModel(15);
     const base = async () => (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'العلبة');
-    await kitSet('shape', 'square');
+    await kitSet('olOn', false); await kitSet('shape', 'square');
     const b0 = await base();
     await kitSet('wshape', 'circle');
     const b1 = await base();
@@ -546,7 +546,7 @@ window.runSuite = async function runSuite() {
     await kitSet('bEdge', 'chamfer'); await kitSet('hEdge', 'chamfer');
     const ms = (await parse3MF(await press('#exp'))).meshes;
     const three = ms.length === 3 && ms.every(m => m.z > 0.5);
-    for (const [k, v] of [['bEdge', 'none'], ['hEdge', 'round'], ['wshape', 'follow'], ['shape', 'circle']]) await kitSet(k, v);
+    for (const [k, v] of [['bEdge', 'none'], ['hEdge', 'round'], ['wshape', 'follow'], ['shape', 'outline'], ['olOn', true]]) await kitSet(k, v);
     await pickModel(DEF);
     return (b1.y > b0.y + 4 && wrHidden && wrShown && three) || `base ${b0.y.toFixed(1)} → ${b1.y.toFixed(1)}, corner control hidden ${wrHidden} shown ${wrShown}, parts ${ms.map(m => m.name)}`;
   });
@@ -634,6 +634,24 @@ window.runSuite = async function runSuite() {
     const blOk = t1.includes('الشكل الأول') && !t1.includes('|الشكل|') && t2.includes('|الشكل|') && !t2.includes('الشكل الأول');
     await pickModel(DEF);
     return (!badFonts.length && nbOk && kcOk && blOk) || `fonts ${badFonts.join(',')}; newborn ${nb.length} ${body?.y} ${face?.y} ${body?.x} ${face?.x}; keychain ${thick?.x} vs ${thin?.x} gap ${gapHidden}/${gapShown} two ${two.length}; big letter [${t1}] [${t2}]`;
+  });
+  await T('C30', 'Clicker as in the reference: an MX switch shown for the fit and the exploded view never reach the file; the fit test prints two small pieces; two switches add a second stem and hole', async () => {
+    await pickModel($$('.mrow').findIndex(r => /كليكر/.test(r.textContent)));
+    const get = async () => (await parse3MF(await press('#exp'))).meshes;
+    const a = await get();
+    await kitSet('showMX', true); await kitSet('explode', true);
+    const shownParts = $('#dims').textContent, b = await get(), btn = b.find(m => m.name === 'الزر');
+    await kitSet('showMX', false); await kitSet('explode', false);
+    const viewOk = b.length === a.length && !b.some(m => /MX/.test(m.name)) && btn.z0 < 0.01 && !/5 أجزاء|5 parts/.test(shownParts);
+    await kitSet('test', true);
+    const t = await get(); await kitSet('test', false);
+    const testOk = t.length === 2 && t.every(m => /اختبار/.test(m.name) && m.x < 40);
+    await kitSet('mode', 'word'); await kitSet('size', 90);
+    await kitSet('nsw', '1'); const one = (await parse3MF(await press('#exp'))).xml.length;
+    await kitSet('nsw', '2'); const two = (await parse3MF(await press('#exp'))).xml.length;
+    for (const [k, v] of [['nsw', 'auto'], ['size', 35], ['mode', 'letter'], ['olOn', true]]) await kitSet(k, v);
+    await pickModel(DEF);
+    return (viewOk && testOk && two > one) || `view ${viewOk} (${a.length} → ${b.length}, button z0 ${btn?.z0}), test ${testOk} (${t.map(m => m.name)}), file ${one} → ${two}`;
   });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
