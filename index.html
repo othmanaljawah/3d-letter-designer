@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Everything loads from this site only. The hash allows the import map below:
+       if you edit the import map, recompute it (sha256 of the text between the
+       script tags, base64) or the page will not load three.js. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1IUBZxZ97i2iK+/X/cDUPx5YOr+2sTtuCsAPIOW/WVE='; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>اسم موقعك | مصمم ثلاثي الأبعاد</title>
+  <link rel="preload" href="vendor/fonts/Tajawal-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+
+  <!-- ============ TOP NAV ============ -->
+  <nav id="topnav">
+    <div class="tnl">
+      <b class="tnb" data-i18n="brand">اسم موقعك</b>
+      <button type="button" class="on" data-tn="models" aria-controls="rail" data-i18n="nav.models">النماذج</button>
+      <button type="button" data-tn="tools" aria-controls="fly" data-i18n="nav.tools">الأدوات</button>
+    </div>
+    <div class="acct">
+      <button type="button" class="tnicon" id="openSettings" aria-haspopup="dialog" aria-label="الإعدادات" data-i18n-attr="aria-label:nav.settings;title:nav.settings" title="الإعدادات">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button type="button" class="tnicon avatar" id="openAccount" aria-haspopup="dialog" aria-label="تصاميمي" data-i18n-attr="aria-label:nav.account;title:nav.account" title="تصاميمي">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+      </button>
+      <button type="button" class="signin" id="openSignin" aria-haspopup="dialog" data-i18n="nav.signin">تسجيل الدخول</button>
+    </div>
+  </nav>
+
+  <div class="app" id="app">
+
+    <!-- ============ RIGHT RAIL: model library ============ -->
+    <aside class="rail" id="rail">
+      <div class="rtop">
+        <h1 class="brand">
+          <span class="logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>
+          </span>
+          <span><span data-i18n="brand">اسم موقعك</span><small data-i18n="brand.tag">شعار قصير يوصف الخدمة</small></span>
+        </h1>
+      </div>
+
+      <div class="rmid">
+        <div class="srch">
+          <input id="msearch" type="search" placeholder="ابحث عن نموذج… مثل: لوحة" aria-label="ابحث عن نموذج" autocomplete="off" data-i18n-attr="placeholder:search.ph;aria-label:search.label">
+          <button type="button" class="sq" id="favonly" aria-label="اعرض المفضلة فقط" aria-pressed="false" title="اعرض المفضلة فقط" data-i18n-attr="aria-label:fav.only;title:fav.only">★</button>
+          <button type="button" class="sq" id="widelist" aria-label="توسيع القائمة" aria-pressed="false" title="توسيع القائمة">⤢</button>
+        </div>
+        <div class="mods" id="mods" aria-label="النماذج" data-i18n-attr="aria-label:models"><!-- filled by script.js --></div>
+        <p id="mempty" class="empty" role="status" hidden></p>
+
+        <details class="rbox" id="histbox">
+          <summary data-i18n="hist.title">سجل التعديلات</summary>
+          <ol class="hist" id="hist" aria-live="polite"></ol>
+          <p class="note" id="histEmpty" data-i18n="hist.empty">لا تعديلات بعد.</p>
+          <button type="button" class="cls" id="undo" data-i18n="hist.undo" disabled>↩ تراجع عن آخر تعديل</button>
+        </details>
+        <details class="rbox">
+          <summary data-i18n="stats.title">الإحصائيات والأبعاد</summary>
+          <p class="note" id="dims" aria-live="polite">—</p>
+          <p class="note" id="fitnote" aria-live="polite"></p>
+        </details>
+      </div>
+
+      <div class="rbot">
+        <button type="button" class="go" id="exp" data-format="3mf">
+          <span class="lbl" data-i18n="dl.main">⬇ تحميل ملف الطباعة</span>
+          <span class="lock-badge" id="expBadge">3MF ملوّن · بالمليمتر · جاهز للطابعة</span>
+        </button>
+        <details class="more">
+          <summary data-i18n="dl.more">صيغ أخرى للتحميل</summary>
+          <div class="morel">
+            <button type="button" class="cls" data-format="3mf" data-i18n="dl.3mf" hidden>3MF — ملوّن</button>
+            <button type="button" class="cls" data-format="stl" data-i18n="dl.stl">STL — قطعة واحدة</button>
+            <button type="button" class="cls" data-format="zip" data-i18n="dl.zip">ZIP — ملف STL لكل لون</button>
+          </div>
+        </details>
+      </div>
+    </aside>
+
+    <!-- ============ MIDDLE: settings flyout ============ -->
+    <div class="fly" id="fly">
+      <div class="tabs" id="tabs" role="tablist">
+        <button type="button" data-sec="tpl" data-i18n="tab.tpl">قوالب جاهزة</button>
+        <button type="button" data-sec="text" class="on" data-i18n="tab.text">النص</button>
+        <button type="button" data-sec="shape" data-i18n="tab.shape">الشكل والمقاس</button>
+        <button type="button" data-sec="engrave" data-i18n="tab.engrave">الحفر والتركيب</button>
+        <button type="button" data-sec="deco" data-i18n="tab.deco">الزخرفة</button>
+        <button type="button" data-sec="colors" data-i18n="tab.colors">الألوان</button>
+        <button type="button" data-sec="print" data-i18n="tab.print">تحسينات الطباعة</button>
+      </div>
+
+      <div class="fbody">
+        <section class="sec" data-sec="tpl">
+          <h2 data-i18n="tab.tpl">قوالب جاهزة</h2>
+          <p class="note" data-i18n="tpl.hint">القالب يغيّر الخطوط والمقاس والعمق واللون، ويُبقي الحرف والاسم كما هما.</p>
+          <div class="tpl-grid" id="tpls">
+            <button type="button" class="tpl" data-tpl="classic"><b data-i18n="tpl.classic">كلاسيكي</b><small data-i18n="tpl.classic.d"></small></button>
+            <button type="button" class="tpl" data-tpl="deco"><b data-i18n="tpl.deco">مزخرف</b><small data-i18n="tpl.deco.d"></small></button>
+            <button type="button" class="tpl" data-tpl="thin"><b data-i18n="tpl.thin">أنيق رفيع</b><small data-i18n="tpl.thin.d"></small></button>
+            <button type="button" class="tpl" data-tpl="ruqaa"><b data-i18n="tpl.ruqaa">رقعة</b><small data-i18n="tpl.ruqaa.d"></small></button>
+          </div>
+        </section>
+
+        <section class="sec on" data-sec="text">
+          <h2 data-i18n="tab.text">النص</h2>
+          <label><span data-i18n="f.letter">الحرف</span>
+            <input id="letter" type="text" value="A" maxlength="1" autocomplete="off" spellcheck="false" aria-describedby="letter-hint letter-err">
+            <small id="letter-hint" class="hint-s" aria-live="polite" data-i18n-html="f.letter.hint">حرف واحد: عربي (ا–ي) أو إنجليزي (<bdi dir="ltr">A–Z</bdi>) أو رقم</small>
+            <small id="letter-err" class="err" role="alert" hidden></small>
+          </label>
+          <label><span data-i18n="f.letterFont">خط الحرف</span>
+            <select id="letterFont" aria-describedby="font-hint">
+              <option value="bold" data-i18n="font.bold">خط عريض</option><option value="deco" data-i18n="font.deco">خط مزخرف</option><option value="thin" data-i18n="font.thin">خط رفيع</option>
+            </select>
+            <small id="font-hint" class="hint-s" aria-live="polite" data-i18n="f.letterFont.hint">يغيّر شكل الحرف في المعاينة وملف الطباعة</small>
+          </label>
+          <label><span data-i18n="f.name">الاسم</span>
+            <input id="nameIn" type="text" value="اسم تجريبي" maxlength="30" autocomplete="off" aria-describedby="name-hint">
+            <small id="name-hint" class="hint-s" data-i18n="f.name.hint">حتى 30 حرفًا</small>
+          </label>
+          <label><span data-i18n="f.nameFont">خط الاسم</span>
+            <select id="nameFont" aria-describedby="name-hint">
+              <option value="tajawal" data-i18n="nfont.tajawal">خط عريض</option><option value="lalezar" data-i18n="nfont.lalezar">خط عريض جدًا</option>
+              <option value="rakkas" data-i18n="nfont.rakkas">خط مزخرف</option><option value="ruqaa" data-i18n="nfont.ruqaa">خط رقعة</option>
+            </select>
+          </label>
+          <label class="rng">
+            <span><span data-i18n="f.thk">سمك خط الاسم (مم)</span> <b id="thkv">0.6</b></span>
+            <input id="thk" type="range" min="0.2" max="2" step="0.1" value="0.6">
+          </label>
+        </section>
+
+        <section class="sec" data-sec="shape">
+          <h2 data-i18n="tab.shape">الشكل والمقاس</h2>
+          <label class="rng"><span><span data-i18n="f.size">الحجم (مم)</span> <b id="wv">120</b></span>
+            <small class="hint-s" id="w-hint" data-i18n="f.size.hint">طول أطول ضلع في الحرف</small>
+            <input id="w" type="range" min="40" max="220" value="120" aria-describedby="w-hint"></label>
+          <label class="rng"><span><span data-i18n="f.depth">العمق (مم)</span> <b id="dv">20</b></span>
+            <input id="d" type="range" min="4" max="60" value="20"></label>
+        </section>
+
+        <section class="sec" data-sec="engrave"><h2 data-i18n="tab.engrave">الحفر والتركيب</h2><p class="note" data-i18n="sec.engrave"></p></section>
+        <section class="sec" data-sec="deco"><h2 data-i18n="tab.deco">الزخرفة</h2><p class="note" data-i18n="sec.deco"></p></section>
+        <section class="sec" data-sec="colors">
+          <h2 data-i18n="colors">الألوان</h2>
+          <div class="swatches" id="swatches"><!-- filled by script.js --></div>
+        </section>
+        <section class="sec" data-sec="print"><h2 data-i18n="tab.print">تحسينات الطباعة</h2><p class="note" data-i18n="sec.print"></p></section>
+      </div>
+    </div>
+
+    <!-- ============ STAGE: 3D viewport ============ -->
+    <section class="stage" id="stage">
+      <canvas id="view" tabindex="0" role="img" aria-label="معاينة ثلاثية الأبعاد"></canvas>
+      <div class="vfallback" id="vfallback" hidden><span data-i18n="view.fallback">تعذّر تحميل المعاينة ثلاثية الأبعاد. تأكد من اتصالك بالإنترنت ثم</span> <button type="button" id="retry3d" data-i18n="view.retry">أعد المحاولة</button></div>
+
+      <div class="vtools">
+        <button type="button" class="vbtn" id="langbtn" aria-label="English" lang="en" data-i18n="tb.lang">EN</button>
+        <button type="button" class="vbtn" id="fit" title="أرجع الكاميرا لعرض النموذج كاملًا" data-i18n="tb.fit" data-i18n-attr="title:tb.fit.title">ملاءمة</button>
+        <button type="button" class="vbtn" id="spin" aria-pressed="false" data-i18n="tb.spin">عرض بعد التركيب ▶</button>
+        <button type="button" class="vbtn vphys" id="stand" data-i18n="tb.stand">⚖ اختبار الوقوف</button>
+        <span class="prn">
+          <select class="vsel" id="printer" aria-label="الطابعة" data-i18n-attr="aria-label:tb.printer;title:tb.printer"></select>
+          <select class="vsel" id="maker" aria-label="الشركة المصنعة" data-i18n-attr="aria-label:tb.maker;title:tb.maker"></select>
+        </span>
+      </div>
+
+      <div class="inset" id="inset"><span data-i18n="inset">بعد التركيب</span></div>
+
+      <div class="vcube" aria-hidden="true">
+        <div class="cube"><i class="f-top">TOP</i><i class="f-front">FRONT</i><i class="f-right"></i></div>
+      </div>
+
+      <div class="hint" data-i18n="hint.orbit">اسحب للتدوير · العجلة للتقريب</div>
+
+      <div class="btdock">
+        <div class="btpill">
+          <button type="button" class="btsec" id="openList" aria-haspopup="dialog" data-i18n="bt.list">قائمة أسماء</button>
+          <button type="button" class="btadd" id="openNew" aria-haspopup="dialog"><span class="plus" aria-hidden="true">+</span><span data-i18n="bt.new">تصميم جديد</span></button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ DIALOGS (native <dialog>: focus trap and Esc built in) ============ -->
+  <dialog id="dlgSettings" aria-labelledby="dlgSettingsT">
+    <form method="dialog" class="dlg">
+      <h2 id="dlgSettingsT" data-i18n="set.title">الإعدادات</h2>
+      <label><span data-i18n="set.lang">لغة الواجهة</span>
+        <select id="setLang"><option value="ar">العربية</option><option value="en">English</option></select></label>
+      <label><span data-i18n="set.format">صيغة التحميل الافتراضية</span>
+        <select id="setFormat"><option value="3mf" data-i18n="dl.3mf"></option><option value="stl" data-i18n="dl.stl"></option><option value="zip" data-i18n="dl.zip"></option></select></label>
+      <label class="chk"><input type="checkbox" id="setInset"> <span data-i18n="set.inset">إظهار معاينة «بعد التركيب»</span></label>
+      <label class="chk"><input type="checkbox" id="setGrid"> <span data-i18n="set.grid">إظهار الشبكة</span></label>
+      <div class="dlg-act"><button value="close" class="btn-p" data-i18n="dlg.close">إغلاق</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgAccount" aria-labelledby="dlgAccountT">
+    <form method="dialog" class="dlg">
+      <h2 id="dlgAccountT" data-i18n="acct.title">تصاميمي</h2>
+      <p class="note" data-i18n="acct.local"></p>
+      <button type="button" class="btn-p" id="saveDesign" data-i18n="acct.save">احفظ التصميم الحالي</button>
+      <ul class="designs" id="designs"></ul>
+      <p class="note" id="designsEmpty" data-i18n="acct.empty"></p>
+      <div class="dlg-act"><button value="close" class="btn-s" data-i18n="dlg.close">إغلاق</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgSignin" aria-labelledby="dlgSigninT">
+    <form method="dialog" class="dlg">
+      <h2 id="dlgSigninT" data-i18n="signin.title">تسجيل الدخول</h2>
+      <p data-i18n="signin.body"></p>
+      <p class="note" data-i18n="signin.local"></p>
+      <div class="dlg-act">
+        <button type="button" class="btn-p" id="signinToAccount" data-i18n="signin.open">افتح «تصاميمي»</button>
+        <button value="close" class="btn-s" data-i18n="dlg.close">إغلاق</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgList" aria-labelledby="dlgListT">
+    <form method="dialog" class="dlg" id="listForm">
+      <h2 id="dlgListT" data-i18n="list.title">قائمة أسماء</h2>
+      <p class="note" id="listBody"></p>
+      <label><span data-i18n="list.field">الأسماء</span>
+        <textarea id="listNames" rows="8" aria-describedby="listCount listErr"></textarea></label>
+      <small class="hint-s" id="listCount" aria-live="polite"></small>
+      <small class="err" id="listErr" role="alert" hidden></small>
+      <p class="note" id="listProgress" aria-live="polite"></p>
+      <div class="dlg-act">
+        <button type="button" class="btn-p" id="listGo" data-i18n="list.go">جهّز الملفات</button>
+        <button type="button" class="btn-s" id="listCancel" data-i18n="dlg.cancel">إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgNew" aria-labelledby="dlgNewT">
+    <form method="dialog" class="dlg">
+      <h2 id="dlgNewT" data-i18n="new.title">تصميم جديد</h2>
+      <p data-i18n="new.body"></p>
+      <div class="dlg-act">
+        <button type="button" class="btn-p" id="newGo" data-i18n="new.go">ابدأ تصميمًا جديدًا</button>
+        <button value="cancel" class="btn-s" data-i18n="dlg.cancel">إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

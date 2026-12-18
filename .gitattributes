@@ -1,0 +1,3 @@
+# Keep line endings consistent across Windows and macOS/Linux
+* text=auto eol=lf
+*.ttf binary

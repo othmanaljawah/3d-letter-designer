@@ -1,0 +1,477 @@
+// Regression suite for the designer page.
+// Run in the browser console on the page (or inject it): `await runSuite()`.
+// Every test resets the state it touches. Returns [{id, name, status, detail}].
+window.runSuite = async function runSuite() {
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const visible = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+  const mobile = matchMedia('(max-width: 800px), (max-height: 520px)').matches;
+  const type = async (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); await wait(60); };
+  const out = [];
+  // the suite changes settings and saved designs: keep the user's and put them back at the end
+  const keep = { s: localStorage.getItem('tk.settings'), d: localStorage.getItem('tk.designs'), l: localStorage.getItem('tk.lang') };
+  localStorage.removeItem('tk.settings');
+  if (document.documentElement.lang !== 'ar') { $('#langbtn').click(); await wait(200); }
+  const T = async (id, name, fn, onlyIf = true) => {
+    if (!onlyIf) { out.push({ id, name, status: 'N/A', detail: 'not applicable at this viewport' }); return; }
+    try { const d = await fn(); out.push({ id, name, status: d === true || d === undefined ? 'PASS' : 'FAIL', detail: d === true || d === undefined ? '' : String(d) }); }
+    catch (e) { out.push({ id, name, status: 'FAIL', detail: e.message }); }
+  };
+
+  // contrast helpers
+  const rgb = s => s.match(/[\d.]+/g).slice(0, 3).map(Number);
+  const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+  const bgOf = e => { while (e) { const c = getComputedStyle(e).backgroundColor; if (!c.includes('rgba(0, 0, 0, 0)') && c !== 'transparent') return c; e = e.parentElement; } return 'rgb(13,20,23)'; };
+
+  await T('F01', 'Tabs: one tab selected, matching section shown', async () => {
+    const tabs = $$('#tabs [data-sec]');
+    for (const t of tabs) {
+      t.click(); await wait(30);
+      const shown = $$('.sec').filter(visible);
+      if (shown.length !== 1 || shown[0].dataset.sec !== t.dataset.sec) return `tab ${t.dataset.sec} shows ${shown.map(s => s.dataset.sec)}`;
+      if (t.getAttribute('aria-selected') !== 'true') return `tab ${t.dataset.sec} missing aria-selected=true`;
+    }
+    $('#tabs [data-sec=text]').click();
+  });
+
+  if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
+
+  await T('F02', 'Model list: picking a model selects exactly one', async () => {
+    const mb = $$('.mb')[1]; mb.click(); await wait(30);
+    const on = $$('.mb.on'); const r = on.length === 1 && on[0] === mb ? true : `${on.length} selected`;
+    if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
+    return r;
+  });
+
+  await T('F03', 'Favourite toggles and reports state (aria-pressed)', async () => {
+    const f = $('.fav'); f.click(); await wait(20);
+    const a = f.getAttribute('aria-pressed'), t = f.textContent; f.click(); await wait(20);
+    if (a !== 'true') return `aria-pressed after toggle = ${a}`;
+    if (t !== '★') return 'star not filled';
+  });
+
+  await T('F04', 'Favourite buttons name their model', () => {
+    const names = $$('.fav').map(f => f.getAttribute('aria-label'));
+    return new Set(names).size === names.length || `duplicate labels e.g. "${names[0]}"`;
+  });
+
+  const s = $('#msearch');
+  await T('F05', 'Search: existing term filters list', async () => {
+    await type(s, 'لوحة');
+    const vis = $$('.mrow').filter(visible);
+    return vis.length > 0 && vis.every(r => r.textContent.includes('لوحة')) || `visible=${vis.length}`;
+  });
+  await T('F06', 'Search: no match shows an empty-state message', async () => {
+    await type(s, 'zzzz');
+    const e = $('#mempty'); return visible(e) || 'no empty-state message';
+  });
+  await T('F07', 'Search: surrounding spaces ignored', async () => {
+    await type(s, '  لوحة  '); return $$('.mrow').filter(visible).length > 0 || 'no results';
+  });
+  await T('F08', 'Search: Arabic spelling variants (ه/ة, أ/ا) match', async () => {
+    await type(s, 'لوحه'); const a = $$('.mrow').filter(visible).length;
+    await type(s, 'اسم بلغتين'); const b = $$('.mrow').filter(visible).length;
+    await type(s, 'ميداليه'); const c = $$('.mrow').filter(visible).length;
+    return a > 0 && b > 0 && c > 0 || `لوحه=${a} ميداليه=${c}`;
+  });
+  await T('F09', 'Search: clearing restores the full list', async () => {
+    await type(s, ''); return $$('.mrow').filter(visible).length === $$('.mrow').length || 'list not restored';
+  });
+
+  if (mobile) { $('#topnav [data-tn=tools]').click(); await wait(50); }
+
+  await T('F10', 'Sliders: value readout follows the slider', async () => {
+    $('#tabs [data-sec=shape]').click(); const w = $('#w'); await type(w, '200');
+    const ok = $('#wv').textContent === '200'; await type(w, '120'); $('#tabs [data-sec=text]').click(); return ok || 'readout stale';
+  });
+
+  const view = $('#view'), letter = $('#letter'), err = () => $('#letter-err');
+  await T('F11', 'Letter: typing B updates the 3D model', async () => {
+    await type(letter, 'B'); await wait(400);
+    const ok = (view.getAttribute('aria-label') || '').includes('B'); await type(letter, 'A'); await wait(300);
+    return ok || `canvas label: ${view.getAttribute('aria-label')}`;
+  });
+  await T('F12', 'Letter: unsupported character shows a clear message', async () => {
+    await type(letter, '@'); await wait(100);
+    const ok = visible(err()) && err().textContent.trim().length > 5; await type(letter, 'A'); await wait(200);
+    return ok || 'no validation message';
+  });
+  await T('F16', 'Letter: Arabic letter (ع) loads its font and updates the model', async () => {
+    await type(letter, 'ع');
+    for (let i = 0; i < 100 && !(view.getAttribute('aria-label') || '').includes('ع'); i++) await wait(100);
+    const ok = (view.getAttribute('aria-label') || '').includes('ع') && !visible(err());
+    await type(letter, 'A'); await wait(300);
+    return ok || `canvas label: ${view.getAttribute('aria-label')}, error shown: ${visible(err())}`;
+  });
+  await T('F17', 'Letter: tashkeel is ignored (بَ → ب)', async () => {
+    letter.maxLength = 2; await type(letter, 'بَ'); letter.maxLength = 1;
+    for (let i = 0; i < 100 && !(view.getAttribute('aria-label') || '').includes('ب'); i++) await wait(100);
+    const ok = !visible(err()) && (view.getAttribute('aria-label') || '').includes('الحرف ب');
+    await type(letter, 'A'); await wait(300); return ok || `label: ${view.getAttribute('aria-label')}`;
+  });
+  await T('F18', 'Letter font menu changes the letter shape and keeps the choice', async () => {
+    const sel = $('#letterFont'), dimsEl = $('#dims'), before = dimsEl.textContent;
+    sel.value = 'thin'; sel.dispatchEvent(new Event('change'));
+    for (let i = 0; i < 100 && dimsEl.textContent === before; i++) await wait(100);
+    const after = dimsEl.textContent, kept = sel.value === 'thin';
+    sel.value = 'bold'; sel.dispatchEvent(new Event('change'));
+    for (let i = 0; i < 50 && dimsEl.textContent !== before; i++) await wait(100);
+    return after !== before && kept && dimsEl.textContent === before || `before "${before}", thin "${after}", back "${dimsEl.textContent}", kept=${kept}`;
+  });
+  await T('F13', 'Letter: empty field explains what is needed', async () => {
+    await type(letter, ''); await wait(100);
+    const ok = visible(err()); await type(letter, 'A'); await wait(200); return ok || 'no message for empty letter';
+  });
+  await T('F14', 'Name: has a length limit', () => {
+    const n = $('#nameIn'); return (n && n.maxLength > 0 && n.maxLength <= 40) || 'no maxlength';
+  });
+
+  await T('F15', 'No control is left as a placeholder', async () => {
+    if ($('[data-todo]')) return 'a control is still marked data-todo';
+    const opens = [['#openSettings', '#dlgSettings'], ['#openAccount', '#dlgAccount'], ['#openList', '#dlgList'], ['#openNew', '#dlgNew']];
+    if (!mobile) opens.push(['#openSignin', '#dlgSignin']);
+    for (const [btn, dlg] of opens) {
+      $(btn).click(); await wait(60);
+      const ok = $(dlg).open; $(dlg).close(); await wait(30);
+      if (!ok) return `${btn} did not open its dialog`;
+    }
+  });
+
+  await T('A01', 'Every visible button has an accessible name', () => {
+    const bad = $$('button').filter(visible).filter(b => !(b.getAttribute('aria-label') || b.textContent).trim());
+    return bad.length === 0 || `${bad.length} unnamed`;
+  });
+  await T('A02', 'Tabs expose tab roles', () => $('#tabs').getAttribute('role') === 'tablist' && $$('#tabs [data-sec]').every(t => t.getAttribute('role') === 'tab') || 'missing role=tab');
+  await T('A03', 'Every form control has a label', () => {
+    const bad = $$('input,select').filter(visible).filter(i => !(i.closest('label') || i.getAttribute('aria-label') || (i.id && $(`label[for="${i.id}"]`))));
+    return bad.length === 0 || `${bad.length} unlabeled: ${bad.map(b => b.id || b.className).join(',')}`;
+  });
+  await T('A04', 'Keyboard focus is visible (focus-visible rule)', () => {
+    const rules = [...document.styleSheets].flatMap(sh => { try { return [...sh.cssRules]; } catch { return []; } });
+    return rules.some(r => r.selectorText && r.selectorText.includes(':focus-visible')) || 'no :focus-visible style';
+  });
+  await T('A05', 'Text contrast ≥ 4.5:1 (WCAG 1.4.3)', () => {
+    const els = $$('.note, .ver, .cnt, .hint, .lock-badge, .sec label, .brand small, .more summary, .btsec, .vbtn').filter(visible);
+    const bad = els.map(e => [e, ratio(getComputedStyle(e).color, bgOf(e))]).filter(([, r]) => r < 4.5);
+    return bad.length === 0 || bad.slice(0, 4).map(([e, r]) => `${e.className}:${r.toFixed(2)}`).join(' ');
+  });
+  await T('A06', 'Touch targets ≥ 24×24 px (WCAG 2.5.8)', () => {
+    const bad = $$('button, select, input').filter(visible).filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && (r.width < 24 || r.height < 24) && b.type !== 'range'; });
+    return bad.length === 0 || `${bad.length} small: ${bad.slice(0, 3).map(b => b.className || b.id)}`;
+  });
+  await T('A07', '3D view is focusable and described', () => view.tabIndex === 0 && !!view.getAttribute('aria-label') || 'canvas not focusable / unlabeled');
+  await T('A08', 'Colour swatches report selection', () => $$('#swatches button').every(b => b.hasAttribute('aria-pressed')) || 'no aria-pressed');
+
+  await T('R01', 'No horizontal page scroll', () => document.documentElement.scrollWidth <= innerWidth + 1 || `scrollWidth ${document.documentElement.scrollWidth} > ${innerWidth}`);
+  await T('R02', 'Viewer toolbar does not overlap the inset preview', () => {
+    const a = $('.vtools').getBoundingClientRect(), i = $('.inset');
+    if (!visible(i)) return true; const b = i.getBoundingClientRect();
+    const hit = !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+    if (!hit) return true;
+    const kids = $$('.vtools > *').map(k => k.getBoundingClientRect());
+    return !kids.some(k => !(k.right <= b.left || b.right <= k.left || k.bottom <= b.top || b.bottom <= k.top)) || 'toolbar buttons overlap inset';
+  }, !mobile);
+  await T('M01', 'Mobile: النماذج opens and closes the models sheet', async () => {
+    const btn = $('#topnav [data-tn=models]'), rail = $('#rail');
+    rail.classList.remove('sheet'); btn.click(); await wait(50); const opened = rail.classList.contains('sheet');
+    const exp = btn.getAttribute('aria-expanded');
+    btn.click(); await wait(50); const closed = !rail.classList.contains('sheet');
+    if (!opened) return 'did not open'; if (!closed) return 'second tap did not close'; if (exp !== 'true') return 'aria-expanded not set';
+  }, mobile);
+  await T('M02', 'Mobile: Escape closes the sheet', async () => {
+    const btn = $('#topnav [data-tn=models]'), rail = $('#rail');
+    if (!rail.classList.contains('sheet')) btn.click(); await wait(50);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(50);
+    const ok = !rail.classList.contains('sheet'); rail.classList.remove('sheet'); return ok || 'still open';
+  }, mobile);
+  await T('M03', 'Mobile: picking a model closes the sheet', async () => {
+    const btn = $('#topnav [data-tn=models]'), rail = $('#rail');
+    if (!rail.classList.contains('sheet')) btn.click(); await wait(50);
+    $$('.mb')[4].click(); await wait(50); return !rail.classList.contains('sheet') || 'still open';
+  }, mobile);
+  await T('M04', 'Mobile: nav state matches the sheet', async () => {
+    const m = $('#topnav [data-tn=models]'); return m.classList.contains('on') === $('#rail').classList.contains('sheet') || 'النماذج highlighted while sheet is closed';
+  }, mobile);
+  await T('M05', 'Mobile: bottom bar does not hide the last settings field', () => {
+    const last = $$('.sec.on label, .sec.on .tpl, .sec.on .swatches').pop();
+    document.scrollingElement.scrollTop = 1e6;
+    const r = last.getBoundingClientRect(), bar = $('#rail').getBoundingClientRect();
+    const ok = r.bottom <= bar.top + 1; document.scrollingElement.scrollTop = 0; return ok || `field bottom ${Math.round(r.bottom)} > bar top ${Math.round(bar.top)}`;
+  }, mobile);
+
+  // ---------- Export (downloads are intercepted; nothing is saved to disk) ----------
+  const { ThreeMFLoader } = await import('three/addons/loaders/3MFLoader.js');
+  const { STLLoader } = await import('three/addons/loaders/STLLoader.js');
+  const { unzipSync, strFromU8 } = await import('three/addons/libs/fflate.module.js');
+  const caps = [], names = [];
+  const origURL = URL.createObjectURL, origClick = HTMLAnchorElement.prototype.click;
+  URL.createObjectURL = b => { caps.push(b); return origURL.call(URL, b); };
+  HTMLAnchorElement.prototype.click = function () { if (this.download) names.push(this.download); else origClick.call(this); };
+  const exp = $('#exp');
+  let sawBusy = false;
+  const mo = new MutationObserver(() => { if (exp.getAttribute('aria-busy') === 'true' && exp.disabled) sawBusy = true; });
+  mo.observe(exp, { attributes: true });
+  const press = async sel => {
+    const n = caps.length; $(sel).click(); await wait(20);
+    for (let i = 0; i < 200 && (exp.disabled || caps.length === n); i++) { await wait(50); if (!exp.disabled && caps.length === n && i > 10) break; }
+    return caps.length > n ? caps.at(-1) : null;
+  };
+  const setVal = async (el, v) => { await type(el, v); await wait(80); };
+  const parse3MF = async blob => {
+    const buf = await blob.arrayBuffer();
+    const xml = strFromU8(unzipSync(new Uint8Array(buf))['3D/3dmodel.model']);
+    const meshes = []; new ThreeMFLoader().parse(buf).traverse(o => o.isMesh && meshes.push(o));
+    const size = g => { g.computeBoundingBox(); const b = g.boundingBox; return { x: b.max.x - b.min.x, y: b.max.y - b.min.y, z: b.max.z - b.min.z, z0: b.min.z }; };
+    return { xml, meshes: meshes.map(m => ({ name: m.name, ...size(m.geometry) })) };
+  };
+  const W = $('#w'), D = $('#d'), nm = $('#nameIn');
+  const saved = { w: W.value, d: D.value, n: nm.value, l: letter.value };
+  if (mobile) { $('#topnav [data-tn=tools]').click(); await wait(50); }
+
+  await T('X01', 'Download (3MF): 3 coloured parts, sizes match the sliders', async () => {
+    const blob = await press('#exp'); if (!blob) return 'no file produced';
+    const { xml, meshes } = await parse3MF(blob);
+    const body = meshes.find(m => m.name === 'جسم الحرف'), dots = meshes.find(m => m.name === 'النقاط'), name = meshes.find(m => m.name === 'الاسم');
+    if (meshes.length !== 3 || !body || !dots || !name) return `parts: ${meshes.map(m => m.name)}`;
+    if (Math.abs(Math.max(body.x, body.y) - +W.value) > 0.5 || Math.abs(body.z - +D.value) > 0.01) return `body ${body.x.toFixed(1)}×${body.y.toFixed(1)}×${body.z} vs longest side ${W.value}, depth ${D.value}`;
+    if (Math.abs(dots.z0 - +D.value) > 0.01) return `dots start at z=${dots.z0}, expected ${D.value}`;
+    if (Math.abs(name.z - 3) > 0.01 || name.z0 !== 0) return `name thickness ${name.z}`;
+    if ((xml.match(/displaycolor=/g) || []).length !== 3) return 'colour count';
+    if (!/\.3mf$/.test(names.at(-1))) return `filename ${names.at(-1)}`;
+  });
+  await T('X02', 'Download shows busy state, then confirms with file name', async () => {
+    const t = $('#toast').textContent;
+    return sawBusy && t.includes('تم تنزيل') && t.includes('.3mf') || `busy=${sawBusy} toast="${t}"`;
+  });
+  await T('X03', 'Other settings flow into the file (letter B, 60 mm, 8 mm, red)', async () => {
+    await setVal(letter, 'B'); await setVal(W, '60'); await setVal(D, '8');
+    $$('#swatches button')[1].click(); await wait(50);
+    const blob = await press('#exp'); const { xml, meshes } = await parse3MF(blob);
+    const body = meshes.find(m => m.name === 'جسم الحرف');
+    $$('#swatches button')[0].click();
+    const ok = Math.abs(Math.max(body.x, body.y) - 60) < 0.5 && Math.abs(body.z - 8) < 0.01 && xml.includes('#C8102EFF') && names.at(-1).includes('-B-');
+    return ok || `body ${body.x.toFixed(1)}×${body.y.toFixed(1)}×${body.z}, file ${names.at(-1)}`;
+  });
+  await T('X04', 'Empty name: file has the letter only, and the user is told', async () => {
+    await setVal(nm, '');
+    const blob = await press('#exp'); const { meshes } = await parse3MF(blob);
+    const t = $('#toast').textContent;
+    return meshes.length === 2 && t.includes('فارغة') || `${meshes.length} parts, toast "${t}"`;
+  });
+  await T('X05', 'Invalid letter blocks the download with guidance', async () => {
+    await setVal(letter, '@'); const n = caps.length;
+    exp.click(); await wait(300);
+    const ok = caps.length === n && $('#toast').textContent.includes('الحرف') && document.activeElement === letter;
+    return ok || `files=${caps.length - n}, focus=${document.activeElement.id}`;
+  });
+  await T('X08', 'Arabic letter (ص) exports a watertight body at the chosen size', async () => {
+    const { mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.js');
+    const THREE = await import('three');
+    await setVal(letter, 'ص');
+    for (let i = 0; i < 100 && !(view.getAttribute('aria-label') || '').includes('ص'); i++) await wait(100);
+    const blob = await press('#exp'); const buf = await blob.arrayBuffer();
+    const meshes = []; new ThreeMFLoader().parse(buf).traverse(o => o.isMesh && meshes.push(o));
+    const body = meshes.find(m => m.name === 'جسم الحرف');
+    let g = new THREE.BufferGeometry(); g.setAttribute('position', body.geometry.getAttribute('position'));
+    if (body.geometry.index) g.setIndex(body.geometry.index);
+    g = mergeVertices(g, 1e-9); const idx = g.index.array, m = new Map();
+    for (let i = 0; i < idx.length; i += 3) for (const [a, b] of [[idx[i], idx[i + 1]], [idx[i + 1], idx[i + 2]], [idx[i + 2], idx[i]]]) { const k = a < b ? a + '_' + b : b + '_' + a; m.set(k, (m.get(k) || 0) + 1); }
+    const bad = [...m.values()].filter(c => c !== 2).length;
+    g.computeBoundingBox(); const b = g.boundingBox, side = Math.max(b.max.x - b.min.x, b.max.y - b.min.y);
+    return bad === 0 && Math.abs(side - +W.value) < 0.5 && names.at(-1).includes('-ص') || `edges not shared by exactly 2 faces: ${bad}, longest side ${side.toFixed(1)}, file ${names.at(-1)}`;
+  });
+  await T('X09', 'Font menu: each letter font exports a different, watertight letter', async () => {
+    const { mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.js');
+    const THREE = await import('three');
+    const sel = $('#letterFont'), out = [];
+    for (const font of ['bold', 'deco', 'thin']) {
+      sel.value = font; sel.dispatchEvent(new Event('change'));
+      const blob = await press('#exp'); if (!blob) return `no file for ${font}`;
+      const meshes = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && meshes.push(o));
+      const body = meshes.find(m => m.name === 'جسم الحرف').geometry;
+      let g = new THREE.BufferGeometry(); g.setAttribute('position', body.getAttribute('position')); if (body.index) g.setIndex(body.index);
+      g = mergeVertices(g, 1e-9); const idx = g.index.array, m = new Map();
+      for (let i = 0; i < idx.length; i += 3) for (const [a, b] of [[idx[i], idx[i + 1]], [idx[i + 1], idx[i + 2]], [idx[i + 2], idx[i]]]) { const k = a < b ? a + '_' + b : b + '_' + a; m.set(k, (m.get(k) || 0) + 1); }
+      g.computeBoundingBox(); const bb = g.boundingBox;
+      out.push({ font, bad: [...m.values()].filter(c => c !== 2).length, w: bb.max.x - bb.min.x, h: bb.max.y - bb.min.y, tris: idx.length / 3 });
+    }
+    sel.value = 'bold'; sel.dispatchEvent(new Event('change')); await wait(300);
+    const distinct = new Set(out.map(o => `${o.w.toFixed(1)}x${o.h.toFixed(1)}x${o.tris}`)).size === 3;
+    const ok = distinct && out.every(o => o.bad === 0 && Math.abs(Math.max(o.w, o.h) - +W.value) < 0.5);
+    return ok || out.map(o => `${o.font}: ${o.w.toFixed(1)}×${o.h.toFixed(1)}, ${o.tris} tris, bad edges ${o.bad}`).join('; ');
+  });
+  await T('X10', 'Name font menu: each name font exports a different, watertight name', async () => {
+    const { mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.js');
+    const THREE = await import('three');
+    const sel = $('#nameFont'), out = [];
+    await setVal(nm, 'عائشة Sara');
+    for (const font of ['tajawal', 'lalezar', 'rakkas', 'ruqaa']) {
+      sel.value = font; sel.dispatchEvent(new Event('change'));
+      const blob = await press('#exp'); if (!blob) return `no file for ${font}`;
+      const meshes = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && meshes.push(o));
+      const geo = meshes.find(m => m.name === 'الاسم')?.geometry; if (!geo) return `no name part for ${font}`;
+      let g = new THREE.BufferGeometry(); g.setAttribute('position', geo.getAttribute('position')); if (geo.index) g.setIndex(geo.index);
+      g = mergeVertices(g, 1e-6); const idx = g.index.array, m = new Map();
+      for (let i = 0; i < idx.length; i += 3) for (const [a, b] of [[idx[i], idx[i + 1]], [idx[i + 1], idx[i + 2]], [idx[i + 2], idx[i]]]) { const k = a < b ? a + '_' + b : b + '_' + a; m.set(k, (m.get(k) || 0) + 1); }
+      out.push({ font, kept: sel.value === font, bad: [...m.values()].filter(c => c !== 2).length, tris: idx.length / 3 });
+    }
+    sel.value = 'tajawal'; sel.dispatchEvent(new Event('change')); await wait(300);
+    const ok = new Set(out.map(o => o.tris)).size === 4 && out.every(o => o.bad === 0 && o.kept);
+    return ok || out.map(o => `${o.font}: ${o.tris} tris, bad edges ${o.bad}, kept ${o.kept}`).join('; ');
+  });
+  await setVal(letter, 'A'); await setVal(nm, saved.n);
+  await T('X06', 'Double click produces one file', async () => {
+    const n = caps.length; exp.click(); exp.click(); await wait(20);
+    for (let i = 0; i < 200 && exp.disabled; i++) await wait(50);
+    await wait(100); return caps.length - n === 1 || `${caps.length - n} files`;
+  });
+  await T('X07', 'STL and per-colour ZIP are valid', async () => {
+    if (mobile) { $('details.more').open = true; }
+    const s = await press('[data-format=stl]'); const g = new STLLoader().parse(await s.arrayBuffer());
+    const z = await press('[data-format=zip]'); const entries = Object.keys(unzipSync(new Uint8Array(await z.arrayBuffer())));
+    const tris = g.getAttribute('position').count / 3;
+    return tris > 100 && entries.length === 3 && entries.every(e => e.endsWith('.stl')) || `tris=${tris}, zip=${entries}`;
+  });
+
+
+  // ---------- C: the controls that used to be placeholders ----------
+  const toastText = () => $('#toast').textContent;
+  await T('C01', '⤢ widens and restores the model list', async () => {
+    if (mobile) return true;
+    const w0 = $('#rail').getBoundingClientRect().width;
+    $('#widelist').click(); await wait(50); const w1 = $('#rail').getBoundingClientRect().width;
+    $('#widelist').click(); await wait(50); const w2 = $('#rail').getBoundingClientRect().width;
+    return (w1 > w0 + 100 && Math.abs(w2 - w0) < 1) || `widths ${w0} → ${w1} → ${w2}`;
+  });
+  let wBeforeTpl;
+  await T('C02', 'Template applies its preset and keeps letter and name', async () => {
+    wBeforeTpl = W.value;
+    await setVal(letter, 'ب'); await setVal(nm, 'Test');
+    $('[data-tpl=thin]').click();
+    for (let i = 0; i < 100 && $('#letterFont').value !== 'thin'; i++) await wait(50);
+    await wait(500);
+    const ok = $('#letterFont').value === 'thin' && W.value === '160' && D.value === '12' && letter.value === 'ب' && nm.value === 'Test';
+    return ok || `font ${$('#letterFont').value}, size ${W.value}, depth ${D.value}, letter ${letter.value}, name ${nm.value}`;
+  });
+  await T('C03', 'Change history records the template and undo restores it', async () => {
+    const before = $$('#hist li').length;
+    $('#undo').click();
+    for (let i = 0; i < 100 && $('#letterFont').value !== 'bold'; i++) await wait(50);
+    await wait(300);
+    return ($('#letterFont').value === 'bold' && W.value === wBeforeTpl && before > 0) || `font ${$('#letterFont').value}, size ${W.value}, history ${before}`;
+  });
+  await T('C04', 'Typing a change is added to the history after a pause', async () => {
+    const n = $$('#hist li').length; await setVal(D, '24'); await wait(900);
+    const ok = $$('#hist li').length === Math.min(n + 1, 6) && /24/.test($('#hist li').textContent);
+    await setVal(D, saved.d); return ok || `history: ${$('#hist li')?.textContent}`;
+  });
+  await T('C05', '▶ assembled view toggles the turntable', async () => {
+    const b = $('#spin'); b.click(); await wait(30); const on = b.getAttribute('aria-pressed') === 'true';
+    b.click(); await wait(30); return (on && b.getAttribute('aria-pressed') === 'false') || 'aria-pressed did not toggle';
+  });
+  await T('C06', 'Stand test: A stands; و (balanced on its tail) is flagged', async () => {
+    await setVal(letter, 'A'); await wait(300); $('#stand').click(); await wait(50); const a = toastText();
+    await setVal(letter, 'و'); await wait(1500); $('#stand').click(); await wait(50); const w = toastText();
+    await setVal(letter, 'A'); await wait(300);
+    return (a.startsWith('✓') && !w.startsWith('✓')) || `A: ${a} | و: ${w}`;
+  });
+  await T('C07', 'Printer menu: fit check updates and remembers the printer', async () => {
+    const mk = $('#maker'), pr = $('#printer');
+    mk.value = 'Bambu Lab'; mk.dispatchEvent(new Event('change'));
+    pr.value = 'Bambu Lab A1 mini'; pr.dispatchEvent(new Event('change'));
+    await setVal(W, '220'); await wait(300); const big = $('#fitnote').classList.contains('bad');
+    await setVal(W, '100'); await wait(300); const small = !$('#fitnote').classList.contains('bad');
+    const stored = JSON.parse(localStorage.getItem('tk.settings') || '{}').printer;
+    await setVal(W, saved.w);
+    return (big && small && stored === 'Bambu Lab A1 mini') || `220 too big: ${big}, 100 fits: ${small}, saved: ${stored}`;
+  });
+  await T('C08', 'Settings: default format changes the main download', async () => {
+    const f = $('#setFormat'); f.value = 'stl'; f.dispatchEvent(new Event('change'));
+    const blob = await press('#exp'); const name = names.at(-1);
+    f.value = '3mf'; f.dispatchEvent(new Event('change'));
+    return (blob && name.endsWith('.stl') && !$('[data-format="3mf"]').hidden) || `got ${name}`;
+  });
+  await T('C09', 'Settings: grid and inset switches', async () => {
+    const i = $('#setInset'); i.checked = false; i.dispatchEvent(new Event('change'));
+    const hid = $('#inset').hidden; i.checked = true; i.dispatchEvent(new Event('change'));
+    return (hid && !$('#inset').hidden) || 'inset did not hide';
+  });
+  await T('C10', 'English switch: direction, labels, and back', async () => {
+    $('#langbtn').click(); await wait(150);
+    const en = document.documentElement.dir === 'ltr' && $('#exp .lbl').textContent.includes('Download') && localStorage.getItem('tk.lang') === 'en';
+    $('#langbtn').click(); await wait(150);
+    return (en && document.documentElement.dir === 'rtl') || 'language did not switch';
+  });
+  await T('C11', 'My designs: save, open and two-step delete; names shown as text', async () => {
+    localStorage.removeItem('tk.designs');
+    await setVal(nm, '<b>x</b>'); $('#openAccount').click(); await wait(50);
+    $('#saveDesign').click(); await wait(50);
+    const shown = $('#designs li b')?.textContent, html = $('#designs b b');
+    await setVal(nm, 'other');
+    $('#designs .btn-s').click(); await wait(600);
+    const opened = nm.value === '<b>x</b>';
+    $('#openAccount').click(); await wait(50);
+    const del = $('#designs .btn-d'); del.click(); const armed = $$('#designs li').length === 1; del.click(); await wait(50);
+    const gone = $$('#designs li').length === 0; $('#dlgAccount').close();
+    await setVal(nm, saved.n);
+    return (shown?.includes('<b>x</b>') && !html && opened && armed && gone) || `shown ${shown}, opened ${opened}, armed ${armed}, gone ${gone}`;
+  });
+  await T('C12', 'Sign-in dialog asks for no password', async () => {
+    return $$('#dlgSignin input').length === 0 || 'sign-in dialog has inputs';
+  });
+  await T('C13', 'Name list: ZIP with one valid 3MF per name, duplicates removed', async () => {
+    $('#openList').click(); await wait(50);
+    const ta = $('#listNames'); ta.value = 'Sara\nعائشة\nSara\n\n'; ta.dispatchEvent(new Event('input'));
+    const n = caps.length; $('#listGo').click();
+    for (let i = 0; i < 300 && $('#dlgList').open; i++) await wait(50);
+    const zip = caps.slice(n).at(-1); if (!zip) return 'no file';
+    const files = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+    const keys = Object.keys(files); let parts = 0;
+    for (const k of keys) new ThreeMFLoader().parse(files[k].slice().buffer).traverse(o => o.isMesh && parts++);
+    return (keys.length === 2 && parts === 6) || `${keys.length} files, ${parts} parts`;
+  });
+  await T('C14', 'Name list: rejects too many and too long names', async () => {
+    $('#openList').click(); await wait(50);
+    const ta = $('#listNames'), e = $('#listErr');
+    ta.value = Array.from({ length: 51 }, (_, i) => 'n' + i).join('\n'); $('#listGo').click(); const many = !e.hidden;
+    ta.value = 'x'.repeat(31); $('#listGo').click(); const long = !e.hidden;
+    ta.value = ''; $('#dlgList').close();
+    return (many && long) || `many ${many}, long ${long}`;
+  });
+  await T('C15', 'New design saves the old one, resets, and an immediate undo brings it back', async () => {
+    localStorage.removeItem('tk.designs');
+    await setVal(letter, 'ع'); await wait(1200);
+    $('#openNew').click(); await wait(50); $('#newGo').click();
+    for (let i = 0; i < 100 && letter.value !== 'A'; i++) await wait(50);
+    const reset = letter.value === 'A' && W.value === '120';
+    const savedOk = JSON.parse(localStorage.getItem('tk.designs') || '[]')[0]?.design.letter === 'ع';
+    $('#undo').click();          // pressed straight away, while the reset may still be loading fonts
+    for (let i = 0; i < 100 && letter.value !== 'ع'; i++) await wait(50);
+    const undone = letter.value === 'ع';
+    localStorage.removeItem('tk.designs'); await setVal(letter, 'A'); await wait(300);
+    return (reset && savedOk && undone) || `reset ${reset}, saved ${savedOk}, undone ${undone}`;
+  });
+  await T('S01', 'Security policy is set and every file loads from this site', () => {
+    const csp = $('meta[http-equiv="Content-Security-Policy"]')?.content || '';
+    if (!/default-src 'self'/.test(csp)) return 'no Content-Security-Policy';
+    const outside = performance.getEntriesByType('resource').map(e => e.name).filter(u => new URL(u).origin !== location.origin);
+    return outside.length === 0 || `outside requests: ${outside.slice(0, 3).join(', ')}`;
+  });
+  await T('A09', 'Closing a dialog returns focus to the button that opened it', async () => {
+    const pairs = [['#openSettings', '#dlgSettings'], ['#openAccount', '#dlgAccount'], ['#openList', '#dlgList'], ['#openNew', '#dlgNew']];
+    for (const [btn, dlg] of pairs) {
+      document.body.focus(); $(btn).click(); await wait(40);
+      $(dlg).close(); await wait(40);
+      if (document.activeElement !== $(btn)) return `${btn}: focus went to ${document.activeElement.id || document.activeElement.tagName}`;
+    }
+  });
+
+  mo.disconnect();
+  URL.createObjectURL = origURL; HTMLAnchorElement.prototype.click = origClick;
+  await setVal(W, saved.w); await setVal(D, saved.d); await setVal(nm, saved.n); await setVal(letter, saved.l);
+  for (const [k, v] of [['tk.settings', keep.s], ['tk.designs', keep.d], ['tk.lang', keep.l]]) v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v);
+
+  return out;
+};

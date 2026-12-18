@@ -1,0 +1,1053 @@
+// ===== App shell: UI wiring, design state, 3D preview and export =====
+import { t, getLang, setLang, applyI18n } from './i18n.js';
+import { MODELS, COLORS, PRINTERS, DEFAULT_DESIGN, TEMPLATES } from './data.js';
+import { LETTER_OK, cleanDesign, loadSettings, saveSettings } from './store.js';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+// Same condition as the mobile block in styles.css.
+const MOBILE = matchMedia('(max-width: 800px), (max-height: 520px)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+setLang(getLang());   // applies the saved language (and fills every data-i18n text)
+
+// ===== Toast =====
+const toast = $('#toast');
+let toastTimer;
+export function showToast(msg, ms = Math.max(2600, msg.length * 55)) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), ms);
+}
+
+// ===== Settings (stored in this browser) =====
+const settings = loadSettings();
+const settingsListeners = [];
+function updateSettings(patch) {
+  Object.assign(settings, patch);
+  saveSettings(settings);
+  settingsListeners.forEach(fn => fn(settings));
+}
+const onSettings = fn => { settingsListeners.push(fn); fn(settings); };
+
+// ===== Model library =====
+const mods = $('#mods');
+const favs = new Set();
+let activeModel = 4;
+const search = $('#msearch');
+const favOnly = $('#favonly');
+const empty = $('#mempty');
+const modelName = i => MODELS[i][getLang() === 'en' ? 1 : 0];
+
+function renderModels() {
+  mods.replaceChildren(...MODELS.map((m, i) => {
+    const row = document.createElement('div');
+    row.className = 'mrow';
+    row.dataset.i = i;
+    const mb = Object.assign(document.createElement('button'), { type: 'button', className: 'mb' + (i === activeModel ? ' on' : ''), textContent: modelName(i) });
+    mb.setAttribute('aria-pressed', i === activeModel);
+    const ver = Object.assign(document.createElement('span'), { className: 'ver', textContent: 'v' + m[2] });
+    const on = favs.has(i);
+    const fav = Object.assign(document.createElement('button'), { type: 'button', className: 'fav' + (on ? ' on' : ''), textContent: on ? '★' : '☆' });
+    fav.setAttribute('aria-pressed', on);
+    fav.setAttribute('aria-label', t(on ? 'model.remove' : 'model.add', { name: modelName(i) }));
+    const cnt = Object.assign(document.createElement('span'), { className: 'cnt', textContent: t('model.downloads', { n: m[3] }) });
+    row.append(mb, ver, fav, cnt);
+    return row;
+  }));
+  filterModels();
+}
+
+mods.addEventListener('click', e => {
+  const row = e.target.closest('.mrow'); if (!row) return;
+  const i = +row.dataset.i;
+  if (e.target.closest('.mb')) {
+    activeModel = i;
+    $$('.mb').forEach(b => { const on = b.parentElement === row; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    if (MOBILE.matches) setSheet(false);
+  }
+  const fav = e.target.closest('.fav');
+  if (fav) {
+    const on = !favs.has(i);
+    on ? favs.add(i) : favs.delete(i);
+    fav.setAttribute('aria-pressed', on);
+    fav.classList.toggle('on', on);
+    fav.textContent = on ? '★' : '☆';
+    fav.setAttribute('aria-label', t(on ? 'model.remove' : 'model.add', { name: modelName(i) }));
+    filterModels();
+  }
+});
+
+// Arabic-aware matching: ignore diacritics and common spelling variants.
+const norm = s => s.normalize('NFKC').toLowerCase()
+  .replace(/[ً-ٰٟـ]/g, '')   // tashkeel + tatweel
+  .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/\s+/g, ' ').trim();
+
+function filterModels() {
+  const q = norm(search.value);
+  const onlyFav = favOnly.getAttribute('aria-pressed') === 'true';
+  let shown = 0;
+  $$('.mrow').forEach(r => {
+    const i = +r.dataset.i;
+    // search matches either language, so a name typed in Arabic still works in the English UI
+    const ok = (!q || norm(MODELS[i][0]).includes(q) || norm(MODELS[i][1]).includes(q)) && (!onlyFav || favs.has(i));
+    r.hidden = !ok;
+    if (ok) shown++;
+  });
+  empty.hidden = shown > 0;
+  mods.hidden = shown === 0;
+  if (!shown) empty.textContent = onlyFav && !q ? t('model.empty.fav') : t('model.empty.q', { q: search.value.trim() });
+}
+search.addEventListener('input', filterModels);
+favOnly.addEventListener('click', () => {
+  favOnly.setAttribute('aria-pressed', favOnly.getAttribute('aria-pressed') !== 'true');
+  filterModels();
+});
+
+// ⤢ widen the model list (desktop; the mobile sheet is already full width)
+const appEl = $('#app'), wideBtn = $('#widelist');
+function setWide(on) {
+  appEl.classList.toggle('wide-rail', on);
+  wideBtn.setAttribute('aria-pressed', on);
+  const label = t(on ? 'list.collapse' : 'list.expand');
+  wideBtn.setAttribute('aria-label', label); wideBtn.title = label;
+  wideBtn.textContent = on ? '⤡' : '⤢';
+}
+wideBtn.addEventListener('click', () => setWide(!appEl.classList.contains('wide-rail')));
+
+// ===== Top nav + mobile models sheet =====
+const rail = $('#rail');
+const navModels = $('#topnav [data-tn=models]');
+const navTools = $('#topnav [data-tn=tools]');
+function setNav(active) {
+  [navModels, navTools].forEach(b => {
+    const on = b.dataset.tn === active;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+}
+function setSheet(open) {
+  rail.classList.toggle('sheet', open);
+  navModels.setAttribute('aria-expanded', open);
+  setNav(open ? 'models' : 'tools');
+  if (open) search.focus({ preventScroll: true });
+}
+function syncLayout() {
+  if (MOBILE.matches) { setSheet(rail.classList.contains('sheet')); }
+  else { rail.classList.remove('sheet'); navModels.removeAttribute('aria-expanded'); setNav('models'); }
+}
+MOBILE.addEventListener('change', syncLayout);
+syncLayout();
+
+navModels.addEventListener('click', () => {
+  if (MOBILE.matches) setSheet(!rail.classList.contains('sheet'));   // tap again to close
+  else { setNav('models'); search.focus(); }
+});
+navTools.addEventListener('click', () => {
+  if (MOBILE.matches) { setSheet(false); return; }
+  // desktop: the tools panel is always visible; move focus into it
+  setNav('tools');
+  const tab = tabs.find(x => x.classList.contains('on')) || tabs[0];
+  tab.focus();
+  const fly = $('#fly');
+  fly.classList.remove('flash'); void fly.offsetWidth; fly.classList.add('flash');
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && rail.classList.contains('sheet') && !document.querySelector('dialog[open]')) { setSheet(false); navModels.focus(); }
+});
+
+// ===== Flyout tabs (WAI-ARIA tabs pattern) =====
+const tabs = $$('#tabs [data-sec]');
+const panels = $$('.sec');
+tabs.forEach(tb => {
+  tb.setAttribute('role', 'tab');
+  tb.id = `tab-${tb.dataset.sec}`;
+  tb.setAttribute('aria-controls', `panel-${tb.dataset.sec}`);
+});
+panels.forEach(p => {
+  p.setAttribute('role', 'tabpanel');
+  p.id = `panel-${p.dataset.sec}`;
+  p.setAttribute('aria-labelledby', `tab-${p.dataset.sec}`);
+});
+function selectTab(tb, focus) {
+  tabs.forEach(x => {
+    const on = x === tb;
+    x.classList.toggle('on', on);
+    x.setAttribute('aria-selected', on);
+    x.tabIndex = on ? 0 : -1;
+  });
+  panels.forEach(p => p.classList.toggle('on', p.dataset.sec === tb.dataset.sec));
+  if (focus) tb.focus();
+  tb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+tabs.forEach(tb => tb.addEventListener('click', () => selectTab(tb)));
+$('#tabs').addEventListener('keydown', e => {
+  const i = tabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  // ArrowLeft moves to the next tab in RTL and the previous one in LTR.
+  const rtl = document.documentElement.dir === 'rtl';
+  const step = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[e.key];
+  if (step) { e.preventDefault(); selectTab(tabs[(i + step + tabs.length) % tabs.length], true); }
+  if (e.key === 'Home') { e.preventDefault(); selectTab(tabs[0], true); }
+  if (e.key === 'End') { e.preventDefault(); selectTab(tabs.at(-1), true); }
+});
+selectTab(tabs.find(x => x.classList.contains('on')) || tabs[0]);
+
+// ===== Form controls =====
+const letterIn = $('#letter');
+const letterErr = $('#letter-err');
+const letterHint = $('#letter-hint');
+const nameIn = $('#nameIn');
+const fontSel = $('#letterFont');
+const nameSel = $('#nameFont');
+const thkIn = $('#thk'), widthIn = $('#w'), depthIn = $('#d');
+const dimsOut = $('#dims'), fitOut = $('#fitnote');
+const isArabic = ch => /[\u0600-\u06FF]/.test(ch);
+function readLetter() {
+  const v = letterIn.value.replace(/[\u064B-\u065F\u0670]/g, '').trim();   // ignore tashkeel
+  let msg = '';
+  if (!v) msg = t('f.letter.empty');
+  else if (!LETTER_OK.test(v)) msg = t('f.letter.bad', { v });
+  letterErr.textContent = msg;
+  letterErr.hidden = !msg;
+  letterIn.setAttribute('aria-invalid', !!msg);
+  return msg ? null : v;
+}
+const setRange = (el, v) => { el.value = v; document.getElementById({ thk: 'thkv', w: 'wv', d: 'dv' }[el.id]).textContent = el.value; };
+
+// colour swatches
+const swatches = $('#swatches');
+function renderSwatches() {
+  const cur = swatches.querySelector('.on')?.dataset.color ?? DEFAULT_DESIGN.color;
+  swatches.replaceChildren(...COLORS.map(([key, hex]) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button' });
+    b.style.setProperty('--c', hex);
+    b.dataset.color = hex;
+    b.setAttribute('aria-label', t('c.' + key));
+    b.classList.toggle('on', hex === cur);
+    b.setAttribute('aria-pressed', hex === cur);
+    return b;
+  }));
+}
+renderSwatches();
+const currentColor = () => swatches.querySelector('.on')?.dataset.color ?? DEFAULT_DESIGN.color;
+function selectSwatch(hex) {
+  $$('#swatches button').forEach(x => { const on = x.dataset.color === hex; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+}
+
+// ===== Design state =====
+export function getDesign() {
+  return {
+    letter: letterIn.value.replace(/[\u064B-\u065F\u0670]/g, '').trim(),
+    letterFont: fontSel.value, name: nameIn.value, nameFont: nameSel.value,
+    thickness: +thkIn.value, size: +widthIn.value, depth: +depthIn.value, color: currentColor(),
+  };
+}
+const sameDesign = (a, b) => Object.keys(DEFAULT_DESIGN).every(k => a[k] === b[k]);
+
+// ===== Change history (undo) =====
+const HIST_MAX = 50;
+const history = [];               // [{ before, after }]
+let lastSnap = getDesign();
+let histTimer = 0, histPaused = false;
+const histList = $('#hist'), histEmpty = $('#histEmpty'), undoBtn = $('#undo');
+
+function valueText(k, v) {
+  if (k === 'letterFont') return t('font.' + v);
+  if (k === 'nameFont') return t('nfont.' + v);
+  if (k === 'color') return t('c.' + (COLORS.find(([, hex]) => hex === v)?.[0] ?? 'navy'));
+  if (k === 'size' || k === 'depth' || k === 'thickness') return `${v} ${getLang() === 'en' ? 'mm' : 'مم'}`;
+  return v === '' ? t('chg.empty') : v;
+}
+function changeText({ before, after }) {
+  const keys = Object.keys(DEFAULT_DESIGN).filter(k => before[k] !== after[k]);
+  if (keys.length !== 1) return t('chg.many', { n: keys.length });
+  const k = keys[0], arrow = getLang() === 'en' ? '→' : '←';
+  return `${t('chg.' + k)}: ${valueText(k, before[k])} ${arrow} ${valueText(k, after[k])}`;
+}
+function renderHistory() {
+  histList.replaceChildren(...history.slice(-6).reverse().map(h => {
+    const li = document.createElement('li');
+    li.textContent = changeText(h);           // user text, so textContent only
+    return li;
+  }));
+  histEmpty.hidden = history.length > 0;
+  undoBtn.disabled = history.length === 0;
+}
+function pushHistory(before, after) {
+  history.push({ before, after });
+  if (history.length > HIST_MAX) history.shift();
+  renderHistory();
+}
+function commitHistory() {
+  clearTimeout(histTimer); histTimer = 0;
+  if (histPaused) return;
+  const cur = getDesign();
+  if (!LETTER_OK.test(cur.letter)) return;      // wait until the letter is valid again
+  if (!sameDesign(cur, lastSnap)) { pushHistory(lastSnap, cur); lastSnap = cur; }
+}
+const scheduleHistory = () => { if (histPaused) return; clearTimeout(histTimer); histTimer = setTimeout(commitHistory, 700); };
+$('#fly').addEventListener('input', scheduleHistory);
+$('#fly').addEventListener('change', scheduleHistory);
+swatches.addEventListener('click', scheduleHistory);
+renderHistory();
+
+// ===== Default download format (from settings) =====
+const expBtn = $('#exp'), expBadge = $('#expBadge');
+onSettings(s => {
+  expBtn.dataset.format = s.format;
+  expBadge.textContent = t('dl.badge.' + s.format);
+  $$('.morel [data-format]').forEach(b => { b.hidden = b.dataset.format === s.format; });
+});
+
+// ===== Printer menus =====
+const printerSel = $('#printer'), makerSel = $('#maker');
+const MAKERS = [...new Set(PRINTERS.map(p => p.maker))];
+function renderPrinters() {
+  const maker = makerSel.value || 'all';
+  makerSel.replaceChildren(new Option(t('tb.maker.all'), 'all'), ...MAKERS.map(m => new Option(m, m)));
+  makerSel.value = MAKERS.includes(maker) ? maker : 'all';
+  const list = PRINTERS.filter(p => makerSel.value === 'all' || p.maker === makerSel.value);
+  printerSel.replaceChildren(...list.map(p => new Option(p.name, p.name)));
+  printerSel.value = list.some(p => p.name === settings.printer) ? settings.printer : list[0].name;
+}
+renderPrinters();
+const currentPrinter = () => PRINTERS.find(p => p.name === printerSel.value) ?? PRINTERS[0];
+
+// ===== Shared download helper =====
+export function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+export const sizeText = bytes => {
+  const mb = bytes / 1048576;
+  return mb < 0.1 ? t('size.kb', { n: Math.ceil(bytes / 1024) }) : t('size.mb', { n: mb.toFixed(1) });
+};
+
+// ===== 3D viewport =====
+const stage = $('#stage');
+const canvas = $('#view');
+const UNIT_MM = 40;            // 1 scene unit = 40 mm
+const NAME_DEPTH_MM = 3;       // printed name thickness
+const NAME_GAP_MM = 8;         // gap between letter and name on the build plate
+let THREE, OrbitControls, FontLoader, Font, EXP;
+try {
+  THREE = await import('three');
+  ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+  ({ FontLoader, Font } = await import('three/addons/loaders/FontLoader.js'));
+  EXP = await import('./export.js');
+  const probe = document.createElement('canvas');
+  if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) throw new Error('WebGL unavailable');
+} catch (err) {
+  console.warn('3D preview unavailable:', err);
+  THREE = null;
+}
+$('#retry3d').addEventListener('click', () => location.reload());
+
+// ---- download buttons ----
+const expBtns = $$('[data-format]');
+const expLbl = $('#exp .lbl');
+let exportFn = null;
+const busy = { on: false };       // shared with the name-list export
+expBtns.forEach(b => b.addEventListener('click', async () => {
+  if (busy.on) return;                        // ignore double clicks
+  if (!exportFn) { showToast(t('dl.no3d')); return; }
+  if (!readLetter()) {
+    selectTab(tabs.find(x => x.dataset.sec === 'text'));
+    letterIn.focus();
+    showToast(t('dl.fixLetter'));
+    return;
+  }
+  busy.on = true;
+  expBtns.forEach(x => { x.disabled = true; x.setAttribute('aria-busy', 'true'); });
+  expLbl.textContent = t('dl.busy');
+  await new Promise(r => setTimeout(r, 30));  // let the busy state paint
+  try {
+    const { blob, filename, note } = await exportFn(b.dataset.format);
+    saveBlob(blob, filename);
+    showToast(t('dl.done', { file: filename, size: sizeText(blob.size) }) + (note ? ' ' + note : ''));
+  } catch (err) {
+    console.error(err);
+    showToast(t('dl.fail'));
+  } finally {
+    busy.on = false;
+    expBtns.forEach(x => { x.disabled = false; x.removeAttribute('aria-busy'); });
+    expLbl.textContent = t('dl.main');
+  }
+}));
+
+// Fonts for the «خط الاسم» menu (all SIL Open Font License, copies in vendor/fonts,
+// see SOURCE-COMMIT.txt). Tajawal is the page font from styles.css; the others load
+// when first chosen.
+const FONTS = 'vendor/fonts/';
+const NAME_FONTS = {
+  tajawal: { family: 'Tajawal', weight: 800 },
+  lalezar: { family: 'NF Lalezar', weight: 400, url: FONTS + 'Lalezar-Regular.ttf' },
+  rakkas:  { family: 'NF Rakkas', weight: 400, url: FONTS + 'Rakkas-Regular.ttf' },
+  ruqaa:   { family: 'NF Aref Ruqaa', weight: 700, url: FONTS + 'ArefRuqaa-Bold.ttf' },
+};
+const nameFontSpec = (f, size) => `${f.weight} ${size}px "${f.family}", Tajawal, sans-serif`;
+// Resolves once the font can draw `text`; rejects (and allows a retry) if it can't be fetched.
+function loadNameFont(f, text = 'اسم Name') {
+  if (f.url && !f.face) {
+    f.loading ??= (async () => {
+      const face = new FontFace(f.family, `url(${f.url})`, { weight: String(f.weight) });
+      await face.load();
+      document.fonts.add(face);
+      f.face = face;
+    })().finally(() => { f.loading = null; });
+    return f.loading.then(() => document.fonts.load(nameFontSpec(f, 40), text));
+  }
+  return document.fonts.load(nameFontSpec(f, 40), text);
+}
+
+// Name drawing shared by the preview label, the printable name and the fit check.
+let thickness = +thkIn.value, nameFontKey = 'tajawal';
+function drawName(c, W, H, shadow, text = nameIn.value.trim()) {
+  c.clearRect(0, 0, W, H);
+  if (!text) return;
+  const nf = NAME_FONTS[nameFontKey];
+  let size = Math.round(H * 0.6);
+  c.font = nameFontSpec(nf, size);
+  // stroke adds `thickness` mm on each side of the letters, at the printed name width
+  const pad = 2 * thickness * W / (+widthIn.value * 1.2);
+  const w = c.measureText(text).width + pad * 2;
+  if (w > W * 0.94) { size = Math.floor(size * W * 0.94 / w); c.font = nameFontSpec(nf, size); }
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  // base direction from the first strong character, so "Sara عائشة" keeps its order
+  const strong = text.match(/[A-Za-z\u0600-\u06FF]/)?.[0] ?? 'ا';
+  c.direction = isArabic(strong) ? 'rtl' : 'ltr';
+  c.lineJoin = 'round';
+  if (shadow) { c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowOffsetY = H / 32; }
+  c.strokeStyle = c.fillStyle = '#ffffff';
+  c.lineWidth = pad;
+  c.strokeText(text, W / 2, H / 2 + H / 32);
+  c.fillText(text, W / 2, H / 2 + H / 32);
+}
+// Printed name size in mm, measured from the same drawing the export uses.
+const nameProbe = document.createElement('canvas');
+nameProbe.width = 448; nameProbe.height = 112;
+function nameBoxMM(text = nameIn.value.trim()) {
+  if (!text) return null;
+  const c = nameProbe.getContext('2d', { willReadFrequently: true });
+  drawName(c, 448, 112, false, text);
+  const a = c.getImageData(0, 0, 448, 112).data;
+  let x0 = 448, x1 = -1, y0 = 112, y1 = -1;
+  for (let y = 0; y < 112; y++) for (let x = 0; x < 448; x++) if (a[(y * 448 + x) * 4 + 3] >= 128) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return null;
+  const px = +widthIn.value * 1.2 / 448;
+  return { w: (x1 - x0 + 1) * px, h: (y1 - y0 + 1) * px };
+}
+
+// ----- the app interface used by panels.js (dialogs) -----
+export const app = {
+  t, showToast, saveBlob, sizeText, settings, updateSettings, getDesign,
+  busy, isReady: () => !!exportFn,
+  setDesign: async d => applyDesignToControls(cleanDesign(d)),
+  exportDesign: (format, opts) => exportFn(format, opts),
+  setLang,
+};
+
+// Writes a (clean) design into the form. The 3D branch replaces `rebuild`.
+let rebuild = async () => {};
+// Design changes (templates, undo, saved designs, new design) run one at a time,
+// so an undo pressed while a font is still loading can't undo the wrong step.
+let applying = Promise.resolve();
+function applyDesignToControls(d, opts) {
+  const run = applying.then(() => applyDesignNow(d, opts));
+  applying = run.catch(() => {});
+  return run;
+}
+async function applyDesignNow(d, { record = true } = {}) {
+  commitHistory();
+  const before = getDesign();
+  histPaused = true;
+  try {
+    letterIn.value = d.letter; fontSel.value = d.letterFont;
+    nameIn.value = d.name; nameSel.value = d.nameFont;
+    setRange(thkIn, d.thickness); thickness = +thkIn.value;
+    setRange(widthIn, d.size); setRange(depthIn, d.depth);
+    selectSwatch(d.color);
+    readLetter();
+    await rebuild(d);
+  } finally {
+    histPaused = false;
+  }
+  const after = getDesign();
+  if (record && !sameDesign(before, after)) pushHistory(before, after);
+  lastSnap = after;
+}
+undoBtn.addEventListener('click', async () => {
+  await applying;
+  commitHistory();
+  const h = history.pop();
+  if (!h) { showToast(t('hist.nothing')); return; }
+  const what = changeText(h);
+  await applyDesignToControls(h.before, { record: false });
+  renderHistory();
+  showToast(t('hist.undone', { what }));
+});
+
+// templates
+$('#tpls').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tpl]'); if (!b) return;
+  const tpl = TEMPLATES.find(x => x.key === b.dataset.tpl);
+  const { key, ...rest } = tpl;
+  await app.setDesign({ ...getDesign(), ...rest });
+  $$('#tpls [data-tpl]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  showToast(t('tpl.applied', { name: t('tpl.' + key) }));
+});
+$$('#tpls [data-tpl]').forEach(x => x.setAttribute('aria-pressed', 'false'));
+
+if (!THREE) {
+  $('#vfallback').hidden = false;
+  canvas.setAttribute('aria-label', t('view.none'));
+  const bind = (el, fn) => el.addEventListener('input', () => { setRange(el, el.value); fn?.(); });
+  bind(thkIn); bind(widthIn); bind(depthIn);
+  letterIn.addEventListener('input', readLetter);
+  swatches.addEventListener('click', e => { const b = e.target.closest('button'); if (b) selectSwatch(b.dataset.color); });
+  for (const id of ['#spin', '#stand']) $(id).addEventListener('click', () => showToast(t('view.none')));
+} else {
+  const inset = $('#inset');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setClearColor(0x0d1417);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x0d1417, 16, 40);
+  scene.add(new THREE.HemisphereLight(0xdfffff, 0x0d1417, 1.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(4, 8, 6);
+  scene.add(sun);
+  const grid = new THREE.GridHelper(30, 60, 0x2d6b60, 0x1c3a36);
+  scene.add(grid);
+  onSettings(s => { grid.visible = s.grid; inset.hidden = !s.inset; });
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  const insetCam = camera.clone();
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.maxPolarAngle = Math.PI * 0.49;
+  controls.minDistance = 3;
+  controls.maxDistance = 30;
+
+  // Frame the model; pull back further when the viewport is narrow.
+  const VIEW_DIR = new THREE.Vector3(-6.5, 4.2, 8.5).normalize();
+  const TARGET = new THREE.Vector3(0.6, 1.1, 0);
+  function fit() {
+    const dist = 11.5 * Math.min(1.7, Math.max(1, 1.25 / camera.aspect));
+    camera.position.copy(TARGET).addScaledVector(VIEW_DIR, dist);
+    controls.target.copy(TARGET);
+    controls.update();
+  }
+  $('#fit').addEventListener('click', fit);
+
+  // ▶ assembled view: turntable rotation of the main view
+  const spinBtn = $('#spin');
+  function setSpin(on) {
+    controls.autoRotate = on;
+    controls.autoRotateSpeed = reducedMotion.matches ? 0.8 : 2;
+    spinBtn.setAttribute('aria-pressed', on);
+    spinBtn.textContent = t(on ? 'tb.spin.stop' : 'tb.spin');
+  }
+  spinBtn.addEventListener('click', () => setSpin(!controls.autoRotate));
+
+  // ---- letter model (built in scene units; UNIT_MM converts to millimetres) ----
+  const SIZE = 3;
+  const DOT_STEP = 0.13, DOT_R = 0.03, DOT_H = 0.04;
+  const group = new THREE.Group();
+  group.rotation.y = -0.35;
+  scene.add(group);
+  const bodyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(currentColor()), roughness: .7, metalness: .05 });
+  const topMat = new THREE.MeshStandardMaterial({ color: 0xe0d25a, roughness: .5, emissive: 0x3a3400 });
+  const lineMat = new THREE.LineBasicMaterial({ color: 0xf3e86a });
+  const dotGeo = new THREE.CylinderGeometry(DOT_R, DOT_R, DOT_H, 12).rotateX(Math.PI / 2);
+  // Letter fonts for the «خط الحرف» menu. All are SIL Open Font License fonts,
+  // fetched only when a letter first needs them, then cached.
+  const LETTER_FONTS = {
+    bold: { latin: FONTS + 'helvetiker_bold.typeface.json', arabic: FONTS + 'Tajawal-ExtraBold.ttf' },
+    deco: { latin: FONTS + 'Rakkas-Regular.ttf', arabic: FONTS + 'Rakkas-Regular.ttf' },
+    thin: { latin: FONTS + 'Tajawal-Light.ttf', arabic: FONTS + 'Tajawal-Light.ttf' },
+  };
+  const fontCache = new Map(), fontLoads = new Map();      // url → Font / pending load
+  function loadFont(url) {
+    if (!fontLoads.has(url)) fontLoads.set(url, (async () => {
+      let font;
+      if (url.endsWith('.json')) font = await new FontLoader().loadAsync(url);
+      else {
+        const { TTFLoader } = await import('three/addons/loaders/TTFLoader.js');
+        font = new Font(await new TTFLoader().loadAsync(url));
+      }
+      fontCache.set(url, font);
+      return font;
+    })().catch(err => { fontLoads.delete(url); throw err; }));
+    return fontLoads.get(url);
+  }
+  const fontUrl = (style, ch) => LETTER_FONTS[style][isArabic(ch) ? 'arabic' : 'latin'];
+  let letter = 'A', fontStyle = 'bold';
+  const currentFont = () => fontCache.get(fontUrl(fontStyle, letter)) ?? null;
+
+  const restoreHint = () => { letterHint.innerHTML = t('f.letter.hint'); };
+  // Switch the model to letter `v` in font `style`, fetching the font first if needed.
+  // Returns false (and keeps the current model) if the font can't be loaded, lacks
+  // the glyph, or the user changed the letter or font while it was loading.
+  async function applyLetter(v, style = fontSel.value) {
+    const url = fontUrl(style, v);
+    if (!fontCache.has(url)) {
+      letterHint.textContent = t('f.font.loading');
+      try { await loadFont(url); }
+      catch {
+        restoreHint();
+        showToast(t('f.font.fail'));
+        return false;
+      }
+      restoreHint();
+      if (readLetter() !== v || fontSel.value !== style) return false;   // changed meanwhile
+    }
+    // three.js draws "?" for a missing glyph, so check the font's own glyph table
+    const g = fontCache.get(url).data.glyphs[v];
+    if (!g || !g.o) {
+      letterErr.textContent = t('f.letter.noGlyph', { v });
+      letterErr.hidden = false; letterIn.setAttribute('aria-invalid', true);
+      return false;
+    }
+    letter = v; fontStyle = style; buildLetter();
+    return true;
+  }
+  let bodyGeo = null, dotMatrices = [], letterBox = new THREE.Box3();
+  let lastShapes = [], lastXf = { s: 1, dx: 0, dy: 0 };
+
+  function fallbackShapes() {
+    const S = 0.03, P = (x, y) => new THREE.Vector2(x * S, y * S);
+    const sh = new THREE.Shape([P(-50,0),P(-30,0),P(-22,22),P(22,22),P(30,0),P(50,0),P(12,100),P(-12,100)]);
+    sh.holes.push(new THREE.Path([P(-15,38),P(0,78),P(15,38)]));
+    return [sh];
+  }
+  // Drop duplicate and in-line points from glyph outlines. The triangulator skips
+  // them on the top/bottom faces but the side walls keep them, which leaves
+  // T-junctions (seen in Tajawal's ص ض ط ظ) and a mesh that is not watertight.
+  function cleanShapes(shapes) {
+    const clean = pts => {
+      const p = pts.slice();
+      if (p.length > 1 && p[0].distanceTo(p.at(-1)) < 1e-9) p.pop();
+      for (let changed = true; changed && p.length > 3;) {
+        changed = false;
+        for (let i = 0; i < p.length && p.length > 3; i++) {
+          const a = p[(i - 1 + p.length) % p.length], b = p[i], c = p[(i + 1) % p.length];
+          const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+          if (Math.abs(cross) < 1e-10 || a.distanceTo(b) < 1e-9) { p.splice(i, 1); i--; changed = true; }
+        }
+      }
+      return p;
+    };
+    // Some glyphs (Tajawal ص ض ط ظ) have a counter whose edge lies exactly on the
+    // outline: a zero-thickness wall that cannot form a closed solid. Pull such a
+    // hole inward by `d` units (~0.1 mm) so a real wall exists.
+    const V2 = THREE.Vector2;
+    const segDist = (p, a, b) => {
+      const ab = new V2().subVectors(b, a), tt = THREE.MathUtils.clamp(new V2().subVectors(p, a).dot(ab) / (ab.lengthSq() || 1), 0, 1);
+      return p.distanceTo(new V2().copy(a).addScaledVector(ab, tt));
+    };
+    const touches = (outer, hole) => {
+      const near = (pts, poly) => pts.some(p => poly.some((a, i) => segDist(p, a, poly[(i + 1) % poly.length]) < 1e-6));
+      return near(hole, outer) || near(outer, hole);
+    };
+    const shrink = (pts, d) => {
+      const sign = THREE.ShapeUtils.isClockWise(pts) ? -1 : 1, n = pts.length;
+      return pts.map((b, i) => {
+        const a = pts[(i - 1 + n) % n], c = pts[(i + 1) % n];
+        const e1 = new V2().subVectors(b, a).normalize(), e2 = new V2().subVectors(c, b).normalize();
+        const n1 = new V2(-e1.y, e1.x), m = n1.clone().add(new V2(-e2.y, e2.x));
+        if (m.lengthSq() < 1e-12) m.copy(n1);
+        m.normalize();
+        const k = Math.min(3, 1 / Math.max(0.33, m.dot(n1)));   // keep edges parallel at corners
+        return new V2(b.x + m.x * d * k * sign, b.y + m.y * d * k * sign);
+      });
+    };
+    return shapes.map(s => {
+      const outerPts = clean(s.getPoints(8));
+      const out = new THREE.Shape(outerPts);
+      out.holes = s.holes.map(h => {
+        // Every hole is pulled in a hair (1e-4 units ≈ 0.004 mm): if a hole edge is
+        // exactly in line with an outline point (Tajawal ص ض ط ظ), the triangulator
+        // bridges the hole along that line and drops the in-line point from the caps
+        // only, leaving T-junctions. A touching hole gets a real ~0.1 mm wall.
+        const hp = clean(h.getPoints(8));
+        return new THREE.Path(shrink(hp, touches(outerPts, hp) ? 0.003 : 1e-4));
+      });
+      return out;
+    });
+  }
+  const inPoly = (pt, poly) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i], b = poly[j];
+      if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  };
+
+  function buildLetter() {
+    group.children.slice().forEach(o => { group.remove(o); if (o.geometry !== dotGeo) o.geometry?.dispose?.(); });
+    const f = currentFont();
+    const shapes = cleanShapes(f ? f.generateShapes(letter, SIZE) : fallbackShapes());
+    const z = +depthIn.value / UNIT_MM;
+
+    const geo = new THREE.ExtrudeGeometry(shapes, { depth: z, bevelEnabled: false, curveSegments: 8 });
+    geo.computeBoundingBox();
+    const raw = geo.boundingBox.clone();
+    // size slider = longest side in mm (Arabic letters range from very tall ا to wide ـب shapes)
+    const s = (+widthIn.value / UNIT_MM) / Math.max(raw.max.x - raw.min.x, raw.max.y - raw.min.y);
+    const dx = -(raw.min.x + raw.max.x) / 2 * s, dy = -raw.min.y * s;
+    geo.scale(s, s, 1).translate(dx, dy, -z / 2);
+    geo.computeBoundingBox();
+    letterBox.copy(geo.boundingBox);
+    bodyGeo = geo;
+    lastShapes = shapes; lastXf = { s, dx, dy };
+    group.add(new THREE.Mesh(geo, bodyMat));
+
+    const face = new THREE.ShapeGeometry(shapes, 8).scale(s, s, 1).translate(dx, dy, z / 2 + 0.002);
+    group.add(new THREE.LineSegments(new THREE.EdgesGeometry(face), lineMat));
+    face.dispose();
+
+    // dots on the front face, evenly spaced in real size
+    const polys = shapes.map(sh => sh.extractPoints(8));
+    dotMatrices = [];
+    const step = DOT_STEP / s;
+    for (let x = raw.min.x + step / 2; x <= raw.max.x; x += step) for (let y = raw.min.y + step / 2; y <= raw.max.y; y += step) {
+      const v = new THREE.Vector2(x, y);
+      // the whole dot (not just its centre) must sit on the letter, so thin strokes get no overhanging dots
+      const r = DOT_R / s, pts = [v, new THREE.Vector2(x + r, y), new THREE.Vector2(x - r, y), new THREE.Vector2(x, y + r), new THREE.Vector2(x, y - r)];
+      if (pts.every(q => polys.some(p => inPoly(q, p.shape) && !p.holes.some(h => inPoly(q, h)))))
+        dotMatrices.push(new THREE.Matrix4().makeTranslation(x * s + dx, y * s + dy, z / 2 + DOT_H / 2));
+    }
+    const inst = new THREE.InstancedMesh(dotGeo, topMat, dotMatrices.length);
+    dotMatrices.forEach((m, i) => inst.setMatrixAt(i, m));
+    group.add(inst);
+    label.scale.setScalar(+widthIn.value / 120);
+    describe();
+  }
+
+  // ---- name label in the preview (canvas texture, so Arabic shaping works) ----
+  const labelCanvas = document.createElement('canvas');
+  labelCanvas.width = 1024; labelCanvas.height = 256;
+  const labelTex = new THREE.CanvasTexture(labelCanvas);
+  labelTex.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.6, 0.9),
+    new THREE.MeshBasicMaterial({ map: labelTex, transparent: true })
+  );
+  label.position.set(3.2, 0.9, 0.9);
+  label.rotation.y = -0.35;
+  scene.add(label);
+  function drawLabel() {
+    drawName(labelCanvas.getContext('2d'), labelCanvas.width, labelCanvas.height, true);
+    labelTex.needsUpdate = true;
+    describe();
+  }
+
+  // Print layout (as exported): letter lying flat, the name below it with a gap.
+  function plateMM() {
+    const lw = (letterBox.max.x - letterBox.min.x) * UNIT_MM, lh = (letterBox.max.y - letterBox.min.y) * UNIT_MM;
+    const nb = nameBoxMM();
+    return { lw, lh, nb, x: Math.max(lw, nb?.w ?? 0), y: lh + (nb ? NAME_GAP_MM + nb.h : 0), z: Math.max(+depthIn.value, nb ? NAME_DEPTH_MM : 0) };
+  }
+  function fitCheck(pl = plateMM()) {
+    const p = currentPrinter(), [bx, by, bz] = p.bed;
+    const fits = pl.z <= bz && ((pl.x <= bx && pl.y <= by) || (pl.x <= by && pl.y <= bx));
+    // largest size slider value that fits: x scales with size, y = scaled part + fixed gap
+    const size = +widthIn.value, gap = pl.nb ? NAME_GAP_MM : 0;
+    const k = Math.max(
+      Math.min(bx / pl.x, (by - gap) / (pl.y - gap)),
+      Math.min(by / pl.x, (bx - gap) / (pl.y - gap)));
+    return { p, fits, max: Math.min(220, Math.floor(size * k)) };
+  }
+  const r0 = v => Math.round(v);
+  function describe() {
+    const n = nameIn.value.trim();
+    canvas.setAttribute('aria-label', t('view.desc', { letter, name: n ? t('view.desc.name', { name: n }) : t('view.desc.noName') }));
+    const pl = plateMM();
+    dimsOut.textContent = t('dims.letter', { w: r0(pl.lw), h: r0(pl.lh), d: +depthIn.value }) +
+      (pl.nb ? t('dims.name', { w: r0(pl.nb.w), h: r0(pl.nb.h), d: NAME_DEPTH_MM }) : '') + ' · ' +
+      t('dims.plate', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z) });
+    const f = fitCheck(pl), [bx, by, bz] = f.p.bed;
+    fitOut.textContent = t(f.fits ? 'dims.fits' : 'dims.noFit', { p: f.p.name, bx, by, bz, max: f.max });
+    fitOut.classList.toggle('bad', !f.fits);
+  }
+  const onPrinter = () => {
+    updateSettings({ printer: printerSel.value });
+    describe();
+    const f = fitCheck();
+    showToast(t(f.fits ? 'printer.toast.fit' : 'printer.toast.noFit', { p: f.p.name, max: f.max }));
+  };
+  printerSel.addEventListener('change', onPrinter);
+  makerSel.addEventListener('change', () => { renderPrinters(); onPrinter(); });
+
+  // ⚖ stand test: would the letter stand upright on its own base?
+  // Uses the 2D outline: centre of mass (uniform material) vs the contact with the table.
+  let standTimer = 0;
+  function standTest() {
+    const { s, dx, dy } = lastXf;
+    const mm = p => ({ x: (p.x * s + dx) * UNIT_MM, y: (p.y * s + dy) * UNIT_MM });
+    const polyStats = pts => {         // signed area and centroid (shoelace)
+      let A = 0, cx = 0, cy = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length], c = a.x * b.y - b.x * a.y;
+        A += c; cx += (a.x + b.x) * c; cy += (a.y + b.y) * c;
+      }
+      A /= 2;
+      return { A: Math.abs(A), cx: cx / (6 * A || 1), cy: cy / (6 * A || 1) };
+    };
+    const pieces = lastShapes.map(sh => {
+      const { shape, holes } = sh.extractPoints(8);
+      const outer = shape.map(mm), o = polyStats(outer);
+      let A = o.A, mx = o.A * o.cx, my = o.A * o.cy;
+      holes.forEach(h => { const hs = polyStats(h.map(mm)); A -= hs.A; mx -= hs.A * hs.cx; my -= hs.A * hs.cy; });
+      return { outer, A, cx: mx / A, cy: my / A };
+    });
+    const main = pieces.reduce((a, b) => (b.A > a.A ? b : a));
+    const minY = Math.min(...main.outer.map(p => p.y)), maxY = Math.max(...main.outer.map(p => p.y));
+    const contact = main.outer.filter(p => p.y <= minY + 0.5).map(p => p.x);
+    const cmin = Math.min(...contact), cmax = Math.max(...contact), cw = cmax - cmin;
+    const W = (letterBox.max.x - letterBox.min.x) * UNIT_MM;
+    const H = maxY - minY, depth = +depthIn.value;
+    let status, text;
+    const f1 = v => v.toFixed(1);
+    if (cw < 2) { status = 'fall'; text = t('stand.rock', { c: f1(cw) }); }
+    else if (main.cx < cmin || main.cx > cmax) { status = 'fall'; text = t('stand.fall', { m: f1(Math.min(Math.abs(main.cx - cmin), Math.abs(main.cx - cmax))) }); }
+    else {
+      const m = Math.min(main.cx - cmin, cmax - main.cx);
+      status = m < Math.max(2, 0.05 * W) ? 'edge' : 'ok';
+      text = t(status === 'ok' ? 'stand.ok' : 'stand.edge', { m: f1(m) });
+    }
+    if (H / depth > 5) {
+      if (status === 'ok') { status = 'edge'; text = t('stand.tallOnly', { r: f1(H / depth) }); }
+      else text += t('stand.tall', { r: f1(H / depth) });
+    }
+    if (pieces.length > 1) text += t('stand.pieces', { n: pieces.length });
+
+    // show it: an arrow from the centre of mass down to the table, and the contact line
+    buildLetter();
+    const col = { ok: 0x3bbfa8, edge: 0xe0b84c, fall: 0xff6b5b }[status];
+    const toScene = v => v / UNIT_MM, zf = letterBox.max.z + 0.02;
+    const from = new THREE.Vector3(toScene(main.cx), toScene(main.cy), zf);
+    const len = toScene(main.cy - minY);
+    group.add(new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), from, Math.max(len, 0.05), col, 0.18, 0.12));
+    const lineG = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(toScene(cmin), toScene(minY), zf), new THREE.Vector3(toScene(cmax), toScene(minY), zf)]);
+    group.add(new THREE.Line(lineG, new THREE.LineBasicMaterial({ color: col, linewidth: 2 })));
+    clearTimeout(standTimer);
+    standTimer = setTimeout(buildLetter, 6000);
+    showToast(text, 7000);
+    return { status, text, cx: main.cx, cmin, cmax, pieces: pieces.length };
+  }
+  $('#stand').addEventListener('click', standTest);
+  app.standTest = standTest;
+  app.fitCheck = () => fitCheck();
+
+  fontSel.value = 'bold';
+  const fontReady = loadFont(LETTER_FONTS.bold.latin).then(
+    () => buildLetter(),
+    () => showToast(t('f.font.failAll')));
+  buildLetter();
+  document.fonts.ready.then(drawLabel);
+  drawLabel();
+
+  letterIn.addEventListener('input', () => {
+    const v = readLetter();
+    if (v && v !== letter) applyLetter(v);
+  });
+  fontSel.addEventListener('change', async () => {
+    const v = readLetter(), requested = fontSel.value;
+    if (!v) return;                                          // applied once a valid letter is typed
+    if (await applyLetter(v)) return;
+    // Font failed to load or lacks the glyph: put the menu back on the font in use,
+    // unless the user has already changed the letter or font again.
+    if (readLetter() === v && fontSel.value === requested && requested !== fontStyle) {
+      const msg = letterErr.hidden ? '' : letterErr.textContent;
+      fontSel.value = fontStyle; readLetter();
+      if (msg) showToast(msg);
+    }
+  });
+  nameIn.addEventListener('input', drawLabel);
+
+  // «خط الاسم»: load the chosen font, then redraw. On failure keep the font in use.
+  const nameHint = $('#name-hint');
+  nameSel.value = nameFontKey;
+  async function applyNameFont(key) {
+    const f = NAME_FONTS[key];
+    if (f.url && !f.face) nameHint.textContent = t('f.font.loading');
+    try { await loadNameFont(f, nameIn.value.trim() || undefined); }
+    catch {
+      nameHint.textContent = t('f.name.hint');
+      showToast(t('f.nameFont.fail'));
+      if (nameSel.value === key) nameSel.value = nameFontKey;
+      return false;
+    }
+    nameHint.textContent = t('f.name.hint');
+    if (nameSel.value !== key) return false;                // user picked another meanwhile
+    nameFontKey = key; drawLabel();
+    return true;
+  }
+  nameSel.addEventListener('change', () => applyNameFont(nameSel.value));
+
+  // ---- controls wiring ----
+  // Slider drags rebuild once per frame; `pending` lets the export flush a rebuild
+  // that hasn't run yet (frames don't run in background tabs).
+  let pending = 0;
+  // A timer backs up the frame, so the size readout still updates in a background tab.
+  let pendingTimer = 0;
+  const rebuildNow = () => { cancelAnimationFrame(pending); clearTimeout(pendingTimer); pending = 0; buildLetter(); };
+  const rebuildSoon = () => {
+    if (pending) return;
+    pending = requestAnimationFrame(rebuildNow);
+    pendingTimer = setTimeout(rebuildNow, 120);
+  };
+  thkIn.addEventListener('input', () => { setRange(thkIn, thkIn.value); thickness = +thkIn.value; drawLabel(); });
+  widthIn.addEventListener('input', () => { setRange(widthIn, widthIn.value); rebuildSoon(); });
+  depthIn.addEventListener('input', () => { setRange(depthIn, depthIn.value); rebuildSoon(); });
+  swatches.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    selectSwatch(b.dataset.color);
+    bodyMat.color.set(b.dataset.color);
+  });
+
+  // Called by applyDesignToControls (templates, undo, saved designs, new design).
+  rebuild = async d => {
+    bodyMat.color.set(d.color);
+    if (d.nameFont !== nameFontKey) await applyNameFont(d.nameFont);
+    const v = readLetter();
+    if (v && (v !== letter || d.letterFont !== fontStyle)) {
+      if (!(await applyLetter(v, d.letterFont))) fontSel.value = fontStyle;
+    }
+    rebuildNow(); drawLabel();
+  };
+
+  // ---- export: same geometry as the preview, converted to mm, lying flat ----
+  // opts.name overrides the name (used by «قائمة أسماء»).
+  exportFn = async (format, opts = {}) => {
+    await fontReady;
+    await document.fonts.ready;
+    const want = readLetter();
+    if ((want !== letter || fontSel.value !== fontStyle) && !(await applyLetter(want))) throw new Error('letter not ready');
+    if (pending) rebuildNow();
+    if (nameSel.value !== nameFontKey && !(await applyNameFont(nameSel.value))) throw new Error('name font not ready');
+    const name = (opts.name ?? nameIn.value).trim();
+    // the canvas silently falls back to another font if this one isn't ready for these characters
+    if (name) await loadNameFont(NAME_FONTS[nameFontKey], name);
+    const toPrint = g => g.clone().translate(0, 0, -letterBox.min.z).scale(UNIT_MM, UNIT_MM, UNIT_MM);
+    const dots = new THREE.BufferGeometry();
+    {
+      const src = dotGeo.getAttribute('position'), idx = dotGeo.index.array, out = [];
+      const v = new THREE.Vector3();
+      for (const m of dotMatrices) for (const i of idx) { v.fromBufferAttribute(src, i).applyMatrix4(m); out.push(v.x, v.y, v.z); }
+      dots.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+    }
+    const parts = [
+      { label: 'جسم الحرف', file: 'body', color: '#' + bodyMat.color.getHexString(), geometry: toPrint(bodyGeo), group: `Letter ${letter}` },
+    ];
+    // a thin font at a small size can leave no room for dots; an empty object would make an invalid 3MF
+    if (dotMatrices.length) parts.push({ label: 'النقاط', file: 'dots', color: '#e0d25a', geometry: toPrint(dots), group: `Letter ${letter}` });
+    const notes = [];
+    if (name) {
+      const nameW = +widthIn.value * 1.2;
+      const g = EXP.nameGeometryMM((c, W, H) => drawName(c, W, H, false, name), nameW, NAME_DEPTH_MM);
+      if (g) {
+        // centre under the letter, with a gap
+        const b = g.boundingBox;
+        g.translate(-(b.min.x + b.max.x) / 2, -b.max.y - NAME_GAP_MM, 0);
+        parts.push({ label: 'الاسم', file: 'name', color: '#ffffff', geometry: g, group: 'Name' });
+      }
+    } else notes.push(t('dl.noName'));
+    if (opts.name === undefined && !fitCheck().fits) notes.push(t('dl.tooBig'));
+
+    const safe = s => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').replace(/\s+/g, '-').slice(0, 40);
+    const base = [getLang() === 'en' ? 'design' : 'تصميم', letter, safe(name)].filter(Boolean).join('-');
+    const note = notes.join(' ');
+    if (format === '3mf') return { blob: EXP.build3MF(parts, base), filename: `${base}.3mf`, note };
+    if (format === 'stl') return { blob: EXP.buildSTL(parts), filename: `${base}.stl`, note };
+    if (format === 'zip') return { blob: EXP.buildSTLZip(parts), filename: `${base}-${getLang() === 'en' ? 'colours' : 'ألوان'}.zip`, note };
+    throw new Error('unknown format ' + format);
+  };
+
+  // keyboard orbit for users without a mouse
+  canvas.addEventListener('keydown', e => {
+    const off = camera.position.clone().sub(controls.target);
+    const sph = new THREE.Spherical().setFromVector3(off);
+    const k = { ArrowLeft: [0.15, 0], ArrowRight: [-0.15, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key];
+    if (k) { sph.theta += k[0]; sph.phi = THREE.MathUtils.clamp(sph.phi + k[1], 0.1, controls.maxPolarAngle); }
+    else if (e.key === '+' || e.key === '=') sph.radius = Math.max(controls.minDistance, sph.radius * 0.9);
+    else if (e.key === '-') sph.radius = Math.min(controls.maxDistance, sph.radius * 1.1);
+    else return;
+    e.preventDefault();
+    camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));
+  });
+
+  // ---- render loop with inset viewport ----
+  let firstFit = true;
+  function resize() {
+    const { width, height } = stage.getBoundingClientRect();
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    if (firstFit) { fit(); firstFit = false; }
+  }
+  new ResizeObserver(resize).observe(stage);
+  resize();
+
+  renderer.setAnimationLoop(time => {
+    controls.update();
+    const { width, height } = stage.getBoundingClientRect();
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, width, height);
+    renderer.render(scene, camera);
+
+    if (getComputedStyle(inset).display !== 'none') {
+      const r = inset.getBoundingClientRect(), s = stage.getBoundingClientRect();
+      const x = r.left - s.left, y = s.bottom - r.bottom;
+      const a = reducedMotion.matches ? 0.6 : time / 3000;
+      insetCam.aspect = r.width / r.height;
+      insetCam.position.set(Math.sin(a) * 8 + 0.6, 4, Math.cos(a) * 8);
+      insetCam.lookAt(0.6, 1.2, 0);
+      insetCam.updateProjectionMatrix();
+      renderer.setScissorTest(true);
+      renderer.setScissor(x, y, r.width, r.height);
+      renderer.setViewport(x, y, r.width, r.height);
+      renderer.setClearColor(0x101a1d);
+      renderer.clear();
+      renderer.render(scene, insetCam);
+      renderer.setClearColor(0x0d1417);
+    }
+  });
+
+  document.addEventListener('langchange', () => {
+    describe();
+    setSpin(controls.autoRotate);
+    if (!busy.on) expLbl.textContent = t('dl.main');
+  });
+}
+
+// ===== Language: toolbar button and everything rendered from script =====
+$('#langbtn').addEventListener('click', () => setLang(getLang() === 'ar' ? 'en' : 'ar'));
+function onLang() {
+  const lb = $('#langbtn');
+  lb.setAttribute('aria-label', t('tb.lang.label'));
+  lb.setAttribute('lang', getLang() === 'ar' ? 'en' : 'ar');
+  renderModels(); renderSwatches(); renderHistory(); renderPrinters();
+  setWide(appEl.classList.contains('wide-rail'));
+  expBadge.textContent = t('dl.badge.' + settings.format);
+  if (!letterErr.hidden) readLetter();          // re-word a visible error
+  if (!THREE) canvas.setAttribute('aria-label', t('view.none'));
+}
+document.addEventListener('langchange', onLang);
+onLang();
+
+// ===== Dialogs (settings, my designs, sign-in, name list, new design) =====
+import('./panels.js').then(m => m.initPanels(app)).catch(err => console.error('panels failed', err));
