@@ -44,7 +44,8 @@ export const DEFAULT_MODEL = MODELS.findIndex(m => m[3] === 'letterName');
 // Letter rule kept in one place (the «الحرف» fields and saved designs).
 export const LETTER_OK = /^[A-Za-z0-9\u0621-\u063A\u0641-\u064A\u0660-\u0669]$/;
 
-// Fonts for the models in kits.js (SIL Open Font License; see vendor/fonts/*-OFL.txt),
+// Fonts for the models in kits.js (SIL Open Font License, see vendor/fonts/*-OFL.txt;
+// Chewy is Apache 2.0, see vendor/fonts/chewy-LICENSE.txt),
 // files in vendor/fonts. Drawn on a canvas by shapes.js.
 // v: variable font (any weight). Family names are prefixed so they never clash
 // with the page's own fonts.
@@ -70,6 +71,11 @@ export const FONTS = {
   fredoka:   { file: 'Fredoka-Variable.ttf', w: 700, v: true, ar: 'فريدوكا — دائري', en: 'Fredoka — rounded' },
   titan:     { file: 'TitanOne-Regular.ttf', w: 400, ar: 'تايتن — دائري ثقيل', en: 'Titan One — heavy round' },
   bebas:     { file: 'BebasNeue-Regular.ttf', w: 400, ar: 'بيباس — طويل', en: 'Bebas — tall' },
+  mada:      { file: 'Mada-Variable.ttf', w: 800, v: true, ar: 'مدى — حديث', en: 'Mada — modern' },
+  baloo:     { file: 'Baloo2-Variable.ttf', w: 800, v: true, ar: 'بالو — دائري', en: 'Baloo — round' },
+  lilita:    { file: 'LilitaOne-Regular.ttf', w: 400, ar: 'ليليتا — عريض', en: 'Lilita One — bold' },
+  chewy:     { file: 'Chewy-Regular.ttf', w: 400, ar: 'تشوي — مرح', en: 'Chewy — playful' },
+  baloobh:   { file: 'BalooBhaijaan2-Variable.ttf', w: 800, v: true, ar: 'بالو بهيجان — دائري (عربي)', en: 'Baloo Bhaijaan — round (Arabic)' },
 };
 // Body colours offered in «الألوان» (key → i18n label 'c.<key>').
 export const COLORS = [
