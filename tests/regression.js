@@ -457,6 +457,18 @@ window.runSuite = async function runSuite() {
     return (hiddenForLetter && shownForPicture && colours === 2 && whole && oneColour) ||
       `tab hidden ${hiddenForLetter}, shown ${shownForPicture}, colours ${colours} (${meshes.map(m => m.name)}), whole ${whole}, one colour ${oneColour}`;
   });
+  await T('C21', 'Newborn big letter: its own controls show, the plate controls hide, and it exports body, face, name and details', async () => {
+    await pickModel($$('.mrow').findIndex(r => /مواليد/.test(r.textContent)));
+    await kitSet('style', 'letter');
+    const vis = k => $(`[data-kit] [data-k="${k}"]`)?.closest('label')?.checkVisibility();
+    const shown = ['lh', 'stretch', 'lRound', 'nwPct', 'npos', 'tilt', 'ld', 'rim', 'moon', 'cloud'].every(vis);
+    const hidden = ['W', 'base'].every(k => !vis(k));
+    const blob = await press('#exp'); if (!blob) return 'no file produced';
+    const { meshes } = await parse3MF(blob);
+    const names = meshes.map(m => m.name).join('|');
+    await kitSet('style', 'stand'); await pickModel(DEF);
+    return (shown && hidden && names === 'جسم الحرف|وجه الحرف|الاسم|البيانات والرسومات') || `shown ${shown}, hidden ${hidden}, parts ${names}`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;

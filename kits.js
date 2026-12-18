@@ -1325,6 +1325,107 @@ const SPECIAL_KITS = {
   },
 };
 
+// «لوحة مواليد», big-letter style: a thick letter with a coloured face inside a rim, the name tilted
+// across it (sticking out on its own backing), and the birth details, small drawings, stars,
+// moon and cloud laid out in the free room of the face.
+async function bigLetter(S, p, name, nameFont, details) {
+  const ch = p.letter.trim();
+  if (!ch) return [];
+  const L = S.textItem(ch, p.lFont, { height: p.lh }), st = p.stretch, Lw = L.w * st, Lh = L.h;
+  const N = name ? fit(S, name, nameFont, Lh * 0.3, Lw * p.nwPct / 100) : null;
+  const ext = Math.max(Lw, N ? N.w : 0) / 2 + 12;
+  const g = S.grid({ x0: -ext, y0: -Lh / 2 - 12, x1: ext, y1: Lh / 2 + 12 });
+  const letterF = S.round(S.draw(g, c => { c.save(); c.scale(st, 1); L.draw(c, 0, 0); c.restore(); }), p.lRound);
+  const ny = Lh / 2 - Lh * p.npos / 100, tilt = p.tilt * Math.PI / 180;
+  const nameF = N ? S.draw(g, c => { c.translate(0, ny); c.rotate(tilt); N.draw(c, 0, 0); }) : null;
+  const back = nameF ? S.round(S.offset(nameF, 2.5), 1) : null;                 // the name's own backing
+  const body = back ? S.union(letterF, back) : letterF;
+  const face = S.intersect(back ? S.union(S.offset(body, -p.rim), S.offset(nameF, 1.2)) : S.offset(body, -p.rim), S.offset(body, -0.8));
+  // free room on the face for the small things: inside the face, clear of the name
+  const room = S.offset(face, -1.5), keep = nameF ? S.offset(nameF, 3) : null, taken = [];
+  const fits = (x, y, w, h) => {
+    const pts = [];
+    for (const fx of [-0.5, 0, 0.5]) for (const fy of [-0.5, 0, 0.5]) pts.push([x + fx * w, y + fy * h]);
+    return pts.every(([a, b]) => S.sample(room, a, b) > 0 && (!keep || S.sample(keep, a, b) <= 0)) &&
+      taken.every(([x2, y2, w2, h2]) => Math.abs(x - x2) > (w + w2) / 2 + 1 || Math.abs(y - y2) > (h + h2) / 2 + 1);
+  };
+  // place a w × h box: the highest free spot below `below`, nearest to `nearX`; or the lowest when `low`
+  const place = (w, h, { below = Infinity, nearX = null, side = 0, low = false } = {}) => {
+    let best = null;
+    for (let y = Lh / 2; y > -Lh / 2; y -= 1.5) {
+      if (y + h / 2 > below) continue;
+      for (let x = -ext; x < ext; x += 1.5) {
+        if ((side > 0 && x < 0) || (side < 0 && x > 0) || !fits(x, y, w, h)) continue;
+        const score = (low ? y : -y) * 10 + (nearX === null ? 0 : Math.abs(x - nearX));
+        if (!best || score < best[2]) best = [x, y, score];
+      }
+      if (best && !low && best[1] - y > h) break;              // found on a higher row already
+    }
+    if (best) taken.push([best[0], best[1], w, h]);
+    return best;
+  };
+  const th = Lh * 0.045, ic = th * 2.3, ink = [];
+  const icon = (c, kind, x, y, s) => {
+    const r = s / 2; c.save(); c.translate(x, y); c.strokeStyle = '#fff'; c.lineWidth = Math.max(0.8, s * 0.09);
+    if (kind === 'clock') {
+      c.beginPath(); c.arc(0, 0, r * 0.92, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(0, r * 0.6); c.moveTo(0, 0); c.lineTo(r * 0.45, -r * 0.2); c.stroke();
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; c.beginPath(); c.moveTo(r * 0.72 * Math.cos(a), r * 0.72 * Math.sin(a)); c.lineTo(r * 0.85 * Math.cos(a), r * 0.85 * Math.sin(a)); c.stroke(); }
+    } else if (kind === 'ruler') {
+      c.strokeRect(-r, -r * 0.3, 2 * r, r * 0.6);
+      for (let i = -4; i <= 4; i++) { c.beginPath(); c.moveTo(i * r * 0.22, r * 0.3); c.lineTo(i * r * 0.22, i % 2 ? r * 0.08 : -r * 0.06); c.stroke(); }
+    } else {
+      for (const sx of [-1, 1]) {                                 // two small feet
+        c.beginPath(); c.ellipse(sx * r * 0.36, -r * 0.15, r * 0.24, r * 0.48, sx * 0.15, 0, Math.PI * 2); c.fill();
+        for (let t = 0; t < 4; t++) { c.beginPath(); c.arc(sx * r * (0.2 + t * 0.1), r * 0.45 + (t === 0 ? 0.04 : 0) * r, r * (0.09 - t * 0.012), 0, Math.PI * 2); c.fill(); }
+      }
+    }
+    c.restore();
+  };
+  // details down the letter in reading order: date, clock, time, length, ruler, feet, weight
+  const [date, time, len, wt] = details;
+  const items = [[date, 'text'], [p.icons && time && 'clock', 'icon'], [time, 'text'], [len, 'text'], [p.icons && len && 'ruler', 'icon'], [p.icons && wt && 'feet', 'icon'], [wt, 'text']].filter(([v]) => v);
+  let below = Infinity, nearX = null;
+  for (const [v, kind] of items) {
+    let done = false;
+    for (let k = 1; k > 0.5 && !done; k *= 0.85) {
+      const it = kind === 'text' ? fit(S, v, p.numFont, th * k, Lw * 0.35) : null;
+      const [w, h] = it ? [it.w, it.h] : [ic * k, ic * k];
+      const at = place(w, h, { below, nearX });
+      if (!at) continue;
+      ink.push(it ? c => it.draw(c, at[0], at[1]) : c => icon(c, v, at[0], at[1], ic * k));
+      below = at[1] - h / 2 - 0.5; nearX = at[0]; done = true;
+    }
+  }
+  let small = ink.length ? S.draw(g, c => ink.forEach(f => f(c))) : null;
+  // stars as a small cluster up on the right; the cloud with the moon low on the right
+  const add = f => { small = small ? S.union(small, f) : f; };
+  if (p.stars) {
+    const sz = Lh * 0.13, at = place(sz, sz * 0.8, { side: 1 }) ?? place(sz, sz * 0.8);
+    if (at) {
+      const R = rand(5 + p.stars);
+      for (let i = 0; i < p.stars; i++) add(S.symbol(g, 'star', [[at[0] + (R() - 0.5) * sz * 0.75, at[1] + (R() - 0.5) * sz * 0.55]], sz * (0.16 + R() * 0.14)));
+    }
+  }
+  if (p.cloud || p.moon) {
+    const sz = Lh * 0.16, at = place(sz, sz * 0.7, { side: 1, low: true }) ?? place(sz, sz * 0.7, { low: true });
+    if (at) {
+      const moon = p.moon && S.symbol(g, 'moon', [[at[0] + (p.cloud ? sz * 0.12 : 0), at[1] - (p.cloud ? sz * 0.08 : 0)]], sz * (p.cloud ? 0.45 : 0.8));
+      // with the cloud, the moon is cut into it (it shows in the face colour)
+      if (p.cloud) add(moon ? S.subtract(S.symbol(g, 'cloud', [[at[0], at[1] - sz * 0.1]], sz), S.offset(moon, 0.4)) : S.symbol(g, 'cloud', [[at[0], at[1] - sz * 0.1]], sz));
+      else if (moon) add(moon);
+    }
+  }
+  if (small) small = S.intersect(small, S.offset(face, -0.6));
+  const D = p.ld, skin = 0.6;
+  return [
+    part('جسم الحرف', 'body', p.c1, S.merge([S.extrude(body, 0, D - skin, p.foot), S.extrude(S.subtract(body, face), D - skin - SEAM, D)]), 'Letter'),
+    part('وجه الحرف', 'face', p.c2, S.extrude(face, D - skin, D), 'Letter'),
+    nameF && part('الاسم', 'name', p.c3, S.extrude(S.intersect(nameF, body), D - SEAM, D + p.relief), 'Letter'),
+    small && !S.isEmpty(small) && part('البيانات والرسومات', 'details', p.c3, S.extrude(small, D - SEAM, D + p.tRelief), 'Letter'),
+  ].filter(Boolean);
+}
+
 // «لوحة مواليد», standing style: a thick name standing on a long base, with the English
 // name and the birth details (and small icons) raised on the base's front face.
 async function standingName(S, p, ar, en, details) {
@@ -1719,13 +1820,23 @@ const GROUP_D_KITS = {
         txt('ar', 'الاسم بالعربي', 'Arabic name', 'أمل', 20), font('arFont', 'الخط العربي', 'Arabic font', 'ruqaa', ARABIC),
         txt('en', 'الاسم بالإنجليزي', 'English name', 'Ghala', 20), font('enFont', 'خط الإنجليزي', 'English font', 'pacifico', LATIN_SCRIPT),
         { ...letter('letter', 'الحرف الكبير', 'Big letter', 'K'), when: p => p.style === 'letter' },
-        { ...font('lFont', 'خط الحرف', 'Letter font', 'titan', ALL_FONTS), when: p => p.style === 'letter' },
-        { ...rng('stars', 'نجوم صغيرة', 'Small stars', 6, 0, 10), when: p => p.style !== 'stand' }),
+        { ...font('lFont', 'خط الحرف', 'Letter font', 'fredoka', ALL_FONTS), when: p => p.style === 'letter' },
+        { ...rng('lh', 'ارتفاع الحرف (مم)', 'Letter height (mm)', 190, 100, 240, 5), when: p => p.style === 'letter' },
+        { ...rng('stretch', 'عرض الحرف (تمطيط)', 'Letter width (stretch)', 1.15, 0.8, 1.6, 0.05), when: p => p.style === 'letter' },
+        { ...rng('lRound', 'تدوير حواف الحرف (مم)', 'Letter corner rounding (mm)', 4, 0, 8, 0.5), when: p => p.style === 'letter' },
+        { ...rng('nwPct', 'عرض الاسم % من عرض الحرف', 'Name width, % of the letter width', 118, 50, 140), when: p => p.style === 'letter' },
+        { ...rng('npos', 'مكان الاسم (من فوق لتحت %)', 'Name position (top to bottom, %)', 57, 20, 85), when: p => p.style === 'letter' },
+        { ...rng('tilt', 'ميلان الاسم (درجة)', 'Name tilt (degrees)', -6, -25, 25), when: p => p.style === 'letter' },
+        { ...rng('ld', 'عمق الحرف (مم)', 'Letter depth (mm)', 18, 6, 30), when: p => p.style === 'letter' },
+        { ...rng('rim', 'عرض الحافة حول الوجه (مم)', 'Rim round the face (mm)', 2.6, 1.2, 5, 0.1), when: p => p.style === 'letter' },
+        { ...chk('moon', 'قمر', 'Moon', true), when: p => p.style === 'letter' },
+        { ...chk('cloud', 'غيمة', 'Cloud', true), when: p => p.style === 'letter' },
+        { ...rng('stars', 'نجوم صغيرة', 'Small stars', 6, 0, 10), when: p => p.style !== 'stand' && p.style !== 'letter' }),
       tab('بيانات الولادة', 'Birth details',
         txt('date', 'التاريخ', 'Date', '2026-4-8', 16), txt('time', 'الوقت', 'Time', '16:17', 8),
         txt('len', 'الطول', 'Length', '41 cm', 10), txt('wt', 'الوزن', 'Weight', '1700 gr', 10),
         font('numFont', 'خط البيانات', 'Details font', 'cairo', ['cairo', 'tajawal', 'bebas', 'fredoka', 'elmessiri']),
-        { ...chk('icons', 'أيقونات صغيرة بجانب المعلومات', 'Small icons by the details', true), when: p => p.style === 'stand' }),
+        { ...chk('icons', 'رسومات صغيرة بجانب المعلومات (ساعة، مسطرة، أقدام)', 'Small drawings by the details (clock, ruler, feet)', true), when: p => p.style === 'stand' || p.style === 'letter' }),
       tab('المقاسات', 'Sizes',
         { ...chk('onePiece', 'قطعة واحدة (وإلا الاسم بلسان يدخل في شق القاعدة)', 'One piece (else the name has a tab that fits a slot in the base)', false), when: p => p.style === 'stand' },
         { ...rng('nw', 'عرض الاسم (مم)', 'Name width (mm)', 150, 60, 260, 5), when: p => p.style === 'stand' },
@@ -1735,15 +1846,16 @@ const GROUP_D_KITS = {
         { ...rng('sbh', 'ارتفاع القاعدة (مم)', 'Base height (mm)', 34, 16, 60), when: p => p.style === 'stand' },
         { ...rng('sbd', 'عمق القاعدة (مم)', 'Base depth (mm)', 24, 16, 60), when: p => p.style === 'stand' },
         { ...rng('bts', 'حجم كتابة القاعدة (مم)', 'Base text size (mm)', 11, 6, 18, 0.5), when: p => p.style === 'stand' },
-        { ...rng('W', 'عرض اللوحة (مم)', 'Plate width (mm)', 170, 100, 240, 5), when: p => p.style !== 'stand' },
+        { ...rng('W', 'عرض اللوحة (مم)', 'Plate width (mm)', 170, 100, 240, 5), when: p => p.style !== 'stand' && p.style !== 'letter' },
         { ...rng('T', 'سماكة اللوحة (مم)', 'Plate thickness (mm)', 5, 3, 8, 0.5), when: p => p.style !== 'stand' },
         { ...rng('relief', 'بروز الاسم (مم)', 'Name relief (mm)', 2.5, 0.8, 4, 0.1), when: p => p.style !== 'stand' },
         rng('tRelief', 'بروز البيانات والنجوم (مم)', 'Details and stars relief (mm)', 1.2, 0.6, 2, 0.1),
-        { ...chk('base', 'قاعدة بشق تقف فيها اللوحة (قطعة منفصلة)', 'Base with a slot to stand in (separate piece)', true), when: p => p.style !== 'stand' },
-        { ...rng('bw', 'عمق القاعدة (مم)', 'Base depth (mm)', 24, 16, 40), when: p => p.style !== 'stand' && p.base },
-        { ...rng('bh', 'ارتفاع القاعدة (مم)', 'Base height (mm)', 14, 8, 34), when: p => p.style !== 'stand' && p.base },
-        rng('clr', 'خلوص الشق (مم)', 'Slot clearance (mm)', 0.25, 0, 0.6, 0.05)),
-      tab('الألوان', 'Colours', col('c1', 'اللوحة / القاعدة', 'Plate / base', '#fdf6ec'), col('c2', 'الاسم', 'Name', '#d4a5a5'), col('c3', 'البيانات والنجوم', 'Details and stars', '#8e9aaf')),
+        { ...chk('base', 'قاعدة بشق تقف فيها اللوحة (قطعة منفصلة)', 'Base with a slot to stand in (separate piece)', true), when: p => p.style !== 'stand' && p.style !== 'letter' },
+        { ...rng('bw', 'عمق القاعدة (مم)', 'Base depth (mm)', 24, 16, 40), when: p => p.style !== 'stand' && p.style !== 'letter' && p.base },
+        { ...rng('bh', 'ارتفاع القاعدة (مم)', 'Base height (mm)', 14, 8, 34), when: p => p.style !== 'stand' && p.style !== 'letter' && p.base },
+        { ...rng('clr', 'خلوص الشق (مم)', 'Slot clearance (mm)', 0.25, 0, 0.6, 0.05), when: p => p.style !== 'letter' }),
+      tab('الألوان', 'Colours', col('c1', 'اللوحة / القاعدة / جسم الحرف', 'Plate / base / letter body', '#fdf6ec'), col('c2', 'الاسم / وجه الحرف', 'Name / letter face', '#d4a5a5'),
+        col('c3', 'البيانات والنجوم (واسم الحرف الكبير)', 'Details and stars (and the big-letter name)', '#8e9aaf')),
       PRINT_TAB,
     ],
     async build(p, S) {
@@ -1751,17 +1863,13 @@ const GROUP_D_KITS = {
       await Promise.all([S.loadFont(p.arFont, ar || 'ا'), S.loadFont(p.enFont, en || 'A'), S.loadFont(p.numFont, details.join('') || '1'),
         p.style === 'letter' ? S.loadFont(p.lFont, p.letter) : null]);
       if (p.style === 'stand') return standingName(S, p, ar, en, details);
+      if (p.style === 'letter') return bigLetter(S, p, en || ar, en ? p.enFont : p.arFont, details);
       const W = p.W, H = W * 0.97, Wc = W - 24;
       const g = S.grid({ x0: -W / 2 - 6, y0: -H / 2 - 6, x1: W / 2 + 6, y1: H / 2 + 6 });
       let plateF, ny = H * 0.1, dy = -H * 0.3;
       if (p.style === 'plate') plateF = S.draw(g, c => { c.beginPath(); c.roundRect(-W / 2, -H / 2, W, H, 12); c.fill(); });
       else if (p.style === 'arch') { plateF = S.plate(g, 'arch', 0, 0, W, H); ny = -H * 0.02; dy = -H * 0.33; }
-      else if (p.style === 'letter') {
-        const L = S.textItem(p.letter, p.lFont, { height: H - 10 });
-        const Li = L.w > W - 10 ? S.textItem(p.letter, p.lFont, { width: W - 10 }) : L;
-        plateF = S.union(S.round(S.offset(S.draw(g, c => Li.draw(c, 0, 0)), 4), 2),
-          S.draw(g, c => { c.beginPath(); c.roundRect(-Math.min(W, Li.w + 8) / 2, -Li.h / 2 - 4, Math.min(W, Li.w + 8), 10, 3); c.fill(); }));
-      } else { plateF = S.union(S.symbol(g, 'moon', [[-W * 0.12, H * 0.14]], H * 0.75), S.symbol(g, 'cloud', [[0, -H * 0.2]], W)); ny = -H * 0.14; dy = -H * 0.36; }
+      else { plateF = S.union(S.symbol(g, 'moon', [[-W * 0.12, H * 0.14]], H * 0.75), S.symbol(g, 'cloud', [[0, -H * 0.2]], W)); ny = -H * 0.14; dy = -H * 0.36; }
       const inside = S.offset(plateF, -2);
       const A = ar ? fit(S, ar, p.arFont, H * 0.22, Wc) : null, E = en ? fit(S, en, p.enFont, H * 0.12, Wc * 0.8) : null;
       const [ay, ey] = stack([A, E], 3, ny);
