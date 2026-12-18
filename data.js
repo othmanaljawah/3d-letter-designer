@@ -1,8 +1,9 @@
 // ===== Static data: models, colours, templates, printers =====
 // The model list follows the reference site's catalogue (docs/MODEL-CATALOGUE.md),
 // with generic names where the original used a brand. `kit` says which settings
-// panel and 3D builder a model uses: 'letterName' is the original panel in
-// index.html, the others are in kits.js, and null means not built yet.
+// panel and 3D builder a model uses: 'letterName' is the first, simpler panel in
+// index.html (kept so designs saved with it still open), the others are in
+// kits.js, and null means not built yet.
 export const MODELS = [
   // [Arabic name, English name, version, kit]
   ['اسم بلغتين', 'Bilingual name', '1.0', 'bilingual'],
@@ -10,7 +11,7 @@ export const MODELS = [
   ['منظم مكتب بالاسم', 'Name desk organiser', '1.0', 'deskOrganiser'],
   ['حرف إطار واسم بالوسط', 'Letter frame with a name', '1.0', 'frame'],
   ['قرص خلفي للجوال بالاسم', 'Phone grip disc with name', '1.0', 'grip'],
-  ['حرف واسم', 'Letter & name', '2.4', 'letterName'],
+  ['حرف واسم', 'Letter & name', '2.4', 'letterInlay'],
   ['لوحة QR', 'QR plaque', '1.0', 'qrPlaque'],
   ['ميدالية الاسم', 'Name tag keychain', '1.0', 'medallion'],
   ['لوحة وأشكال', 'Plaque with shapes', '1.0', 'plaque'],
@@ -39,7 +40,7 @@ export const MODELS = [
   ['بطاقة العيدية بالاسم', 'Eid gift card with name', '1.0', 'eidCard'],
   ['ميدالية مفصّلية', 'Articulated name keychain', '1.0', 'hingeName'],
 ];
-export const DEFAULT_MODEL = MODELS.findIndex(m => m[3] === 'letterName');
+export const DEFAULT_MODEL = MODELS.findIndex(m => m[3] === 'letterInlay');
 
 // Letter rule kept in one place (the «الحرف» fields and saved designs).
 export const LETTER_OK = /^[A-Za-z0-9\u0621-\u063A\u0641-\u064A\u0660-\u0669]$/;
@@ -135,7 +136,8 @@ export const LIMITS = { size: [40, 220], depth: [4, 60], thickness: [0.2, 2], na
 export const DEFAULT_DESIGN = {
   letter: 'A', letterFont: 'bold', name: 'اسم تجريبي', nameFont: 'tajawal',
   thickness: 0.6, size: 120, depth: 20, color: '#1b2a41',
-  kit: 'letterName', params: null,
+  // a new design starts on «حرف واسم» with its own defaults
+  kit: 'letterInlay', params: null,
 };
 
 // Templates keep the letter and name and change everything else.

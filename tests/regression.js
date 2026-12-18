@@ -25,6 +25,17 @@ window.runSuite = async function runSuite() {
   const ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((p, q) => q - p); return (x + .05) / (y + .05); };
   const bgOf = e => { while (e) { const c = getComputedStyle(e).backgroundColor; if (!c.includes('rgba(0, 0, 0, 0)') && c !== 'transparent') return c; e = e.parentElement; } return 'rgb(13,20,23)'; };
 
+  // «حرف واسم» is now a model with its own panel; the first, simpler panel opens only for a design
+  // saved with it. The tests of that panel open such a design from «تصاميمي» first.
+  const openLegacy = async () => {
+    localStorage.setItem('tk.designs', JSON.stringify([{ id: 'legacy', savedAt: Date.now(), design: { letter: 'A', letterFont: 'bold', name: 'اسم تجريبي', nameFont: 'tajawal', thickness: 0.6, size: 120, depth: 20, color: '#1b2a41', kit: 'letterName', params: null } }]));
+    $('#openAccount').click(); await wait(50);
+    $('#designs .btn-s').click();
+    for (let i = 0; i < 100 && !$('#tabs [data-sec=text]').checkVisibility(); i++) await wait(50);
+    await wait(400); localStorage.removeItem('tk.designs');
+  };
+  await openLegacy();
+
   await T('F01', 'Tabs: one tab selected, matching section shown', async () => {
     const tabs = $$('#tabs [data-sec]');
     for (const t of tabs) {
@@ -87,6 +98,7 @@ window.runSuite = async function runSuite() {
   });
 
   if (mobile) { $('#topnav [data-tn=tools]').click(); await wait(50); }
+  await openLegacy();
 
   await T('F10', 'Sliders: value readout follows the slider', async () => {
     $('#tabs [data-sec=shape]').click(); const w = $('#w'); await type(w, '200');
@@ -232,6 +244,7 @@ window.runSuite = async function runSuite() {
     const size = g => { g.computeBoundingBox(); const b = g.boundingBox; return { x: b.max.x - b.min.x, y: b.max.y - b.min.y, z: b.max.z - b.min.z, z0: b.min.z }; };
     return { xml, meshes: meshes.map(m => ({ name: m.name, ...size(m.geometry) })) };
   };
+  await openLegacy();          // (on phones M03 picked «حرف واسم» again)
   const W = $('#w'), D = $('#d'), nm = $('#nameIn');
   const saved = { w: W.value, d: D.value, n: nm.value, l: letter.value };
   if (mobile) { $('#topnav [data-tn=tools]').click(); await wait(50); }
@@ -372,7 +385,7 @@ window.runSuite = async function runSuite() {
     $('#undo').click(); await kitReady(); await wait(200);
     const undoH = $('[data-kit] [data-k="H"]').value === '48' && $('#dims').textContent === h0;
     $('#undo').click(); await kitReady(); await wait(200);
-    const back = $('#tabs [data-sec=text]').checkVisibility() && !$('[data-kit]') && $$('.mb')[DEF].classList.contains('on');
+    const back = $('#tabs [data-sec=text]').checkVisibility() && !$('[data-kit]');   // back on the design saved with the first panel
     return (tabsOk && partsOk && undoH && back) || `tabs ${tabsOk} (${shownTabs()}), parts ${meshes.map(m => `${m.name} ${m.y.toFixed(1)}×${m.z.toFixed(2)}`)}, undo ${undoH}, back ${back}`;
   });
   await T('C17', 'Every model with its own panel exports the expected parts, all closed (watertight)', async () => {
@@ -653,6 +666,37 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (viewOk && testOk && two > one) || `view ${viewOk} (${a.length} → ${b.length}, button z0 ${btn?.z0}), test ${testOk} (${t.map(m => m.name)}), file ${one} → ${two}`;
   });
+  await T('C31', '«حرف واسم» as in the reference: its seven tabs; a template changes the look and keeps letter and name; bad letters are refused; the name prints beside the letter or seated in its pocket; an empty name leaves the letter; a name list gives one file per name', async () => {
+    await pickModel(DEF);
+    const tabsOk = shownTabs().join('|') === 'قوالب جاهزة|النص|الشكل والمقاس|الحفر والتركيب|الزخرفة|الألوان|تحسينات الطباعة';
+    const get = async () => (await parse3MF(await press('#exp'))).meshes;
+    const a = await get();
+    const body = a.find(m => m.name === 'جسم الحرف'), nameP = a.find(m => m.name === 'الاسم');
+    const partsOk = a.map(m => m.name).join('|') === 'جسم الحرف|الزخرفة|الاسم' && Math.max(body.x, body.y) > 80 && Math.max(body.x, body.y) < 90.5 && body.z >= 25 && nameP.z0 < 0.01 && Math.abs(nameP.z - 2.4) < 0.05;
+    await kitSet('sep', false); const seated = (await get()).find(m => m.name === 'الاسم'); await kitSet('sep', true);
+    const seatOk = seated.z0 > 20 && seated.z0 < body.z;
+    // a template: the look changes, the letter and the name stay
+    await kitSet('letter', 'م'); await kitSet('name', 'Sara');
+    $('[data-kit] [data-k="tpl-gift"]').click(); await kitReady(); await wait(300);
+    const tplOk = $('[data-kit] [data-k="lfont"]').value === 'abril' && $('[data-kit] [data-k="letter"]').value === 'م' && $('[data-kit] [data-k="name"]').value === 'Sara';
+    $('#undo').click(); await kitReady(); await wait(300);
+    const undoOk = $('[data-kit] [data-k="lfont"]').value === 'rakkas';
+    // a bad letter is refused and says why
+    const L = $('[data-kit] [data-k="letter"]'); L.value = '@'; L.dispatchEvent(new Event('input', { bubbles: true })); await wait(100);
+    const badOk = L.getAttribute('aria-invalid') === 'true' && L.parentElement.querySelector('.err').textContent.length > 5;
+    await kitSet('letter', 'A'); await kitSet('name', '');
+    const alone = await get(); await kitSet('name', 'عائشة');
+    const aloneOk = alone.length === 2 && !alone.some(m => m.name === 'الاسم');
+    // the name list: one file per name
+    $('#openList').click(); await wait(50);
+    const ta = $('#listNames'); ta.value = 'Sara\nعائشة'; ta.dispatchEvent(new Event('input'));
+    const n = caps.length; $('#listGo').click();
+    for (let i = 0; i < 300 && $('#dlgList').open; i++) await wait(50);
+    const zip = caps.slice(n).at(-1), files = zip ? Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer()))) : [];
+    const listOk = files.length === 2;
+    return (tabsOk && partsOk && seatOk && tplOk && undoOk && badOk && aloneOk && listOk)
+      || `tabs ${tabsOk} (${shownTabs()}), parts ${partsOk} (${a.map(m => `${m.name} ${m.x.toFixed(1)}×${m.y.toFixed(1)}×${m.z.toFixed(1)}@${m.z0.toFixed(1)}`)}), seated ${seatOk} (${seated?.z0}), template ${tplOk}, undo ${undoOk}, bad letter ${badOk}, alone ${aloneOk}, list ${listOk} (${files})`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;
@@ -660,6 +704,7 @@ window.runSuite = async function runSuite() {
     $('#widelist').click(); await wait(50); const w2 = $('#rail').getBoundingClientRect().width;
     return (w1 > w0 + 100 && Math.abs(w2 - w0) < 1) || `widths ${w0} → ${w1} → ${w2}`;
   });
+  await openLegacy();
   let wBeforeTpl;
   await T('C02', 'Template applies its preset and keeps letter and name', async () => {
     wBeforeTpl = W.value;
@@ -759,8 +804,9 @@ window.runSuite = async function runSuite() {
     localStorage.removeItem('tk.designs');
     await setVal(letter, 'ع'); await wait(1200);
     $('#openNew').click(); await wait(50); $('#newGo').click();
-    for (let i = 0; i < 100 && letter.value !== 'A'; i++) await wait(50);
-    const reset = letter.value === 'A' && W.value === '120';
+    for (let i = 0; i < 100 && !$('[data-kit] [data-k="letter"]'); i++) await wait(50);
+    await kitReady();
+    const reset = $('[data-kit] [data-k="letter"]')?.value === 'A' && $$('.mb')[DEF].classList.contains('on');
     const savedOk = JSON.parse(localStorage.getItem('tk.designs') || '[]')[0]?.design.letter === 'ع';
     $('#undo').click();          // pressed straight away, while the reset may still be loading fonts
     for (let i = 0; i < 100 && letter.value !== 'ع'; i++) await wait(50);

@@ -244,7 +244,8 @@ let kitRebuild = () => {};          // the 3D branch replaces it
 const fbody = $('.fbody');
 const langIdx = () => (getLang() === 'en' ? 1 : 0);
 const kitControls = kit => KITS[kit].tabs.flatMap(tb => tb.c);
-const kitName = kit => modelName(MODELS.findIndex(m => m[3] === kit));
+// the first «حرف واسم» panel has no row in the list any more: it opens only for designs saved with it
+const kitName = kit => (kit === 'letterName' ? ['حرف واسم (النسخة الأولى)', 'Letter & name (first version)'][langIdx()] : modelName(MODELS.findIndex(m => m[3] === kit)));
 function kitValueText(c, v) {
   if (c.secret) return v ? '••••' : t('chg.empty');            // e.g. a Wi-Fi password is never shown in the history
   if (c.type === 'chk') return t(v ? 'chg.on' : 'chg.off');
@@ -1322,6 +1323,9 @@ if (!THREE) {
       renderer.setClearColor(0x0d1417);
     }
   });
+
+  // the page opens on the default model with its own starting settings (not a change to undo)
+  if (MODELS[DEFAULT_MODEL][3] !== 'letterName') applyDesignToControls(cleanDesign({ ...getDesign(), kit: MODELS[DEFAULT_MODEL][3], params: null }), { record: false });
 
   document.addEventListener('langchange', () => {
     describe();
