@@ -400,7 +400,8 @@ async function nameTag(S, o) {
   if (!name) return [];
   await S.loadFont(o.font, name);
   const puff = o.style === 'puffy' ? o.puff : 0, grow = o.bold + puff;
-  const N = S.textItem(name, o.font, { height: o.size, spacing: o.spacing });
+  // the size is the font size, as in the reference (the letters' own height is a little less)
+  const N = S.textItem(name, o.font, { k: o.size / 100, spacing: o.spacing });
   const drop = /[\u0600-\u06FF]/.test(name) && name.length > 1 ? o.drop ?? 0 : 0;
   const symS = o.sym && o.sym !== 'none' ? o.size * o.symPct / 100 : 0;
   const gap = 1.5 + grow, sides = symS ? (o.where === 'both' ? [-1, 1] : [o.ring === 'right' ? -1 : 1]) : [];
@@ -556,7 +557,7 @@ const PLATE_KITS = {
         { ...chk('caps', 'حروف إنجليزية كبيرة (CAPITAL)', 'Latin capitals', false), when: notClassic },
         { ...font('font', 'الخط', 'Font', 'ruqaa', ['ruqaa', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'mada', 'rakkas']), when: isClassic },
         { ...font('bfont', 'الخط', 'Font', 'fredoka', ['fredoka', 'baloo', 'lilita', 'chewy', 'titan', 'lemonada', 'baloobh', 'marhey', 'lalezar']), when: notClassic },
-        rng('size', 'ارتفاع الحروف (مم) — يكبر الاسم والميدالية معه', 'Letter height (mm) — the name and the medallion grow with it', 32, 8, 60),
+        rng('size', 'حجم الخط (مم) — يكبر الاسم والميدالية معه', 'Font size (mm) — the name and the medallion grow with it', 32, 8, 60),
         { ...rng('bold', 'سمك خط الاسم / تسميك الحروف (مم)', 'Name stroke / letters bolder by (mm)', 0.6, 0, 2, 0.1), when: p => p.style !== 'puffy' },
         { ...rng('puff', 'نفخ الحروف (مم)', 'Letter puff (mm)', 0.6, 0, 3, 0.1), when: p => p.style === 'puffy' },
         { ...rng('spacing', 'المسافة بين الحروف', 'Letter spacing', 0, -0.05, 0.2, 0.01), when: notClassic },
@@ -917,7 +918,7 @@ const PLATE_KITS = {
       tab('الكتابة', 'Writing',
         txt('l1', 'السطر الأول', 'Line 1', 'WANTED', 20), txt('l2', 'السطر الثاني', 'Line 2', '', 24),
         font('font', 'الخط', 'Font', 'titan', ['titan', 'alfaslab', 'bebas', 'graduate', 'abril', 'lalezar']),
-        rng('size', 'ارتفاع السطر الأول (مم)', 'Line 1 height (mm)', 24, 14, 48),
+        rng('size', 'حجم الاسم (مم) — ارتفاع الميدالية مع إطارها', 'Name size (mm) — the badge height with its frame', 24, 14, 48),
         rng('tilt', 'الميلان (درجة)', 'Tilt (degrees)', 0, -15, 15),
         sel('align', 'محاذاة السطر الثاني والنجوم', 'Align line 2 and the stars', 'c', [['c', 'وسط', 'Centre'], ['l', 'يسار', 'Left'], ['r', 'يمين', 'Right']])),
       tab('النجوم', 'Stars',
@@ -930,11 +931,13 @@ const PLATE_KITS = {
         rng('shadow', 'ظل الإطار (مم)', 'Frame shadow (mm)', 1.3, 0, 4, 0.1),
         rng('bt', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 2.4, 1.6, 5, 0.2),
         rng('relief', 'بروز الكتابة (مم)', 'Text relief (mm)', 1.6, 0.8, 3, 0.2)),
-      tab('الألوان', 'Colours', col('c1', 'الإطار', 'Frame', '#111111'), col('c2', 'الظل', 'Shadow', '#6b4f2a'), col('c3', 'الكتابة', 'Text', '#f2f2f2'), col('c4', 'النجوم', 'Stars', '#f4c430')),
+      tab('الألوان', 'Colours', col('c1', 'الإطار', 'Frame', '#16161a'), col('c2', 'الظل', 'Shadow', '#16161a'), col('c3', 'الكتابة', 'Text', '#f4f4f4'), col('c4', 'النجوم', 'Stars', '#ffc21a')),
     ],
     async build(p, S) {
       await S.loadFont(p.font, (p.l1 + p.l2).trim() || 'A');
-      const t1 = fit(S, p.l1, p.font, p.size, 0, { rot: p.tilt }), t2 = fit(S, p.l2, p.font, p.size * 0.55, 0, { rot: p.tilt });
+      // as in the reference: the size is the badge's height with its frame and shadow, and the lettering is narrow
+      const th = Math.max(6, p.size - 2 * p.frame - p.shadow), o = { rot: p.tilt, sx: 0.8 };
+      const t1 = fit(S, p.l1, p.font, th, 0, o), t2 = fit(S, p.l2, p.font, th * 0.55, 0, o);
       if (!t1 && !t2) return [];
       const a = p.tilt * Math.PI / 180, rot = ([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
       const w1 = t1?.w ?? 0, h1 = t1?.h ?? 0, n = p.stars, ss = p.size * 0.5, rowW = n ? n * ss * 1.25 - ss * 0.25 : 0;
@@ -983,7 +986,7 @@ const PLATE_KITS = {
         rng('frame', 'عرض الإطار الداكن (مم)', 'Dark frame width (mm)', 2.4, 1.4, 5, 0.2),
         rng('bt', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 2.4, 1.6, 5, 0.2),
         rng('relief', 'بروز الحروف (مم)', 'Letter relief (mm)', 2, 0.8, 3, 0.1)),
-      tab('الألوان', 'Colours', col('c1', 'الحروف', 'Letters', '#8d8d8d'), col('c2', 'الإطار', 'Frame', '#2b2b2b')),
+      tab('الألوان', 'Colours', col('c1', 'الحروف', 'Letters', '#58c23f'), col('c2', 'الإطار', 'Frame', '#16161a')),
     ],
     build(p, S) {
       const chars = [...p.name.toUpperCase()].filter(ch => PIXEL_FONT[ch] || ch === ' ');
@@ -1031,7 +1034,7 @@ const PLATE_KITS = {
         txt('name', 'الاسم', 'Name', 'عباس', 16),
         font('font', 'الخط', 'Font', 'lalezar', ['ruqaa', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'mada', 'rakkas', 'fredoka', 'baloo', 'lilita', 'chewy', 'titan', 'lemonada', 'baloobh', 'marhey']),
         chk('caps', 'حروف إنجليزية كبيرة', 'Latin capitals', false),
-        rng('size', 'ارتفاع الحروف (مم)', 'Letter height (mm)', 14, 8, 30),
+        rng('size', 'حجم الحروف (مم)', 'Letter size (mm)', 14, 8, 30),
         rng('level', 'تسوية ميل الاسم العربي (لخطوط تطلع أو تنزل مثل الرقعة)', 'Level a sloping Arabic name (fonts like Ruqaa)', 0.8, 0, 1, 0.1),
         rng('drop', 'إنزال آخر حرف في الاسم العربي (مم)', 'Lower the last Arabic letter (mm)', 0, 0, 3, 0.1),
         rng('margin', 'الحد حول الاسم (مم)', 'Border round the name (mm)', 1.8, 0.8, 4, 0.1),
@@ -2750,7 +2753,7 @@ const GROUP_D_KITS = {
       const out = [part('الحروف', 'letters', p.c1, S.merge(geo), 'Letters')];
       if (p.base) {
         // the letters stand on their bottom edge in slots 3 mm deep
-        const bl = total + 14, bw = dep + 12, by = -p.H / 2 - 12 - bw / 2;
+        const bl = total + 4, bw = dep + 12, by = -p.H / 2 - 12 - bw / 2;        // about as long as the name, as in the reference
         const gb = S.grid({ x0: -bl / 2 - 4, y0: by - bw / 2 - 4, x1: bl / 2 + 4, y1: by + bw / 2 + 4 });
         const dirt = S.draw(gb, c => { c.beginPath(); c.roundRect(-bl / 2, by - bw / 2, bl, bw, 5); c.fill(); });
         const rnd = rand(p.seed * 7919);
@@ -2829,6 +2832,8 @@ const GROUP_D_KITS = {
         const base = S.draw(g, c => { c.rotate(Math.PI / 4); c.beginPath(); c.roundRect(s0, -r, s1 - s0, 2 * r, Math.min(6, r)); c.fill(); });
         out.push(part('القاعدة', 'base', p.c2, S.extrude(base, 0, p.bt)));
       }
+      // the pairs stand along the diagonal; turned 45° the piece lies lengthwise, as in the reference
+      for (const o of out) o.geometry.rotateZ(-Math.PI / 4);
       return out;
     },
   },
@@ -3215,35 +3220,27 @@ const GROUP_D_KITS = {
         font('font', 'الخط', 'Font', 'luckiest', ['luckiest', 'titan', 'chewy', 'lilita', 'bangers', 'fredoka']),
         rng('h', 'ارتفاع الحرف (مم)', 'Letter height (mm)', 14.8, 12, 22, 0.2),
         chk('ring', 'حلقة مفاتيح', 'Keyring loop', true)),
-      tab('الألوان', 'Colours', col('c1', 'القطع', 'Tiles', '#264653'), col('c2', 'الحروف', 'Letters', '#e9c46a')),
+      tab('الألوان', 'Colours', col('c1', 'وجه الحروف', 'Letter faces', '#f4f4f4'), col('c2', 'جسم الحروف', 'Letter bodies', '#d9442b')),
     ],
+    // As in the reference: each letter a solid piece 10 mm thick (its body in one colour, its top in the
+    // other), the letters a little apart, joined low down by a thin strip that bends between them.
     async build(p, S) {
       const chars = [...p.name.toUpperCase()].filter(ch => /[A-Z0-9]/.test(ch)).slice(0, 8);
       if (!chars.length) return [];
       await S.loadFont(p.font, chars.join(''));
-      // tiles s × s, T thick; between tiles a 5 mm gap holds the hinge: knuckle radius T/2,
-      // pin 0.9 mm in a 1.35 mm hole, 0.5 mm clear everywhere else
-      const s = p.h + 4, T = 4, r = T / 2, rp = 0.9, rh = 1.35, gap = 5, pitch = s + gap, n = chars.length;
-      const x0 = i => -(n * pitch - gap) / 2 + i * pitch;
-      const g = S.grid({ x0: x0(0) - 11, y0: -s / 2 - 2, x1: x0(n - 1) + s + 2, y1: s / 2 + 2 });
-      let tiles = S.draw(g, c => chars.forEach((_, i) => { c.beginPath(); c.roundRect(x0(i), -s / 2, s, s, 2.5); c.fill(); }));
-      if (p.ring) { const rx = x0(0) - 4; tiles = S.subtract(S.union(tiles, S.circle(g, rx, 0, 5)), S.circle(g, rx, 0, 2.3)); }
-      const gl = glyphs(S, chars, p.font, p.h, s - 3);
-      const letters = S.draw(g, c => gl.items.forEach((it, i) => it.draw(c, x0(i) + s / 2, -gl.base + it.base)));
-      const geo = [S.extrude(tiles, 0, T)];
-      const lo = (s - 2) * 0.3, y0 = -s / 2 + 1, y1 = s / 2 - 1;
-      for (let i = 0; i < n - 1; i++) {
-        const xh = x0(i) + s + gap / 2, xa = x0(i) + s, xb = x0(i + 1);
-        const gp = S.grid({ x0: xa - 2, y0: -1, x1: xb + 2, y1: T + 1 }, 1100, 30);
-        const knuckle = S.union(S.circle(gp, xh, r, r), S.draw(gp, c => c.fillRect(xa - 1, 0, xh - xa + 1, T)));
-        const middle = S.subtract(S.union(S.circle(gp, xh, r, r), S.draw(gp, c => c.fillRect(xh, 0, xb + 1 - xh, T))), S.circle(gp, xh, r, rh));
-        geo.push(alongY(S, knuckle, y0, y0 + lo), alongY(S, knuckle, y1 - lo, y1),
-          alongY(S, S.circle(gp, xh, r, rp), y0 + lo / 2, y1 - lo / 2),
-          alongY(S, middle, y0 + lo + 0.5, y1 - lo - 0.5));
-      }
+      const T = 10, top = 1, gap = 1.2, strip = { w: 1, h: 3 };
+      const gl = glyphs(S, chars, p.font, p.h), xs = [];
+      let x = 0;
+      for (const it of gl.items) { xs.push(x + it.w / 2); x += it.w + gap; }
+      const shift = (x - gap) / 2, cx = xs.map(v => v - shift), x0 = -shift, x1 = x - gap - shift;
+      const ys = -gl.base - p.h / 2 + p.h * 0.3, rr = 5, rx = x0 - rr + 1.5;
+      const g = S.grid({ x0: (p.ring ? rx - rr : x0) - 3, y0: -p.h, x1: x1 + 3, y1: p.h });
+      let faces = S.draw(g, c => gl.items.forEach((it, i) => it.draw(c, cx[i], -gl.base + it.base)));
+      if (p.ring) faces = S.subtract(S.union(faces, S.circle(g, rx, ys + 2, rr)), S.circle(g, rx, ys + 2, 2.3));
+      const band = S.draw(g, c => c.fillRect(p.ring ? rx : cx[0], ys - strip.w / 2, (p.ring ? cx.at(-1) - rx : cx.at(-1) - cx[0]), strip.w));
       return [
-        part('القطع والمفاصل', 'tiles', p.c1, S.merge(geo)),
-        part('الحروف', 'letters', p.c2, S.extrude(letters, T - SEAM, T + 1)),
+        part('جسم الحروف', 'bodies', p.c2, S.merge([S.extrude(faces, 0, T - top, p.foot ?? 0), S.extrude(S.subtract(band, faces), 0, strip.h)])),
+        part('وجه الحروف', 'faces', p.c1, S.extrude(faces, T - top - SEAM, T)),
       ];
     },
   },
@@ -3572,7 +3569,7 @@ export const KITS = {
       if (p.auto && A0 && E) {
         const { W, H, k, ox, oy } = gA, Ec = covOf(S.draw(gA, c => E.draw(c, 0, ey))), Ac = covOf(A0), Ep = [];
         for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (Ec[r * W + i] >= 0.5) Ep.push(i, r);
-        const need = Math.max(40 * k * k, Ep.length / 2 * 0.1);
+        const need = Math.max(40 * k * k, Ep.length / 2 * 0.06);
         const overlap = (dx, dr) => { let s = 0; for (let j = 0; j < Ep.length; j += 2) { const i = Ep[j] + dx, r = Ep[j + 1] - dr; if (i >= 0 && i < W && r >= 0 && r < H && Ac[r * W + i] >= 0.5) s++; } return s; };
         const P0 = []; for (let r = 0; r < H; r += 3) for (let i = 0; i < W; i += 3) if (Ac[r * W + i] >= 0.5) P0.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
         let best = -Infinity, lift = 0;
@@ -3582,7 +3579,11 @@ export const KITS = {
           const start = side < 0 ? ab.x0 - E.w / 2 : ab.x1 + E.w / 2;
           let x = null, up = 0;
           for (; up < ab.y1 - ab.y0 && x === null; up += 3) {
-            for (let m = 0; m < E.w; m++) { const t = start - side * m; if (overlap(Math.round(t * k), Math.round(up * k)) >= need) { x = t; break; } }
+            // as in the reference, about a fifth of the English reaches past the end of the Arabic and the rest
+            // stands in front of it; further in (or, failing that, further out) until it overlaps enough to join
+            const m0 = Math.round(E.w * 0.8), ok = m => overlap(Math.round((start - side * m) * k), Math.round(up * k)) >= need;
+            for (let m = m0; m < E.w * 1.2 && x === null; m++) if (ok(m)) x = start - side * m;
+            for (let m = m0 - 1; m >= 0 && x === null; m--) if (ok(m)) x = start - side * m;
           }
           if (x === null) continue;
           up -= 3;
@@ -3688,7 +3689,7 @@ export const KITS = {
         font('lfont', 'خط الحرف', 'Letter font', 'fredoka', ['lemonada', 'fredoka', 'lilita', 'titan', 'luckiest', 'bungee', 'bebas', 'anton', 'righteous', 'russo', 'chewy', 'bangers', 'poppins', 'rubik', 'baloo', 'shrikhand', 'lobster2', 'lobster', 'pacifico', 'marker', 'blackops', 'abril', 'playfair', 'cinzel', 'rakkas', 'lalezar', 'cairo', 'changa', 'kufam', 'baloobh', 'marhey', 'ruqaa', 'reemkufi', 'mada']),
         txt('name', 'الاسم (بارز فوق الحرف)', 'Name (raised across the letter)', 'ماريا'),
         font('nfont', 'خط الاسم', 'Name font', 'ruqaa', ['pacifico', 'lobster', 'kaushan', 'dancing', 'yellowtail', 'shrikhand', 'ruqaa', 'rakkas', 'lemonada', 'marhey', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'mada', 'fredoka', 'lilita', 'titan', 'luckiest', 'bungee', 'bebas', 'anton', 'righteous', 'russo', 'chewy', 'bangers', 'poppins', 'rubik', 'baloo', 'lobster2', 'marker', 'blackops', 'abril', 'playfair', 'cinzel', 'changa', 'kufam', 'baloobh']),
-        rng('H', 'ارتفاع الحرف (مم)', 'Letter height (mm)', 190, 60, 210, 2),
+        rng('H', 'ارتفاع الحرف (مم) — العرض = 1.2 × الارتفاع', 'Letter height (mm) — width = 1.2 × height', 190, 60, 210, 2),
         rng('D', 'سماكة الحرف (مم)', 'Letter depth (mm)', 14, 6, 20),
         rng('rim', 'سمك حافة الحرف (مم)', 'Letter rim width (mm)', 6, 3, 12, 0.5),
         rng('rc', 'نعومة زوايا الحرف (مم)', 'Letter corner rounding (mm)', 5, 1, 9, 0.5),
@@ -3700,7 +3701,8 @@ export const KITS = {
     ],
     async build(p, S) {
       await Promise.all([S.loadFont(p.lfont, p.letter), S.loadFont(p.nfont, p.name || 'A')]);
-      const L = S.textItem(p.letter, p.lfont, { height: p.H });
+      // as in the reference, the letter is stretched to 1.2 × its height in width
+      const L0 = S.textItem(p.letter, p.lfont, { height: p.H }), L = S.textItem(p.letter, p.lfont, { height: p.H, sx: 1.2 * p.H / L0.w });
       const name = p.name.trim();
       const N = name ? S.textItem(name, p.nfont, { width: L.w * p.ns }) : null;
       const pad = 3 + p.nb + p.ol;
