@@ -37,7 +37,7 @@ Shared: 21 plate outlines and 17 symbols (the original offers 26 symbols; ours a
 | 20 | Round ornament | — (the pattern is our own rosette, three densities) |
 | 26 | Game-style badge | — |
 | 27 | Block-letter keychain | — (our own 5×7 block alphabet; cracks are random grooves seeded by the name) |
-| 28 | Charger cable tag | The original is two pieces (a base and a cap that clamps the cable, with an exploded view); ours is one piece that the cable snaps into. Built: level a sloping Arabic name, lower the last Arabic letter |
+| 28 | Charger cable tag | — (built as the original: two pieces that slide together round the cable with a 30° dovetail and a round channel, printed without supports; gap between the pieces, extra cap thickness, exploded view. Also: level a sloping Arabic name, lower the last Arabic letter) |
 | 31 | Eid card | The five "Eid Mubarak" styles are five fonts. Built: automatic diacritics for about 80 common names (a name typed with its own marks is kept) |
 
 ### Group C: QR plaque and car-plate keychain

@@ -126,8 +126,8 @@ async function nameTag(S, o) {
   const gap = 1.5 + grow, sides = symS ? (o.where === 'both' ? [-1, 1] : [1]) : [];
   const halfW = N.w / 2 + (symS ? gap + symS : 0), halfH = Math.max(N.h, symS) / 2;
   const lettersOnly = o.body === 'letters' && !o.clip, margin = (lettersOnly ? o.link : o.margin) + puff, clip = o.clip;
-  const R = clip ? clip.d / 2 + clip.fit + 1.6 : o.hr + o.wall, hole = clip ? clip.d / 2 + clip.fit : o.hr;
-  const where = clip ? 'left' : o.ring;
+  const R = clip ? 0 : o.hr + o.wall, hole = o.hr;
+  const where = clip ? 'none' : o.ring;
   const rc = where === 'none' ? null : where === 'top' ? [0, halfH + grow + margin + R * 0.55]
     : [(where === 'right' ? 1 : -1) * (halfW + grow + margin + R * 0.55), 0];
   const ex = halfW + grow + margin + 2 * R + 3, ey = halfH + grow + margin + 2 * R + 3 + drop;
@@ -159,23 +159,64 @@ async function nameTag(S, o) {
   let Tf = S.draw(g, drawName);
   if (grow) Tf = S.offset(Tf, grow);
   if (symS) Tf = S.union(Tf, S.symbol(g, o.sym, sides.map(s => [s * (N.w / 2 + gap + symS / 2), 0]), symS));
-  let base = S.close(S.offset(Tf, margin), 1.5), ringF = null;
+  let base = S.close(S.offset(Tf, margin), 1.5);
   // a bar along the middle of the name keeps separate letters and dots joined
   if (lettersOnly && o.bar) base = S.union(base, sq(S, g, 0, 0, N.w, Math.max(1.4, o.size * 0.12)));
+  if (clip) return cablePieces(S, o, g, Tf, base, halfH + grow + margin);
   if (rc) {
-    const slot = clip && sq(S, g, rc[0] - R / 2 - 0.5, rc[1], R + 1, clip.d * 0.8);   // the cable snaps in through it
-    const cut = f => { f = S.subtract(f, S.circle(g, rc[0], rc[1], hole)); return slot ? S.subtract(f, slot) : f; };
-    ringF = cut(S.circle(g, rc[0], rc[1], R));
-    base = cut(S.union(base, S.circle(g, rc[0], rc[1], R)));
+    base = S.subtract(S.union(base, S.circle(g, rc[0], rc[1], R)), S.circle(g, rc[0], rc[1], hole));
   }
   const T = o.T, top = T + o.relief * (o.style === 'puffy' ? 1.6 : 1);
-  const clipGeo = clip && ringF ? S.extrude(ringF, T - SEAM, T + clip.cap + o.relief) : null;
   if (o.style === 'sticker') {
-    return [part(o.labels[0], 'base', o.c1, S.merge([S.extrude(S.subtract(base, Tf), 0, T, o.foot), clipGeo])),
+    return [part(o.labels[0], 'base', o.c1, S.extrude(S.subtract(base, Tf), 0, T, o.foot)),
       part(o.labels[1], 'name', o.c2, S.extrude(Tf, 0, T, o.foot))].filter(Boolean);
   }
-  return [part(o.labels[0], 'base', o.c1, S.merge([S.extrude(base, 0, T, o.foot), clipGeo])),
+  return [part(o.labels[0], 'base', o.c1, S.extrude(base, 0, T, o.foot)),
     part(o.labels[1], 'name', o.c2, S.extrude(Tf, T - SEAM, top))].filter(Boolean);
+}
+
+// «نيم تاج للشاحن»: two pieces that slide together round the cable, printed without supports.
+// The base is a plate in the tag's outline with a rail along its length: the rail's sides flare
+// outward 30° (a dovetail) and its top holds the lower half of a round channel for the cable.
+// The cap has the matching slot and the upper half of the channel, and the name on top.
+// Both are built in 0.2 mm steps, one print layer each. halfY: how far the outline reaches from y = 0.
+function cablePieces(S, o, g, Tf, outline, halfY) {
+  const { d, fit, cap } = o.clip, T = o.T, step = 0.2;
+  const rc = d / 2 + 0.1, wall = 1.4, wt = 2 * rc + 2 * wall, hr = rc + 0.6;
+  const wb = wt - 2 * hr * Math.tan(Math.PI / 6), zc = T + hr;             // zc: the cable's centre line
+  const band = w => (w > 0 ? S.draw(g, c => c.fillRect(-1e4, -w / 2, 2e4, w)) : null);
+  const railW = z => wb + (wt - wb) * (z - T) / hr;
+  const inner = S.offset(outline, -0.8);
+  const baseGeo = [S.extrude(outline, 0, T, o.foot)];
+  for (let z = T; z < zc - 1e-6; z += step) {
+    const z1 = Math.min(zc, z + step), zm = (z + z1) / 2;
+    let f = S.intersect(inner, band(railW(zm)));
+    if (zm > zc - rc) f = S.subtract(f, band(2 * Math.sqrt(rc * rc - (zc - zm) ** 2)));
+    baseGeo.push(S.extrude(f, z - SEAM, z1));
+  }
+  // the cap, as assembled: it rests `fit` above the base plate, its slot `fit` wider all round
+  const zb = T + fit, ceil = zc + rc + fit, ztop = ceil + cap + 0.8, sticker = o.style === 'sticker';
+  const capGeo = [];
+  for (let z = zb; z < ceil - 1e-6; z += step) {
+    const z1 = Math.min(ceil, z + step), zm = (z + z1) / 2;
+    const w = zm < zc ? railW(zm) + 2 * fit : 2 * Math.sqrt(Math.max(0, (rc + fit) ** 2 - (zm - zc) ** 2));
+    const f = w > 0 ? S.subtract(outline, band(w)) : outline;
+    capGeo.push(S.extrude(f, z === zb ? z : z - SEAM, z1));
+  }
+  const inlay = sticker ? 0.6 : 0;
+  capGeo.push(S.extrude(outline, ceil - SEAM, ztop - inlay));
+  if (sticker) capGeo.push(S.extrude(S.subtract(outline, Tf), ztop - inlay - SEAM, ztop));
+  const nameF = S.intersect(Tf, outline);
+  const nameGeo = sticker ? S.extrude(nameF, ztop - inlay, ztop)
+    : S.extrude(nameF, ztop - SEAM, ztop + o.relief * (o.style === 'puffy' ? 1.6 : 1));
+  // laid out for printing: the cap beside the base, slot down on the bed; or lifted over the base to show the fit
+  const [dy, dz] = o.explode ? [0, 12] : [-(2 * halfY + 8), -zb];
+  const capG = S.merge(capGeo)?.translate(0, dy, dz), nameG = nameGeo?.translate(0, dy, dz);
+  return [
+    part(o.labels[0], 'base', o.c1, S.merge(baseGeo), 'Base'),
+    part(o.labels[1], 'cap', o.c1, capG, 'Cap'),
+    part(o.labels[2], 'name', o.c2, nameG, 'Cap'),
+  ].filter(Boolean);
 }
 
 const PHRASES = [['basmala', 'بسم الله الرحمن الرحيم'], ['mashallah', 'ما شاء الله تبارك الله'], ['hamd', 'الحمد لله'],
@@ -698,14 +739,15 @@ const PLATE_KITS = {
         rng('relief', 'بروز الاسم (مم)', 'Name relief (mm)', 0.8, 0.3, 2, 0.1),
         rng('bold', 'تسميك الحروف (مم)', 'Letters bolder by (mm)', 0.2, 0, 1.5, 0.1),
         rng('puff', 'النفخ في الستايل المنفوخ (مم)', 'Puff in the puffy style (mm)', 0.6, 0, 2, 0.1)),
-      tab('السلك والتركيب', 'Cable & fit',
-        rng('d', 'قطر السلك (مم) — قِسه', 'Cable diameter (mm) — measure it', 3.4, 2, 9, 0.1),
-        rng('fit', 'خلوص التركيب (مم)', 'Fit clearance (mm)', 0.1, 0.08, 0.2, 0.01),
-        rng('T', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 1.6, 1.2, 3, 0.1),
-        rng('cap', 'ارتفاع إضافي للمشبك (مم)', 'Extra clip height (mm)', 1.2, 0, 4, 0.1)),
-      tab('الألوان', 'Colours', col('c1', 'القاعدة والمشبك', 'Base and clip', '#1b2a41'), col('c2', 'الاسم', 'Name', '#ffffff')),
+      tab('الكيبل والتركيب', 'Cable & fit',
+        rng('d', 'قطر الكيبل (مم) — قيسه عند الكيبل نفسه', 'Cable diameter (mm) — measure the cable itself', 3.4, 2, 9, 0.1),
+        rng('fit', 'الفراغ بين القطعتين (مم) — 0.10 إلى 0.15 يناسب أغلب الطابعات، زِده لو ضيق', 'Gap between the pieces (mm) — 0.10–0.15 suits most printers; raise it if tight', 0.1, 0.08, 0.2, 0.01),
+        rng('T', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 1.6, 1.4, 5, 0.1),
+        rng('cap', 'زيادة سماكة الغطاء (مم)', 'Extra cap thickness (mm)', 1.2, 0, 3, 0.1)),
+      tab('الألوان', 'Colours', col('c1', 'القاعدة والغطاء', 'Base and cap', '#1b2a41'), col('c2', 'الاسم', 'Name', '#ffffff')),
+      tab('العرض', 'View', chk('explode', 'عرض مفكك (يرفع الغطاء فوق القاعدة للتوضيح)', 'Exploded view (lifts the cap over the base to show the fit)', false)),
     ],
-    build: (p, S) => nameTag(S, { ...p, spacing: 0, foot: 0, clip: { d: p.d, fit: p.fit, cap: p.cap }, labels: ['القاعدة والمشبك', 'الاسم'] }),
+    build: (p, S) => nameTag(S, { ...p, spacing: 0, foot: 0, clip: { d: p.d, fit: p.fit, cap: p.cap }, labels: ['القاعدة', 'الغطاء', 'الاسم'] }),
   },
 
   // «بطاقة العيدية بالاسم»: an Eid card with the name, “Eid Mubarak” and ornaments.
