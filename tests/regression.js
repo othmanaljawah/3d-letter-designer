@@ -432,6 +432,31 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (asks && built && kept && preset) || `asks ${asks}, built ${built} (${$('#dims').textContent}), not stored ${kept}, preset ${preset}`;
   });
+  await T('C20', 'Clicker picture tools: the picture tab shows only for a picture; a picture prints in its own colours with the background removed, or whole', async () => {
+    await pickModel(15);
+    await kitSet('mode', 'letter');
+    const hiddenForLetter = !shownTabs().includes('تعديل الصورة');
+    await kitSet('mode', 'image'); await wait(300);
+    const shownForPicture = shownTabs().includes('تعديل الصورة');
+    // a red disc and a blue square on white
+    const cv = new OffscreenCanvas(200, 120), c = cv.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, 200, 120); c.fillStyle = '#d62828'; c.beginPath(); c.arc(55, 60, 40, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#1d4ed8'; c.fillRect(110, 20, 80, 80);
+    const file = new File([await cv.convertToBlob({ type: 'image/png' })], 'two.png', { type: 'image/png' });
+    const input = $('[data-kit] [data-k="pic"]'), dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+    input.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); await kitReady();
+    const blob = await press('#exp'); if (!blob) return 'no file produced';
+    const { meshes } = await parse3MF(blob);
+    const colours = meshes.filter(m => /^لون/.test(m.name)).length;
+    await kitSet('keepAll', true);
+    const whole = /5 أجزاء|5 parts/.test($('#dims').textContent);           // the white background is a colour too
+    await kitSet('keepAll', false); await kitSet('picMode', 'dark');
+    const oneColour = /3 أجزاء|3 parts/.test($('#dims').textContent);
+    await kitSet('picMode', 'colors'); await kitSet('mode', 'letter');
+    await pickModel(DEF);
+    return (hiddenForLetter && shownForPicture && colours === 2 && whole && oneColour) ||
+      `tab hidden ${hiddenForLetter}, shown ${shownForPicture}, colours ${colours} (${meshes.map(m => m.name)}), whole ${whole}, one colour ${oneColour}`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;

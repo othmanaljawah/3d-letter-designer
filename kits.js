@@ -17,6 +17,7 @@ const letter = (k, ar, en, def) => ({ k, type: 'letter', label: [ar, en], def })
 const chk = (k, ar, en, def) => ({ k, type: 'chk', label: [ar, en], def });
 const col = (k, ar, en, def) => ({ k, type: 'color', label: [ar, en], def });
 const tab = (ar, en, ...c) => ({ t: [ar, en], c });
+const tabIf = (when, ar, en, ...c) => ({ ...tab(ar, en, ...c), when });   // a tab shown only while `when` holds
 
 const SCRIPT = ['pacifico', 'lobster', 'kaushan', 'dancing', 'ruqaa', 'rakkas', 'lemonada', 'marhey'];
 const ARABIC = ['ruqaa', 'rakkas', 'lalezar', 'reemkufi', 'amiri', 'cairo', 'elmessiri', 'marhey', 'tajawal'];
@@ -1383,6 +1384,159 @@ const img = (k, ar, en) => ({ k, type: 'img', label: [ar, en], def: '' });
 const PIC_MODES = [['dark', 'الأجزاء الداكنة', 'The dark parts'], ['light', 'الأجزاء الفاتحة', 'The light parts'], ['alpha', 'كل ما ليس شفافًا', 'Everything not transparent']];
 const picField = (S, g, pic, cx, cy, w, mode, level = 50, rot = 0) => S.image(g, pic, cx, cy, w, { mode: mode === 'alpha' ? 'alpha' : 'dark', invert: mode === 'light', level: level / 100, rot });
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+
+// ---- a picture made printable in several colours: crop, colour adjustments, background removal,
+// then the colours reduced to a few (k-means) and each one turned into a mask ----
+const PIC_IDS = new WeakMap();
+let picCount = 0;
+const PIC_CACHE = new Map();
+const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const hex2 = v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0');
+export function picLayers(pic, p) {
+  if (!PIC_IDS.has(pic)) PIC_IDS.set(pic, ++picCount);
+  const key = [PIC_IDS.get(pic), p.crop, p.exp, p.con, p.sat, p.bri, p.wb, p.hi, p.sh, p.bgAuto, p.bgSens, p.keepAll, p.colAuto, p.ncol, p.detail, p.smoothE].join('|');
+  if (PIC_CACHE.has(key)) return PIC_CACHE.get(key);
+  // crop to the chosen proportions, centred
+  const ratio = { '1:1': 1, '4:3': 4 / 3, '3:2': 1.5, '16:9': 16 / 9 }[p.crop];
+  let sx = 0, sy = 0, sw = pic.width, sh = pic.height;
+  if (ratio) { if (sw / sh > ratio) { sw = sh * ratio; sx = (pic.width - sw) / 2; } else { sh = sw / ratio; sy = (pic.height - sh) / 2; } }
+  // working size: more detail keeps more pixels (and so smaller features)
+  const res = Math.round(96 + p.detail * 224), sc = res / Math.max(sw, sh);
+  const W = Math.max(8, Math.round(sw * sc)), H = Math.max(8, Math.round(sh * sc)), n = W * H;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(pic, sx, sy, sw, sh, 0, 0, W, H);
+  const d = cx.getImageData(0, 0, W, H).data, rgb = new Float32Array(n * 3), fg = new Uint8Array(n);
+  const warm = 1 - p.wb;                                  // white balance: below 1 is warmer, above 1 cooler
+  for (let i = 0; i < n; i++) {
+    let r = d[i * 4] / 255 * p.exp, g = d[i * 4 + 1] / 255 * p.exp, b = d[i * 4 + 2] / 255 * p.exp;
+    const add = (p.bri - 1) * 0.4;
+    r = (r + add - 0.5) * p.con + 0.5; g = (g + add - 0.5) * p.con + 0.5; b = (b + add - 0.5) * p.con + 0.5;
+    r *= 1 + warm * 0.5; b *= 1 - warm * 0.5;
+    let l = 0.299 * r + 0.587 * g + 0.114 * b;
+    const dl = (p.hi - 1) * smooth01(0.5, 1, l) * 0.5 + (p.sh - 1) * (1 - smooth01(0, 0.5, l)) * 0.5;
+    r += dl; g += dl; b += dl; l += dl;
+    r = l + (r - l) * p.sat; g = l + (g - l) * p.sat; b = l + (b - l) * p.sat;
+    rgb[i * 3] = Math.min(1, Math.max(0, r)); rgb[i * 3 + 1] = Math.min(1, Math.max(0, g)); rgb[i * 3 + 2] = Math.min(1, Math.max(0, b));
+    fg[i] = d[i * 4 + 3] > 127 ? 1 : 0;
+  }
+  const dist = (i, c) => Math.hypot(rgb[i * 3] - c[0], rgb[i * 3 + 1] - c[1], rgb[i * 3 + 2] - c[2]);
+  let bgCol = null;                                       // the removed background's colour, once known
+  // background removal: the colour round the border, removed wherever it appears
+  // (so the holes in letters and rings open up too)
+  if (p.bgAuto && !p.keepAll) {
+    const edge = [];
+    for (let x = 0; x < W; x++) edge.push(x, (H - 1) * W + x);
+    for (let y = 1; y < H - 1; y++) edge.push(y * W, y * W + W - 1);
+    const on = edge.filter(i => fg[i]);
+    if (on.length > edge.length * 0.3) {
+      const med = k => { const v = on.map(i => rgb[i * 3 + k]).sort((a, b) => a - b); return v[v.length >> 1]; };
+      const bg = [med(0), med(1), med(2)], spread = on.reduce((a, i) => a + dist(i, bg), 0) / on.length;
+      const tol = p.bgSens > 0 ? 0.03 + p.bgSens * 0.012 : Math.min(0.3, Math.max(0.08, spread * 2.5 + 0.06));
+      for (let i = 0; i < n; i++) if (fg[i] && dist(i, bg) < tol) fg[i] = 0;
+      bgCol = bg;
+    }
+  }
+  const idx = []; for (let i = 0; i < n; i++) if (fg[i]) idx.push(i);
+  if (idx.length < 20) { PIC_CACHE.set(key, []); return []; }
+  // k-means (k-means++ start, fixed seed so the same picture gives the same colours)
+  const sample = idx.length > 5000 ? idx.filter((_, j) => j % Math.ceil(idx.length / 5000) === 0) : idx;
+  const kmeans = k => {
+    const R = rand(11), cen = [], col = i => [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]];
+    cen.push(col(sample[Math.floor(R() * sample.length)]));
+    while (cen.length < k) {
+      const w = sample.map(i => Math.min(...cen.map(c => dist(i, c))) ** 2), tot = w.reduce((a, b) => a + b, 0);
+      if (!tot) break;
+      let r = R() * tot, j = 0;
+      while ((r -= w[j]) > 0 && j < w.length - 1) j++;
+      cen.push(col(sample[j]));
+    }
+    // err: the worst colour's average mismatch (colours under 1% of the design don't count),
+    // so a small colour hidden inside a big one is not averaged away by a large background
+    let err = 0;
+    for (let it = 0; it < 12; it++) {
+      const acc = cen.map(() => [0, 0, 0, 0, 0]);
+      for (const i of sample) {
+        let b = 0, bd = Infinity;
+        cen.forEach((c, j) => { const dd = dist(i, c); if (dd < bd) { bd = dd; b = j; } });
+        acc[b][0] += rgb[i * 3]; acc[b][1] += rgb[i * 3 + 1]; acc[b][2] += rgb[i * 3 + 2]; acc[b][3]++; acc[b][4] += bd;
+      }
+      acc.forEach((a, j) => { if (a[3]) cen[j] = [a[0] / a[3], a[1] / a[3], a[2] / a[3]]; });
+      err = Math.max(0, ...acc.filter(a => a[3] >= sample.length * 0.01).map(a => a[4] / a[3]));
+    }
+    return { cen, err };
+  };
+  let best = null;
+  if (p.colAuto) for (let k = 2; k <= 8; k++) { best = kmeans(k); if (best.err < 0.09) break; }
+  else best = kmeans(p.ncol);
+  let cen = best.cen;
+  // drop colours that are only a near-copy of another, or a blend along an edge (between two colours,
+  // or between a colour and the removed background): their pixels go to the real colours below
+  const onSeg = (q, a, b) => {
+    const v = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = v[0] ** 2 + v[1] ** 2 + v[2] ** 2;
+    const t = L ? ((q[0] - a[0]) * v[0] + (q[1] - a[1]) * v[1] + (q[2] - a[2]) * v[2]) / L : 0;
+    return t > 0.08 && t < 0.92 && Math.hypot(q[0] - a[0] - t * v[0], q[1] - a[1] - t * v[1], q[2] - a[2] - t * v[2]) < 0.06;
+  };
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (let j = cen.length - 1; j >= 0 && cen.length > 1; j--) {
+    const others = cen.filter((_, k) => k !== j);
+    if (others.some(o => near(o, cen[j]) < 0.1) || (bgCol && others.some(o => onSeg(cen[j], bgCol, o))) ||
+      others.some((a, x) => others.some((b, y) => y > x && onSeg(cen[j], a, b)))) cen.splice(j, 1);
+  }
+  const label = new Int16Array(n).fill(-1);
+  // Each pixel gets its nearest colour. With a removed background, an edge pixel is read as a mix of the
+  // background and one colour: mostly background goes out, otherwise it takes that colour (so the grey rim
+  // of a thin black line on white counts as black, not as the nearest grey-ish colour).
+  const assign = () => {
+    for (const i of idx) {
+      let b = 0, bd = Infinity, bt = 1;
+      cen.forEach((c, j) => {
+        let t = 1, dd;
+        if (bgCol) {
+          const v = [c[0] - bgCol[0], c[1] - bgCol[1], c[2] - bgCol[2]], L = v[0] ** 2 + v[1] ** 2 + v[2] ** 2;
+          t = L ? Math.min(1, Math.max(0, ((rgb[i * 3] - bgCol[0]) * v[0] + (rgb[i * 3 + 1] - bgCol[1]) * v[1] + (rgb[i * 3 + 2] - bgCol[2]) * v[2]) / L)) : 1;
+          dd = dist(i, [bgCol[0] + t * v[0], bgCol[1] + t * v[1], bgCol[2] + t * v[2]]);
+        } else dd = dist(i, c);
+        if (dd < bd) { bd = dd; b = j; bt = t; }
+      });
+      label[i] = bt < 0.45 ? -1 : b;
+    }
+  };
+  assign();
+  // colours covering under 1% of the design (often just blended edge pixels) go to their nearest neighbour
+  const count = () => { const k = cen.map(() => 0); for (const i of idx) if (label[i] >= 0) k[label[i]]++; return k; };
+  let cnt = count();
+  if (cen.length > 1 && cnt.some(v => v < idx.length * 0.01)) { cen = cen.filter((_, j) => cnt[j] >= idx.length * 0.01); assign(); cnt = count(); }
+  // edge smoothing: a few passes of a 3×3 majority vote inside the design
+  for (let pass = Math.round(p.smoothE * 4); pass > 0; pass--) {
+    const next = label.slice();
+    for (const i of idx) {
+      if (label[i] < 0) continue;
+      const x = i % W, y = (i / W) | 0, votes = new Map();
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const l = label[yy * W + xx];
+        if (l >= 0) votes.set(l, (votes.get(l) || 0) + 1);
+      }
+      let b = label[i], bv = 0;
+      for (const [l, v] of votes) if (v > bv) { bv = v; b = l; }
+      next[i] = b;
+    }
+    label.set(next);
+  }
+  cnt = count();
+  const layers = cen.map((c, j) => {
+    const m = document.createElement('canvas'); m.width = W; m.height = H;
+    const mc = m.getContext('2d'), im = mc.createImageData(W, H);
+    for (let i = 0; i < n; i++) if (label[i] === j) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = 255; }
+    mc.putImageData(im, 0, 0);
+    return { mask: m, color: `#${hex2(c[0])}${hex2(c[1])}${hex2(c[2])}`, n: cnt[j] };
+  }).filter(l => l.n).sort((a, b) => b.n - a.n);
+  if (PIC_CACHE.size > 8) PIC_CACHE.delete(PIC_CACHE.keys().next().value);
+  PIC_CACHE.set(key, layers);
+  return layers;
+}
 const ROUNDED = ['fredoka', 'titan', 'lalezar', 'cairo', 'tajawal', 'marhey', 'lemonada'];
 const BLOCKY = ['bebas', 'titan', 'graduate', 'alfaslab', 'fredoka', 'cairo'];
 const ICONS = [['phone', 'هاتف', 'Phone'], ['chat', 'محادثة', 'Chat'], ['globe', 'موقع إلكتروني', 'Website'], ['mail', 'بريد', 'Mail'],
@@ -1639,10 +1793,23 @@ const GROUP_D_KITS = {
         { ...font('font', 'الخط', 'Font', 'titan', ALL_FONTS), when: isMode('letter', 'word') },
         { ...sel('sym', 'الرمز', 'Symbol', 'heart', ICONS.concat(SYMBOLS.slice(1).filter(s => !ICONS.some(i => i[0] === s[0])))), when: isMode('symbol') },
         { ...img('pic', 'الصورة (PNG أو JPG)', 'Picture (PNG or JPG)'), when: isMode('image') },
-        { ...sel('picMode', 'ما يُطبع من الصورة', 'Which parts of the picture', 'dark', PIC_MODES), when: isMode('image') },
-        { ...rng('level', 'حد الداكن %', 'Dark threshold %', 50, 10, 90), when: p => p.mode === 'image' && p.picMode !== 'alpha' },
+        { ...sel('picMode', 'ما يُطبع من الصورة', 'Which parts of the picture', 'colors', [['colors', 'الصورة بألوانها (عدة ألوان)', 'The picture in its colours (several colours)'], ...PIC_MODES]), when: isMode('image') },
+        { ...chk('bgAuto', 'شيل الخلفية تلقائياً', 'Remove the background automatically', true), when: p => p.mode === 'image' && p.picMode === 'colors' && !p.keepAll },
+        { ...rng('bgSens', 'حساسية إزالة الخلفية — 0 = تلقائي (زِدها لو بقي شيء من الخلفية، نقّصها لو انحذف لون فاتح)', 'Background removal strength — 0 = automatic (raise it if some background is left, lower it if a light colour went)', 0, 0, 30), when: p => p.mode === 'image' && p.picMode === 'colors' && p.bgAuto && !p.keepAll },
+        { ...chk('keepAll', 'خلّ الصورة كاملة بخلفيتها', 'Keep the whole picture with its background', false), when: p => p.mode === 'image' && p.picMode === 'colors' },
+        { ...rng('level', 'حد الداكن %', 'Dark threshold %', 50, 10, 90), when: p => p.mode === 'image' && (p.picMode === 'dark' || p.picMode === 'light') },
         rng('bold', 'تسميك التصميم (مم)', 'Design bolder by (mm)', 0.3, 0, 1.5, 0.1),
+        rng('outl', 'إطار حول التصميم مثل الستيكر (مم) — 0 = بدون', 'Sticker-style outline round the design (mm) — 0 = none', 0, 0, 4, 0.1),
         rng('rot', 'تدوير (°)', 'Rotate (°)', 0, -180, 180, 5)),
+      tabIf(isMode('image'), 'تعديل الصورة', 'Edit picture',
+        sel('crop', 'القص', 'Crop', 'none', [['none', 'بدون قص', 'No crop'], ['1:1', 'مربع 1:1', 'Square 1:1'], ['4:3', '4:3', '4:3'], ['3:2', '3:2', '3:2'], ['16:9', '16:9', '16:9']]),
+        rng('exp', 'التعريض', 'Exposure', 1, 0.5, 1.5, 0.05),
+        rng('con', 'التباين', 'Contrast', 1, 0.5, 1.5, 0.05),
+        rng('sat', 'تشبّع الألوان', 'Saturation', 1, 0, 2, 0.05),
+        rng('bri', 'السطوع', 'Brightness', 1, 0.5, 1.5, 0.05),
+        rng('wb', 'توازن الأبيض (دافئ ↔ بارد)', 'White balance (warm ↔ cool)', 1, 0.7, 1.3, 0.02),
+        rng('hi', 'الإضاءات العالية', 'Highlights', 1, 0.5, 1.5, 0.05),
+        rng('sh', 'الظلال', 'Shadows', 1, 0.5, 1.5, 0.05)),
       tab('الشكل والمقاس', 'Shape & size',
         sel('shape', 'شكل الزر', 'Button shape', 'circle', [['outline', 'يتبع التصميم', 'Follows the design'], ['circle', 'دائرة', 'Circle'], ['square', 'مربع', 'Square'], ['hexagon', 'سداسي', 'Hexagon'], ['heart', 'قلب', 'Heart'], ['star', 'نجمة', 'Star'], ['oval', 'بيضة', 'Egg']]),
         rng('size', 'مقاس التصميم (مم)', 'Design size (mm)', 26, 14, 60),
@@ -1651,13 +1818,20 @@ const GROUP_D_KITS = {
       tab('المفتاح والحلقة', 'Switch & keyring',
         rng('clr', 'خلوص ساق الزر (مم)', 'Stem clearance (mm)', 0.05, 0, 0.2, 0.01),
         chk('ring', 'حلقة مفاتيح في العلبة', 'Keyring loop on the housing', true)),
-      tab('الألوان', 'Colours', col('c1', 'العلبة', 'Housing', '#222222'), col('c2', 'الزر', 'Button', '#ffffff'), col('c3', 'التصميم', 'Design', '#e63946')),
+      tab('الألوان', 'Colours',
+        { ...chk('colAuto', 'عدد ألوان الصورة تلقائي (حسب صورتك)', 'Number of picture colours: automatic (from your picture)', true), when: p => p.mode === 'image' && p.picMode === 'colors' },
+        { ...rng('ncol', 'عدد الألوان', 'Number of colours', 4, 2, 12), when: p => p.mode === 'image' && p.picMode === 'colors' && !p.colAuto },
+        { ...rng('detail', 'حفظ التفاصيل الصغيرة (عيون، خطوط رفيعة، كتابة صغيرة) — زِدها لو اختفى شيء', 'Keep small details (eyes, thin lines, small text) — raise it if something is lost', 0.85, 0, 1, 0.05), when: p => p.mode === 'image' && p.picMode === 'colors' },
+        { ...rng('smoothE', 'تنعيم الحواف', 'Edge smoothing', 0.15, 0, 1, 0.05), when: p => p.mode === 'image' && p.picMode === 'colors' },
+        col('c1', 'العلبة', 'Housing', '#222222'), col('c2', 'الزر', 'Button', '#ffffff'),
+        { ...col('c3', 'التصميم', 'Design', '#e63946'), when: p => !(p.mode === 'image' && p.picMode === 'colors') },
+        { ...col('c4', 'الإطار حول التصميم', 'Outline round the design', '#f7f7f5'), when: p => p.outl > 0 }),
       PRINT_TAB,
     ],
     async build(p, S) {
       const s = p.size, rot = p.rot * Math.PI / 180, R = Math.max(10.5, (s + 8) / 2);
       const g = S.grid({ x0: -R - 14, y0: -R - 4, x1: R + 14, y1: R + 4 });
-      let design;
+      let design, layers = null;
       if (p.mode === 'letter' || p.mode === 'word') {
         const lines = (p.mode === 'letter' ? p.letter : p.word).split('/').map(x => x.trim()).filter(Boolean);
         if (!lines.length) return [];
@@ -1669,10 +1843,19 @@ const GROUP_D_KITS = {
       else {
         const pic = KIT_IMAGES.get('clicker.pic');
         if (!pic || !p.pic) return Object.assign([], { emptyMsg: 'kit.img.need' });   // nothing to show yet, and why
-        design = picField(S, g, pic, 0, 0, s, p.picMode, p.level, rot);
+        if (p.picMode === 'colors') {
+          // one field per colour; each prints in its own colour
+          const L = picLayers(pic, p);
+          layers = L.map(l => ({ f: S.image(g, l.mask, 0, 0, s, { mode: 'alpha', rot }), color: l.color, area: l.n })).filter(l => !S.isEmpty(l.f));
+          if (!layers.length) return [];
+          design = layers.map(l => l.f).reduce((a, b) => S.union(a, b));
+        } else design = picField(S, g, pic, 0, 0, s, p.picMode, p.level, rot);
         if (S.isEmpty(design)) return [];
       }
+      const inkF = design;                                  // the design before bolding and outline
       if (p.bold) design = S.offset(design, p.bold);
+      const outline = p.outl > 0 ? S.subtract(S.offset(design, p.outl), design) : null;
+      if (outline) design = S.union(design, outline);
       const kind = { circle: 'circle', square: 'squircle', hexagon: 'hexagon', heart: 'heart', star: 'star8', oval: 'oval' }[p.shape];
       const cap = kind ? S.plate(g, kind, 0, 0, s + 8, (s + 8) * (p.shape === 'oval' ? 1.2 : 1))
         : S.round(S.union(S.offset(design, 2.5), S.circle(g, 0, 0, 9)), 1);
@@ -1681,7 +1864,20 @@ const GROUP_D_KITS = {
       const cross = S.draw(g, c => { c.fillRect(-cl / 2, -cw / 2, cl, cw); c.fillRect(-cw / 2, -cl / 2, cw, cl); });
       const stem = S.subtract(S.circle(g, 0, 0, 2.8), cross);
       const capGeo = S.merge([S.extrude(S.subtract(cap, S.offset(cap, -1.6)), 0, skirt + SEAM, p.foot), S.extrude(stem, 0, skirt + SEAM), S.extrude(cap, skirt, capTop)]);
-      const art = S.extrude(S.intersect(design, S.offset(cap, -0.8)), capTop - SEAM, capTop + p.cd);
+      const face = S.offset(cap, -0.8), lift = f => S.extrude(S.intersect(f, face), capTop - SEAM, capTop + p.cd)?.translate(2 * R + 14, 0, 0);
+      // the design in one colour, or one part per picture colour; the outline as its own part
+      // in colour mode each colour grows into the bolding ring round it, smallest colours first
+      // (so thin details keep their own colour and get thicker); colours never overlap
+      if (layers && p.bold) {
+        let rest = S.subtract(S.offset(inkF, p.bold), inkF);
+        for (const l of [...layers].sort((a, b) => a.area - b.area)) {
+          const take = S.intersect(S.offset(l.f, p.bold), rest);
+          l.f = S.union(l.f, take); rest = S.subtract(rest, take);
+        }
+      }
+      const arts = layers ? layers.map((l, i) => part(`لون ${i + 1}`, `color-${i + 1}`, l.color, lift(l.f), 'Button'))
+        : [part('التصميم', 'design', p.c3, lift(outline ? S.subtract(design, outline) : design), 'Button')];
+      if (outline) arts.push(part('الإطار حول التصميم', 'outline', p.c4, lift(outline), 'Button'));
       // housing: switch plate (14 mm square hole, 1.5 mm thick) over a hollow for the switch body and pins
       let house = S.union(S.offset(cap, 0.6), S.draw(g, c => { c.beginPath(); c.roundRect(-10, -10, 20, 20, 3); c.fill(); }));
       let floor = house;
@@ -1695,7 +1891,7 @@ const GROUP_D_KITS = {
       return [
         part('العلبة', 'housing', p.c1, house, 'Housing'),
         part('الزر', 'button', p.c2, capGeo?.translate(dx, 0, 0), 'Button'),
-        part('التصميم', 'design', p.c3, art?.translate(dx, 0, 0), 'Button'),
+        ...arts,
       ].filter(Boolean);
     },
   },

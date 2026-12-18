@@ -329,6 +329,13 @@ async function loadKitImage(kit, c, el) {
 function showWhen() {
   const p = kitState[activeKit];
   for (const c of kitControls(activeKit)) if (c.when) $(`#k-${activeKit}-${c.k}`).closest('label').hidden = !c.when(p);
+  // a whole tab can depend on the settings too (e.g. picture editing only for a picture)
+  KITS[activeKit].tabs.forEach((tb, n) => {
+    if (!tb.when) return;
+    const b = $(`#tabs [data-sec="${activeKit}-${n}"]`), off = !tb.when(p);
+    b.hidden = off;
+    if (off && b.classList.contains('on')) selectTab(tabsNow()[0]);
+  });
 }
 fbody.addEventListener('input', e => {
   const el = e.target;
