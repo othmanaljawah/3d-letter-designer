@@ -38,14 +38,15 @@ window.runSuite = async function runSuite() {
 
   if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
 
-  // Row 5 is «حرف واسم» (the default); rows without a version are not built yet.
+  // Row 5 is «حرف واسم» (the default). Every model is built, so none says «قريبًا» (soon).
   const DEF = 5;
-  await T('F02', 'Model list: one model selected; a not-built model says so and keeps the selection', async () => {
+  await T('F02', 'Model list: every model is built (none says soon); picking one selects only that one', async () => {
     const def = $$('.mb')[DEF];
-    $$('.mb')[1].click(); await wait(30);
-    const soon = /لم يُبنَ|not built/.test($('#toast').textContent) && $$('.mrow')[1].querySelector('.ver.soon');
-    def.click(); await wait(30);
-    const on = $$('.mb.on'); const r = on.length === 1 && on[0] === def && soon ? true : `${on.length} selected, soon notice ${!!soon}`;
+    const noneSoon = !$('.ver.soon') && $$('.mrow .ver').every(v => /^v\d/.test(v.textContent));
+    $$('.mb')[1].click(); await wait(1200);
+    const picked = $$('.mb.on').length === 1 && $$('.mb')[1].classList.contains('on');
+    def.click(); await wait(600);
+    const on = $$('.mb.on'); const r = on.length === 1 && on[0] === def && noneSoon && picked ? true : `${on.length} selected, none soon ${noneSoon}, picked ${picked}`;
     if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
     return r;
   });
@@ -383,8 +384,9 @@ window.runSuite = async function runSuite() {
       let n = 0; for (const v of c.values()) if (v !== 2) n++; return n;
     };
     const bad = [];
-    // [row, parts]: letter-and-name group, the flat-plate group, then QR plaque and car plate
-    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 2], [4, 3], [7, 2], [8, 4], [10, 2], [11, 3], [13, 3], [20, 4], [26, 3], [27, 2], [28, 2], [31, 4], [6, 4], [9, 4]]) {
+    // [row, parts]: letter-and-name group, flat plates, QR plaque and car plate, then group D
+    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 2], [4, 3], [7, 2], [8, 4], [10, 2], [11, 3], [13, 3], [20, 4], [26, 3], [27, 2], [28, 2], [31, 4], [6, 4], [9, 4],
+      [1, 3], [2, 3], [12, 4], [15, 3], [16, 4], [18, 3], [19, 4], [21, 3], [22, 2], [23, 1], [24, 2], [25, 1], [29, 4], [30, 3], [32, 2]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
       const ms = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && ms.push(o));
@@ -411,6 +413,24 @@ window.runSuite = async function runSuite() {
     const long = /أطول|too long/.test(toastText());
     await pickModel(DEF);
     return (codeOk && urlFirst && wifi && preset && long) || `code ${codeOk} (${h}), url ${urlFirst}, wifi ${wifi}, preset ${preset}, long ${long}`;
+  });
+  await T('C19', 'Picture controls: a picture picked in the page shapes the button; without one the model says so; a ready-made vase fills its fields', async () => {
+    await pickModel(15);
+    await kitSet('mode', 'image'); await wait(300);
+    const asks = /صورة|picture/.test(toastText());
+    // a 64 px picture made here: a black ring on white
+    const cv = new OffscreenCanvas(64, 64), c = cv.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, 64, 64); c.strokeStyle = '#000'; c.lineWidth = 8; c.beginPath(); c.arc(32, 32, 20, 0, Math.PI * 2); c.stroke();
+    const file = new File([await cv.convertToBlob({ type: 'image/png' })], 'ring.png', { type: 'image/png' });
+    const input = $('[data-kit] [data-k="pic"]'), dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+    input.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); await kitReady();
+    const built = /3 أجزاء|3 parts/.test($('#dims').textContent) && input.parentElement.querySelector('small').textContent === 'ring.png';
+    const kept = !JSON.stringify(localStorage).includes('data:image');
+    await pickModel(23);
+    await kitSet('preset', 'twisted');
+    const preset = $('[data-kit] [data-k="twist"]').value === '180' && $('[data-kit] [data-k="profile"]').value === 'cylinder';
+    await pickModel(DEF);
+    return (asks && built && kept && preset) || `asks ${asks}, built ${built} (${$('#dims').textContent}), not stored ${kept}, preset ${preset}`;
   });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;

@@ -104,6 +104,7 @@ export function platePath(c, kind, cx, cy, w, h) {
   else { c.scale(w, h); (UNIT_PLATES[kind] ?? UNIT_PLATES.oval)(c); }
   c.restore();
 }
+const cut = (c, fn) => { c.save(); c.globalCompositeOperation = 'destination-out'; c.strokeStyle = '#fff'; fn(); c.restore(); };
 const SYMBOL_PATHS = {
   heart: c => UNIT_PLATES.heart(c),
   star: c => poly(c, starPts(5, 0.5, 0.21)),
@@ -122,11 +123,18 @@ const SYMBOL_PATHS = {
   sparkle: c => { c.beginPath(); c.moveTo(0, 0.5); c.quadraticCurveTo(0.08, 0.08, 0.5, 0); c.quadraticCurveTo(0.08, -0.08, 0, -0.5); c.quadraticCurveTo(-0.08, -0.08, -0.5, 0); c.quadraticCurveTo(-0.08, 0.08, 0, 0.5); c.fill(); },
   house: c => UNIT_PLATES.house(c),
   lantern: c => { poly(c, [[-0.17, 0.28], [0.17, 0.28], [0.3, 0.04], [0.2, -0.34], [-0.2, -0.34], [-0.3, 0.04]]); poly(c, [[-0.11, 0.27], [0.11, 0.27], [0, 0.42]]); disc(c, 0, 0.45, 0.05); rrect(c, 0, -0.4, 0.28, 0.1, 0.03); },
+  // plain icons for buttons (no brand logos)
+  phone: c => { rrect(c, 0, 0, 0.5, 0.92, 0.09); cut(c, () => rrect(c, 0, 0.05, 0.38, 0.62, 0.03)); },
+  mail: c => { rrect(c, 0, 0, 0.92, 0.62, 0.06); cut(c, () => { c.lineWidth = 0.07; c.beginPath(); c.moveTo(-0.42, 0.26); c.lineTo(0, -0.04); c.lineTo(0.42, 0.26); c.stroke(); }); },
+  globe: c => { disc(c, 0, 0, 0.47); cut(c, () => { c.lineWidth = 0.06; c.beginPath(); c.ellipse(0, 0, 0.18, 0.4, 0, 0, Math.PI * 2); c.moveTo(-0.4, 0); c.lineTo(0.4, 0); c.moveTo(-0.33, 0.2); c.lineTo(0.33, 0.2); c.moveTo(-0.33, -0.2); c.lineTo(0.33, -0.2); c.stroke(); }); },
+  chat: c => { ell(c, 0, 0.07, 0.47, 0.36); poly(c, [[-0.3, -0.12], [-0.38, -0.46], [-0.05, -0.24]]); cut(c, () => [-0.2, 0, 0.2].forEach(x => disc(c, x, 0.07, 0.065))); },
+  camera: c => { rrect(c, 0, -0.06, 0.94, 0.62, 0.1); rrect(c, -0.1, 0.28, 0.32, 0.14, 0.04); cut(c, () => disc(c, 0, -0.06, 0.21)); disc(c, 0, -0.06, 0.12); },
+  pin: c => { disc(c, 0, 0.14, 0.32); poly(c, [[-0.28, 0.02], [0.28, 0.02], [0, -0.5]]); cut(c, () => disc(c, 0, 0.14, 0.13)); },
 };
 export const SYMBOL_KEYS = Object.keys(SYMBOL_PATHS);
 // Symbol of size s mm at each [cx, cy] (several at once, all in one field).
-export function symbol(g, kind, places, s) {
-  return draw(g, c => { for (const [cx, cy] of places) { c.save(); c.translate(cx, cy); c.scale(s, s); (SYMBOL_PATHS[kind] ?? SYMBOL_PATHS.star)(c); c.restore(); } });
+export function symbol(g, kind, places, s, rot = 0) {
+  return draw(g, c => { for (const [cx, cy] of places) { c.save(); c.translate(cx, cy); c.rotate(rot); c.scale(s, s); (SYMBOL_PATHS[kind] ?? SYMBOL_PATHS.star)(c); c.restore(); } });
 }
 
 // ---------- grid and distance fields ----------
@@ -336,6 +344,60 @@ export function merge(geos) {
   if (!list.length) return null;
   list.forEach(g => { for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k); });
   const m = mergeGeometries(list, false);
+  m.computeVertexNormals(); m.computeBoundingBox();
+  return m;
+}
+
+// ---------- extra helpers for the models of group D ----------
+// A picture as a field: its dark parts (or, with mode 'alpha', every opaque part), w mm wide,
+// centred on (cx, cy). `level` is the lightness (0–1) below which a pixel counts as dark.
+export function image(g, img, cx, cy, w, { mode = 'dark', level = 0.5, invert = false, rot = 0 } = {}) {
+  const h = w * img.height / img.width;
+  const cv = document.createElement('canvas');
+  cv.width = g.W; cv.height = g.H;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.setTransform(g.k, 0, 0, -g.k, -g.ox * g.k, g.H + g.oy * g.k);
+  c.translate(cx, cy); c.rotate(rot); c.scale(1, -1);
+  c.drawImage(img, -w / 2, -h / 2, w, h);
+  const a = c.getImageData(0, 0, g.W, g.H).data, cov = new Float32Array(g.W * g.H);
+  for (let i = 0; i < cov.length; i++) {
+    const al = a[i * 4 + 3] / 255;
+    if (mode === 'alpha') { cov[i] = al; continue; }
+    const lum = (0.299 * a[i * 4] + 0.587 * a[i * 4 + 1] + 0.114 * a[i * 4 + 2]) / 255;
+    const dark = Math.min(1, Math.max(0, (level - lum) / 0.08 + 0.5));
+    cov[i] = al * (invert ? 1 - dark : dark);
+  }
+  return fromCoverage(g, cov);
+}
+// Value of a field (mm, positive inside) at a point; −1 outside the grid.
+export function sample(a, x, y) {
+  const { W, H, k, ox, oy } = a.g, px = Math.round((x - ox) * k - 0.5), py = Math.round(H - (y - oy) * k - 0.5);
+  return px < 0 || py < 0 || px >= W || py >= H ? -1 : a.f[py * W + px];
+}
+// The stretches of the row at height y that lie inside the field: [[x0, x1], ...] in mm.
+export function runs(a, y) {
+  const { W, H, k, ox, oy } = a.g, row = Math.round(H - (y - oy) * k - 0.5), out = [];
+  if (row < 0 || row >= H) return out;
+  const f = i => a.f[row * W + i], X = i => ox + (i + 0.5) / k;
+  let start = null;
+  for (let i = 0; i <= W; i++) {
+    const inside = i < W && f(i) > 0;
+    if (inside && start === null) start = i === 0 ? X(0) : X(i - 1) + f(i - 1) / (f(i - 1) - f(i)) / k;
+    if (!inside && start !== null) { out.push([start, i === W ? X(W - 1) : X(i - 1) + f(i - 1) / (f(i - 1) - f(i)) / k]); start = null; }
+  }
+  return out;
+}
+// A box from (x0, y0, z0) to (x1, y1, z1), in mm.
+export function boxGeo(x0, x1, y0, y1, z0, z1) {
+  const b = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  b.computeBoundingBox();
+  return b;
+}
+// A closed mesh from flat lists of positions (x, y, z, ...) and triangle indices.
+export function mesh(pos, idx) {
+  const m = new THREE.BufferGeometry();
+  m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  m.setIndex(idx);
   m.computeVertexNormals(); m.computeBoundingBox();
   return m;
 }

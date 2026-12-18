@@ -51,7 +51,31 @@ The QR code is made by our own encoder (`qr.js`: byte mode, UTF-8, versions 1–
 
 The plates are simplified look-alikes for a keychain, not copies of real plates: no national emblems, and the side strip has a plain circle or triangle mark.
 
-Models from group D show "قريبًا" (soon) in the list and say so when picked.
+### Group D: models with their own geometry
+
+New in the engine for this group: pictures traced into shapes (picked in the page, never uploaded or saved; see "Pictures" below), boxes stacked in thin slices (the two-way name), a turned surface built directly as a mesh (the vase), and hinges along the y axis (the hinged keychain).
+
+| # | Model | Not built from the original's controls |
+|---|---|---|
+| 1 | Key-button name keychain | Stem clearance: the keys are one piece with the base, not caps on stems; body decoration (the ribs are on the keys); a fourth colour |
+| 2 | Desk organiser | Explode-letters slider and show-letters switch: the letters are always a separate piece pressed into the front |
+| 12 | Newborn plaque | Big-letter style's stretch, rounding, name width and position, tilt, moon, depth, white rim and cloud; one-piece mode (always a plaque in a slotted base); name width, max height and depth; background margin and offset; small icons by the details; text on the base; minimum base length. English script fonts: 4 of 6 |
+| 15 | Key-button clicker | Flags and emoji; automatic background removal; keep-whole-image; your own font file; icon search; picture editing (crop, exposure, contrast and the rest); several colours from one picture (a picture prints in one colour); chamfers, edge styles, wall shapes and side textures; more than one switch; test-fit piece; keyring position by angle or a hole in the base; switch preview and exploded view |
+| 16 | Name on a spider web | — |
+| 18 | NFC stand | Brand icons (Instagram, WhatsApp, TikTok, X, Facebook, YouTube): replaced by plain icons (phone, chat, website, mail, camera, map pin, …); own picture per button; icon direction; a second logo for the white plate (one logo, inside the circle) |
+| 19 | Letter with moving legs | Hand distance and hand turn. Legs and arms are separate pieces on printed pegs, not print-in-place |
+| 21 | Block-letter name | — (the grass is a jagged outline, not separate blades) |
+| 22 | Name readable both ways | Arabic: Latin letters and digits only, because each letter has to stand on its own |
+| 23 | Design your vase | Tea-light holder type (the candle-holder preset is a short hollow vase) |
+| 24 | Two letters and a heart | — |
+| 25 | Espresso tray | Keep-logo-background (a logo prints its dark, light or opaque parts) |
+| 29 | Wrapped-sweet box | Rim wave; the side name is a flat plate to glue on |
+| 30 | Ramadan countdown | One slice per file: set the day and download again for each of the 30. How the original builds its slices was not visible, so this is our own design: a pointed-arch frame with the Eid phrase inside, and 30 numbered slices that stack in it, one taken out each day |
+| 32 | Articulated name keychain | — |
+
+None of these has been printed. The hinges (0.45 mm round the pin, 0.5 mm elsewhere), the pegs, the switch fit of the clicker and the slots are first guesses that need a test print.
+
+**Pictures.** A picture is read with the browser's own image decoder (`createImageBitmap`) and turned into a shape in the page. It is not sent anywhere and not saved with the design, so after a reload it has to be picked again.
 
 Trademark note: four models are named after brands (a game, a phone grip, keyboard keycaps). The copy must use generic names, such as "block letters", "phone grip disc", "key-button keychain".
 
@@ -254,4 +278,4 @@ Trademark note: four models are named after brands (a game, a phone grip, keyboa
 
 ## The models in this copy today
 
-This copy shows 18 models from its first build. Their names and order don't match the original's 33. All of them use one panel (the "Letter and name" model, no. 5 above); clicking a model only changes that panel's settings. To match the original, each model needs its own tabs and controls, and in most cases its own 3D generator.
+All 33 models have their own tabs, controls and 3D generator (`kits.js`, `shapes.js`, `qr.js`). The "What is built" section above lists, per model, the original's controls that were left out.

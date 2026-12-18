@@ -1,7 +1,7 @@
 // ===== App shell: UI wiring, design state, 3D preview and export =====
 import { t, getLang, setLang } from './i18n.js';
 import { MODELS, DEFAULT_MODEL, COLORS, PRINTERS, DEFAULT_DESIGN, TEMPLATES, FONTS as KIT_FONTS } from './data.js';
-import { KITS, kitDefaults } from './kits.js';
+import { KITS, kitDefaults, KIT_IMAGES } from './kits.js';
 import { LETTER_OK, cleanDesign, loadSettings, saveSettings } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -271,6 +271,11 @@ function controlEl(kit, c, v) {
     lab.className = 'chk';
     input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: v });
     lab.append(input, name);
+  } else if (c.type === 'img') {
+    // the picture stays in this page only: it is not saved with the design
+    input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+    const note = Object.assign(document.createElement('small'), { textContent: v || t('kit.img.none') });
+    lab.append(name, input, note);
   } else if (c.type === 'color') {
     lab.className = 'clr';
     input = Object.assign(document.createElement('input'), { type: 'color', value: v });
@@ -307,6 +312,19 @@ function renderKitPanel(tabIndex = 0) {
   selectTab(tabs[Math.min(Math.max(0, tabIndex), tabs.length - 1)]);
   showWhen();
 }
+// A picture picked in an image control: decoded in the page (no upload anywhere), kept in memory.
+async function loadKitImage(kit, c, el) {
+  const file = el.files[0], note = el.parentElement.querySelector('small');
+  if (!file) return;
+  try {
+    if (file.size > 8e6) throw new Error('too big');
+    KIT_IMAGES.set(`${kit}.${c.k}`, await createImageBitmap(file));
+  } catch { showToast(t('kit.img.bad')); el.value = ''; return; }
+  const v = file.name.slice(0, 60);
+  note.textContent = v;
+  kitState[kit][c.k] = v;
+  kitRebuild();
+}
 // Controls with `when` show only while it holds (e.g. the Wi-Fi fields for a Wi-Fi code).
 function showWhen() {
   const p = kitState[activeKit];
@@ -316,6 +334,7 @@ fbody.addEventListener('input', e => {
   const el = e.target;
   if (!el.dataset.k || !el.closest('[data-kit]')) return;
   const c = kitControls(activeKit).find(x => x.k === el.dataset.k);
+  if (c.type === 'img') { loadKitImage(activeKit, c, el); return; }
   let v = c.type === 'chk' ? el.checked : el.value;
   if (c.type === 'rng') { v = +v; el.previousElementSibling.querySelector('b').textContent = v; }
   if (c.type === 'letter') {
