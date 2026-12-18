@@ -749,7 +749,7 @@ if (!THREE) {
     kitParts.forEach(x => x.geometry.dispose());
     kitGroup.children.slice().forEach(o => { kitGroup.remove(o); o.material.dispose(); });
     kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg;
-    for (const x of parts) kitGroup.add(new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: x.color, roughness: .6, metalness: .05, vertexColors: !!x.geometry.attributes.color })));
+    for (const x of parts) kitGroup.add(new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: x.color, roughness: .6, metalness: .05 })));
     if (kitFitted !== kit && parts.length) { kitFitted = kit; fitKit(); }
     describe();
   }
