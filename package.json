@@ -4,15 +4,19 @@
   "type": "module",
   "description": "Static 3D letter-and-name designer. No build step: open index.html through any static server.",
   "scripts": {
+    "lint": "eslint .",
     "test": "node tests/run.mjs",
     "test:desktop": "node tests/run.mjs --only desktop",
     "test:phone": "node tests/run.mjs --only phone",
     "serve": "node tests/run.mjs --serve"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.19"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
     "playwright-core": "1.66.1"
   }
 }

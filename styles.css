@@ -381,9 +381,12 @@ button { cursor: pointer; }
 .app.wide-rail .mods { grid-template-columns: repeat(3, 1fr); }
 @media (max-width: 800px), (max-height: 520px) { #widelist { display: none; } }
 
-.fly.flash { animation: flyflash 1s ease-out; }
-@keyframes flyflash { from { box-shadow: inset 0 0 0 2px var(--accent); } to { box-shadow: inset 0 0 0 2px transparent; } }
-@media (prefers-reduced-motion: reduce) { .fly.flash { animation: none; } }
+/* nav click feedback: a fading highlight (colour only, no movement, so it stays on with reduced motion) */
+.fly.flash, .rail.flash { animation: navflash 1.2s ease-out; }
+@keyframes navflash {
+  from { box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 28px rgba(59, 191, 168, .35); }
+  to   { box-shadow: inset 0 0 0 3px transparent, inset 0 0 28px transparent; }
+}
 
 .hist { margin: 0 0 8px; padding-inline-start: 18px; font-size: 13px; color: var(--text-2); }
 .hist li { margin-bottom: 2px; overflow-wrap: anywhere; }

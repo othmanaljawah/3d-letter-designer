@@ -1,5 +1,6 @@
 # Runs the regression suite (tests/regression.js) in headless Chrome at a desktop
-# and a phone size, on every push and pull request. Same command as locally: npm test.
+# and a phone size, on every push and pull request, after ESLint. Same commands as
+# locally: npm run lint, npm test.
 name: Tests
 
 on:
@@ -31,5 +32,8 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      # ESLint (eslint.config.js); fails the job on any error
+      - run: npm run lint
 
       - run: npm test

@@ -1,5 +1,5 @@
 // ===== App shell: UI wiring, design state, 3D preview and export =====
-import { t, getLang, setLang, applyI18n } from './i18n.js';
+import { t, getLang, setLang } from './i18n.js';
 import { MODELS, COLORS, PRINTERS, DEFAULT_DESIGN, TEMPLATES } from './data.js';
 import { LETTER_OK, cleanDesign, loadSettings, saveSettings } from './store.js';
 
@@ -141,18 +141,22 @@ function syncLayout() {
 MOBILE.addEventListener('change', syncLayout);
 syncLayout();
 
+// Briefly highlight a panel, so a click on its nav button visibly does something.
+const flash = el => { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
 navModels.addEventListener('click', () => {
-  if (MOBILE.matches) setSheet(!rail.classList.contains('sheet'));   // tap again to close
-  else { setNav('models'); search.focus(); }
+  if (MOBILE.matches) { setSheet(!rail.classList.contains('sheet')); return; }   // tap again to close
+  // desktop: the list is always visible; highlight it, show the chosen model, focus search
+  setNav('models');
+  flash(rail);
+  mods.querySelector('.mb.on')?.scrollIntoView({ block: 'nearest' });
+  search.focus({ preventScroll: true });
 });
 navTools.addEventListener('click', () => {
   if (MOBILE.matches) { setSheet(false); return; }
-  // desktop: the tools panel is always visible; move focus into it
+  // desktop: the tools panel is always visible; highlight it and move focus into it
   setNav('tools');
-  const tab = tabs.find(x => x.classList.contains('on')) || tabs[0];
-  tab.focus();
-  const fly = $('#fly');
-  fly.classList.remove('flash'); void fly.offsetWidth; fly.classList.add('flash');
+  flash($('#fly'));
+  (tabs.find(x => x.classList.contains('on')) || tabs[0]).focus();
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && rail.classList.contains('sheet') && !document.querySelector('dialog[open]')) { setSheet(false); navModels.focus(); }
@@ -621,7 +625,8 @@ if (!THREE) {
     letter = v; fontStyle = style; buildLetter();
     return true;
   }
-  let bodyGeo = null, dotMatrices = [], letterBox = new THREE.Box3();
+  const letterBox = new THREE.Box3();
+  let bodyGeo = null, dotMatrices = [];
   let lastShapes = [], lastXf = { s: 1, dx: 0, dy: 0 };
 
   function fallbackShapes() {
@@ -967,6 +972,8 @@ if (!THREE) {
     } else notes.push(t('dl.noName'));
     if (opts.name === undefined && !fitCheck().fits) notes.push(t('dl.tooBig'));
 
+    // control characters are not allowed in file names, so stripping them is intended
+    // eslint-disable-next-line no-control-regex
     const safe = s => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').replace(/\s+/g, '-').slice(0, 40);
     const base = [getLang() === 'en' ? 'design' : 'تصميم', letter, safe(name)].filter(Boolean).join('-');
     const note = notes.join(' ');

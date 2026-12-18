@@ -9,6 +9,7 @@
 //
 // Options: --only desktop|phone   --headed (show the browser)   --port N
 // Env: BROWSER=chrome|msedge (default: try chrome, then msedge)
+/* global document, window -- only used inside page.evaluate() callbacks, which run in the browser */
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';

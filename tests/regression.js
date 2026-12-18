@@ -338,6 +338,14 @@ window.runSuite = async function runSuite() {
 
   // ---------- C: the controls that used to be placeholders ----------
   const toastText = () => $('#toast').textContent;
+  await T('D01', 'Desktop: النماذج and الأدوات each give visible feedback', async () => {
+    $('#topnav [data-tn=tools]').click(); await wait(30);
+    const toolsOk = $('#fly').classList.contains('flash') && document.activeElement.getAttribute('role') === 'tab';
+    $('#topnav [data-tn=models]').click(); await wait(30);
+    const modelsOk = $('#rail').classList.contains('flash') && document.activeElement === $('#msearch')
+      && $('#topnav [data-tn=models]').classList.contains('on') && getComputedStyle($('#rail')).animationName === 'navflash';
+    return (toolsOk && modelsOk) || `tools ${toolsOk}, models ${modelsOk}`;
+  }, !mobile);
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;
