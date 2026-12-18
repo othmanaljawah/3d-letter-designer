@@ -728,7 +728,7 @@ if (!THREE) {
   kitGroup.scale.setScalar(1 / UNIT_MM);
   kitGroup.visible = false;
   scene.add(kitGroup);
-  let kitParts = [], kitBox = new THREE.Box3(), kitGen = 0, kitBuilding = Promise.resolve(), kitTimer = 0, kitFitted = '';
+  let kitParts = [], kitEmptyMsg, kitBox = new THREE.Box3(), kitGen = 0, kitBuilding = Promise.resolve(), kitTimer = 0, kitFitted = '';
   const insetTarget = new THREE.Vector3(0.6, 1.2, 0);
   let insetR = 8;
   function showKit(on) { group.visible = !on; label.visible = !on; kitGroup.visible = on; }
@@ -748,7 +748,7 @@ if (!THREE) {
     }
     kitParts.forEach(x => x.geometry.dispose());
     kitGroup.children.slice().forEach(o => { kitGroup.remove(o); o.material.dispose(); });
-    kitParts = parts; kitBox = b;
+    kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg;
     for (const x of parts) kitGroup.add(new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: x.color, roughness: .6, metalness: .05 })));
     if (kitFitted !== kit && parts.length) { kitFitted = kit; fitKit(); }
     describe();
@@ -985,7 +985,7 @@ if (!THREE) {
     if (activeKit !== 'letterName') {
       canvas.setAttribute('aria-label', modelName(activeModel));
       const pl = kitPlate();
-      dimsOut.textContent = !kitParts.length ? t('model.empty') : pl.n > 1 ? t('dims.kitApart', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.length, g: pl.n }) : t('dims.kit', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.length });
+      dimsOut.textContent = !kitParts.length ? t(kitEmptyMsg ?? 'model.empty') : pl.n > 1 ? t('dims.kitApart', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.length, g: pl.n }) : t('dims.kit', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.length });
       const f = fitCheck(pl), [bx, by, bz] = f.p.bed;
       fitOut.textContent = t(f.fits ? 'dims.fits' : 'dims.noFitKit', { p: f.p.name, bx, by, bz });
       fitOut.classList.toggle('bad', !f.fits);

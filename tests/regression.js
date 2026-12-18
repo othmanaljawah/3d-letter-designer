@@ -414,10 +414,10 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (codeOk && urlFirst && wifi && preset && long) || `code ${codeOk} (${h}), url ${urlFirst}, wifi ${wifi}, preset ${preset}, long ${long}`;
   });
-  await T('C19', 'Picture controls: a picture picked in the page shapes the button; without one the model says so; a ready-made vase fills its fields', async () => {
+  await T('C19', 'Picture controls: until a picture is picked the clicker preview is empty and says why; a picture picked in the page shapes the button; a ready-made vase fills its fields', async () => {
     await pickModel(15);
     await kitSet('mode', 'image'); await wait(300);
-    const asks = /صورة|picture/.test(toastText());
+    const asks = /صورة|picture/.test($('#dims').textContent);            // the size line says why the preview is empty
     // a 64 px picture made here: a black ring on white
     const cv = new OffscreenCanvas(64, 64), c = cv.getContext('2d');
     c.fillStyle = '#fff'; c.fillRect(0, 0, 64, 64); c.strokeStyle = '#000'; c.lineWidth = 8; c.beginPath(); c.arc(32, 32, 20, 0, Math.PI * 2); c.stroke();

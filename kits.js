@@ -1313,7 +1313,7 @@ const GROUP_D_KITS = {
       } else if (p.mode === 'symbol') design = S.symbol(g, p.sym, [[0, 0]], s, rot);
       else {
         const pic = KIT_IMAGES.get('clicker.pic');
-        if (!pic || !p.pic) throw Object.assign(new Error('no picture'), { kitMsg: 'kit.img.need' });
+        if (!pic || !p.pic) return Object.assign([], { emptyMsg: 'kit.img.need' });   // nothing to show yet, and why
         design = picField(S, g, pic, 0, 0, s, p.picMode, p.level, rot);
         if (S.isEmpty(design)) return [];
       }
