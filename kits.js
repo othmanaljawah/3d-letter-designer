@@ -1978,6 +1978,10 @@ const GROUP_D_KITS = {
         const num = fit(S, String(d).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]), 'cairo', H * 0.24, W * 0.6);
         const mark = S.draw(gs, c => num.draw(c, 0, -H * 0.18));
         const geo = S.merge([lower.clone(), S.extrude(S.subtract(slice, win ? S.union(mark, win) : mark), p.t / 2 - SEAM, p.t)]);
+        // Preview only: the lower half is darker, so the engraved number and window read clearly.
+        // Its top shows only through the engraving. Files take positions only and are unchanged.
+        const nLow = lower.index ? lower.index.count : lower.attributes.position.count, nAll = geo?.attributes.position.count ?? 0;
+        if (geo) geo.setAttribute('color', new geo.attributes.position.constructor(Float32Array.from({ length: nAll * 3 }, (_, j) => (j < nLow * 3 ? 0.4 : 1)), 3));
         // laid out in rows of six beside the frame, day 1 at the top left
         slices.push(part(`الشريحة ${d}`, `slice-${String(d).padStart(2, '0')}`, cSlice,
           geo?.translate(x0 + (i % cols) * (W + 8), ((rows - 1) / 2 - Math.floor(i / cols)) * (H + 8), 0), `Slice ${d}`));
