@@ -1958,12 +1958,15 @@ const GROUP_D_KITS = {
       const eng = p.phrase === 'english', lines = eng ? [p.w1, p.w2].map(x => x.trim()).filter(Boolean) : ['عيد مبارك'], pf = eng ? p.font : p.phrase;
       await Promise.all([S.loadFont(pf, lines.join('') || 'A'), S.loadFont('cairo', '٠١٢٣٤٥٦٧٨٩')]);
       const g = S.grid({ x0: -W / 2 - rim - 2, y0: -H / 2 - rim - 2, x1: W / 2 + rim + 2, y1: H / 2 + rim + 2 });
-      const outer = S.draw(g, c => pointedArch(c, W + 2 * rim + 0.6, H + 2 * rim + 0.6));
-      const pocket = S.draw(g, c => pointedArch(c, W + 0.6, H + 0.6));        // slices fit with 0.3 mm round them
+      // Gap round each slice: 0.3 mm for 1 mm slices, growing 0.5 mm per extra mm of thickness (0.5 mm at 1.4),
+      // because thicker slices of a stack of 30 slide in and out less freely.
+      const clr = 0.3 + 0.5 * (p.t - 1);
+      const outer = S.draw(g, c => pointedArch(c, W + 2 * rim + 2 * clr, H + 2 * rim + 2 * clr));
+      const pocket = S.draw(g, c => pointedArch(c, W + 2 * clr, H + 2 * clr));
       const its = lines.map(l => fit(S, l, pf, H * (eng ? 0.14 : 0.2), W * 0.8));
       const ys = stack(its, 6, -H * 0.05);
       const phrase = S.draw(g, c => its.forEach((it, i) => it?.draw(c, 0, ys[i])));
-      const wallTop = back + 30 * p.t + 0.6;
+      const wallTop = back + 30 * (p.t + 0.03) + 0.6;               // room for slices printed a little thick
       const frame = S.merge([S.extrude(outer, 0, back, p.foot), S.extrude(S.subtract(outer, pocket), back - SEAM, wallTop)]);
       // a slice: the day's number engraved half way, and the arch window engraved above it.
       // The lower half and the window are the same on every slice, so they are made once. Slices get
