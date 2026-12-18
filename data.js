@@ -47,7 +47,7 @@ export const LETTER_OK = /^[A-Za-z0-9\u0621-\u063A\u0641-\u064A\u0660-\u0669]$/;
 // Fonts for the models in kits.js (SIL Open Font License, see vendor/fonts/*-OFL.txt;
 // Chewy is Apache 2.0, see vendor/fonts/chewy-LICENSE.txt),
 // files in vendor/fonts. Drawn on a canvas by shapes.js.
-// v: variable font (any weight). Family names are prefixed so they never clash
+// v: variable font (any weight). extra: a second weight of a font already listed, shown only where a model names it. Family names are prefixed so they never clash
 // with the page's own fonts.
 export const FONTS = {
   tajawal:   { file: 'Tajawal-ExtraBold.ttf', w: 800, ar: 'تجوال — عريض', en: 'Tajawal — bold' },
@@ -71,6 +71,16 @@ export const FONTS = {
   fredoka:   { file: 'Fredoka-Variable.ttf', w: 700, v: true, ar: 'فريدوكا — دائري', en: 'Fredoka — rounded' },
   titan:     { file: 'TitanOne-Regular.ttf', w: 400, ar: 'تايتن — دائري ثقيل', en: 'Titan One — heavy round' },
   bebas:     { file: 'BebasNeue-Regular.ttf', w: 400, ar: 'بيباس — طويل', en: 'Bebas — tall' },
+  barlowc:   { file: 'BarlowCondensed-Bold.ttf', w: 700, ar: 'بارلو — ضيق', en: 'Barlow — condensed' },
+  archivo:   { file: 'Archivo-Variable.ttf', w: 800, v: true, ar: 'أرشيفو — عريض', en: 'Archivo — bold' },
+  roboto:    { file: 'Roboto-Variable.ttf', w: 900, v: true, ar: 'روبوتو — ثقيل', en: 'Roboto — black' },
+  inter:     { file: 'Inter-Variable.ttf', w: 800, v: true, ar: 'إنتر — حديث', en: 'Inter — modern' },
+  kufi:      { file: 'NotoKufiArabic-Variable.ttf', w: 500, v: true, ar: 'نوتو كوفي — خفيف', en: 'Noto Kufi — light' },
+  kufi4:     { file: 'NotoKufiArabic-Variable.ttf', w: 400, v: true, extra: true, ar: 'نوتو كوفي — رفيع', en: 'Noto Kufi — thin' },
+  kufi9:     { file: 'NotoKufiArabic-Variable.ttf', w: 900, v: true, extra: true, ar: 'نوتو كوفي — أعرض', en: 'Noto Kufi — heaviest' },
+  kufi8:     { file: 'NotoKufiArabic-Variable.ttf', w: 800, v: true, extra: true, ar: 'نوتو كوفي — عريض', en: 'Noto Kufi — bold' },
+  plexar:    { file: 'IBMPlexSansArabic-Bold.ttf', w: 700, ar: 'آي بي إم بلكس — واضح', en: 'IBM Plex Arabic — clear' },
+  almarai:   { file: 'Almarai-ExtraBold.ttf', w: 800, ar: 'المراعي — عريض', en: 'Almarai — bold' },
   mada:      { file: 'Mada-Variable.ttf', w: 800, v: true, ar: 'مدى — حديث', en: 'Mada — modern' },
   baloo:     { file: 'Baloo2-Variable.ttf', w: 800, v: true, ar: 'بالو — دائري', en: 'Baloo — round' },
   lilita:    { file: 'LilitaOne-Regular.ttf', w: 400, ar: 'ليليتا — عريض', en: 'Lilita One — bold' },

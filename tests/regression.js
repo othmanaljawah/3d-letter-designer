@@ -562,6 +562,26 @@ window.runSuite = async function runSuite() {
     const same = Math.abs(a.b.x - t.b.x) < 0.2 && Math.abs(a.b.y - t.b.y) < 0.2 && Math.abs(a.b.z - t.b.z) < 0.01;
     return (opts === 9 && t.xml > a.xml * 2 && same && t.ms.length === a.ms.length) || `options ${opts}, file ${a.xml} → ${t.xml}, base ${a.b.x.toFixed(1)}×${a.b.y.toFixed(1)} → ${t.b.x.toFixed(1)}×${t.b.y.toFixed(1)}, parts ${a.ms.length} → ${t.ms.length}`;
   });
+  await T('C27', 'Car plate fonts: the original\'s Latin and Arabic font lists, every new font builds; Arabic digits drawn or from the font', async () => {
+    await pickModel($$('.mrow').findIndex(r => /ميدالية لوحة سيارة/.test(r.textContent)));
+    const opts = k => [...$(`[data-kit] [data-k="${k}"]`).options].map(o => o.value);
+    const lat = opts('latin'), ara = opts('arabic'), want = ['barlowc', 'archivo', 'roboto', 'inter', 'cairo', 'kufi', 'kufi4', 'kufi9', 'kufi8', 'plexar', 'almarai', 'reemkufi'];
+    const listed = want.every(f => lat.includes(f) || ara.includes(f));
+    const defs = $('[data-kit] [data-k="latin"]').value === 'archivo' && $('[data-kit] [data-k="arabic"]').value === 'kufi' && $('[data-kit] [data-k="adig"]').value === 'drawn';
+    const bad = [];
+    for (const [k, list] of [['latin', ['barlowc', 'roboto', 'inter']], ['arabic', ['kufi4', 'kufi9', 'kufi8', 'plexar', 'almarai']]]) {
+      for (const f of list) { await kitSet(k, f); const ms = (await parse3MF(await press('#exp'))).meshes; if (ms.length < 2) bad.push(f); }
+    }
+    await kitSet('latin', 'archivo'); await kitSet('arabic', 'kufi');
+    const drawn = (await parse3MF(await press('#exp'))).xml.length;
+    await kitSet('adig', 'font');
+    const fromFont = (await parse3MF(await press('#exp'))).xml.length;
+    await kitSet('adig', 'drawn');
+    await pickModel(DEF);
+    // the weight-only Noto Kufi entries stay out of other models' font lists
+    const otherOk = !$$('[data-kit] [data-k] option').some(o => o.value === 'kufi4');
+    return (listed && defs && !bad.length && drawn !== fromFont && otherOk) || `listed ${listed}, defaults ${defs}, failed ${bad}, drawn ${drawn} vs font ${fromFont}, other list clean ${otherOk}`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;

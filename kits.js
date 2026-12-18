@@ -102,7 +102,7 @@ async function letterTag(S, o) {
 }
 
 // ===== Group B: flat plates with text and symbols =====
-const ALL_FONTS = Object.keys(FONTS);
+const ALL_FONTS = Object.keys(FONTS).filter(k => !FONTS[k].extra);
 const SYMBOLS = [['none', 'بدون', 'None'], ['heart', 'قلب', 'Heart'], ['star', 'نجمة', 'Star'], ['moon', 'هلال', 'Crescent'],
   ['crescentStar', 'هلال ونجمة', 'Crescent and star'], ['sun', 'شمس', 'Sun'], ['crown', 'تاج', 'Crown'], ['gem', 'جوهرة', 'Gem'],
   ['flower', 'وردة', 'Flower'], ['leaf', 'ورقة شجر', 'Leaf'], ['seedling', 'نبتة', 'Seedling'], ['cloud', 'غيمة', 'Cloud'],
@@ -1066,6 +1066,36 @@ const EMIRATES = [['ad', 'أبوظبي', 'ABU DHABI'], ['dxb', 'دبي', 'DUBAI'
   ['uaq', 'أم القيوين', 'UMM AL QAIWAIN'], ['rak', 'رأس الخيمة', 'RAS AL KHAIMAH'], ['fuj', 'الفجيرة', 'FUJAIRAH']];
 const toLatinDigits = s => s.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '');
 const toArabicDigits = s => s.replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+// Arabic digits drawn as round-ended strokes, wide like a real plate's: each is a list of paths in a
+// unit box (x right, y up, 0…1); 'o' marks an ellipse [cx, cy, rx, ry], 'q' a curve point pair.
+const PLATE_DIGITS = {
+  0: [['d', 0.5, 0.48, 0.13]],
+  1: [[[0.5, 0], [0.5, 1]]],
+  2: [[[0.2, 1], [0.2, 0.82], [0.82, 0.82], [0.82, 1]], [[0.2, 0.82], [0.52, 0]]],
+  3: [[[0.14, 1], [0.14, 0.82], [0.86, 0.82], [0.86, 1]], [[0.5, 0.82], [0.5, 1]], [[0.14, 0.82], [0.48, 0]]],
+  4: [['q', [0.82, 0.98], [0.22, 1.04], [0.3, 0.76], [0.36, 0.55], [0.66, 0.56]], ['q', [0.66, 0.56], [0.12, 0.52], [0.18, 0.22], [0.24, -0.02], [0.86, 0.04]]],
+  5: [['o', 0.5, 0.42, 0.33, 0.42]],
+  6: [[[0.2, 1], [0.76, 1], [0.76, 0]]],
+  7: [[[0.14, 1], [0.5, 0], [0.86, 1]]],
+  8: [[[0.14, 0], [0.5, 1], [0.86, 0]]],
+  9: [['o', 0.44, 0.73, 0.28, 0.27], [[0.72, 0.73], [0.72, 0]]],
+};
+// Strokes digit `d` with its ink h mm tall, centred on (cx, cy); sw is the stroke width.
+function strokeDigit(c, d, cx, cy, h, sw) {
+  const ih = h - sw, iw = ih * 0.72, X = u => cx + (u - 0.5) * iw, Y = v => cy + (v - 0.5) * ih;
+  c.save(); c.strokeStyle = '#fff'; c.lineWidth = sw; c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const path of PLATE_DIGITS[d] ?? []) {
+    c.beginPath();
+    if (path[0] === 'd') { c.arc(X(path[1]), Y(path[2]), path[3] * ih, 0, Math.PI * 2); c.fill(); continue; }
+    if (path[0] === 'o') c.ellipse(X(path[1]), Y(path[2]), path[3] * iw, path[4] * ih, 0, 0, Math.PI * 2);
+    else if (path[0] === 'q') {
+      c.moveTo(X(path[1][0]), Y(path[1][1]));
+      for (let i = 2; i < path.length; i += 2) c.quadraticCurveTo(X(path[i][0]), Y(path[i][1]), X(path[i + 1][0]), Y(path[i + 1][1]));
+    } else path.forEach(([u, v], i) => (i ? c.lineTo(X(u), Y(v)) : c.moveTo(X(u), Y(v))));
+    c.stroke();
+  }
+  c.restore();
+}
 const isCountry = (...c) => p => c.includes(p.country);
 // plate-size presets set the height as a share of the width
 const PLATE_SIZES = { saN: { hp: 46 }, saW: { hp: 36 }, saL: { hp: 24 }, us: { hp: 50 } };
@@ -1252,10 +1282,12 @@ const SPECIAL_KITS = {
         rng('fi', 'بُعد الإطار عن الحافة (مم)', 'Frame inset from the edge (mm)', 0, 0, 5, 0.1),
         chk('double', 'إطار مزدوج (خط داخلي رفيع)', 'Double frame (thin inner line)', false),
         rng('fh', 'ارتفاع الإطار (مم)', 'Frame height (mm)', 1, 0.4, 2, 0.1),
-        font('latin', 'خط الأرقام والحروف الإنجليزية', 'Font for digits and Latin letters', 'bebas', ['bebas', 'cairo', 'graduate', 'alfaslab', 'tajawal', 'titan']),
-        font('arabic', 'الخط العربي', 'Arabic font', 'cairo', ['cairo', 'tajawal', 'reemkufi', 'lalezar', 'amiri', 'elmessiri']),
+        font('latin', 'خط الأرقام والحروف اللاتينية', 'Font for digits and Latin letters', 'archivo', ['barlowc', 'archivo', 'roboto', 'inter', 'cairo', 'bebas', 'graduate', 'alfaslab', 'tajawal', 'titan']),
+        font('arabic', 'خط الأرقام والحروف العربية', 'Font for Arabic digits and letters', 'kufi', ['kufi', 'kufi4', 'kufi9', 'kufi8', 'plexar', 'almarai', 'cairo', 'reemkufi', 'tajawal', 'lalezar', 'amiri', 'elmessiri']),
         { ...sel('order', 'ترتيب الحروف العربية', 'Arabic letter order', 'match', [['match', 'فوق نظيرها الإنجليزي مباشرة', 'Each over its Latin twin'],
           ['mirror', 'معكوس مثل اللوحة الحقيقية', 'Mirrored, as on a real plate']]), when: isCountry('sa') },
+        { ...sel('adig', 'شكل الأرقام العربية (لوحة السعودية)', 'Arabic digit shape (Saudi plate)', 'drawn', [['drawn', 'مرسومة (مستديرة عريضة مثل اللوحة)', 'Drawn (round and wide, as on the plate)'],
+          ['font', 'من الخط', 'From the font']]), when: isCountry('sa') },
         rng('bold', 'تثخين الأرقام والحروف (مم)', 'Digits and letters bolder by (mm)', 0.4, 0, 1.2, 0.1),
         rng('thin', 'تنحيف الأرقام (مم) — يوازنها مع الحروف', 'Digits thinner by (mm) — balances them with the letters', 0.45, 0, 1.6, 0.05)),
       tab('الشريط', 'Side strip',
@@ -1345,7 +1377,12 @@ const SPECIAL_KITS = {
           });
         };
         const digits = num.split(''), nd = Math.max(4, digits.length);
-        cells(inkD, digits.map(toArabicDigits), p.arabic, n0, n1, rows[0], nd);
+        if (p.adig === 'font') cells(inkD, digits.map(toArabicDigits), p.arabic, n0, n1, rows[0], nd);
+        else {
+          // drawn digits: as tall as the font's would be, narrowed to fit their cell
+          const w = (n1 - n0) / nd, h = Math.min(rh * 0.66, w * fill / 0.86), sw = h * 0.15;
+          digits.forEach((d, i) => { const x = n0 + w * ((nd - digits.length) / 2 + i + 0.5); inkD.push(c => strokeDigit(c, d, x, rows[0], h, sw)); });
+        }
         cells(inkD, digits, p.latin, n0, n1, rows[1], nd);
         if (free && !p.sep) {
           put(ink, p.freeAr.trim(), p.arabic, (l0 + l1) / 2, rows[0], (l1 - l0) * fill, rh);
