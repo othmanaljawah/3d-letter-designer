@@ -19,6 +19,25 @@ const col = (k, ar, en, def) => ({ k, type: 'color', label: [ar, en], def });
 const tab = (ar, en, ...c) => ({ t: [ar, en], c });
 const tabIf = (when, ar, en, ...c) => ({ ...tab(ar, en, ...c), when });
 const isPicColors = p => p.mode === 'image' && p.picMode === 'colors';
+// Text over the clicker picture: up to 5 lines, each with its own font, colour, size and place.
+const TEXT_LINE = { t: '', tf: 'lalezar', tc: '#111111', ts: 14, tv: 85, th: 50 };
+const textLine = i => {
+  const n = i + 1, on = p => p.ntext > i;
+  return [
+    { ...txt(`t${n}`, `نص ${n}`, `Text ${n}`, '', 30), when: on },
+    { ...font(`tf${n}`, 'خطه', 'Its font', 'lalezar', ALL_FONTS), when: on },
+    { ...col(`tc${n}`, 'لونه', 'Its colour', '#111111'), when: on },
+    { ...rng(`ts${n}`, 'الحجم (% من التصميم)', 'Size (% of the design)', 14, 4, 60), when: on },
+    { ...rng(`tv${n}`, 'مكانه رأسياً % (0 = فوق)', 'Up–down place % (0 = top)', 85, 0, 100), when: on },
+    { ...rng(`th${n}`, 'مكانه أفقياً % (0 = يسار)', 'Left–right place % (0 = left)', 50, 0, 100), when: on },
+    // removing a line moves the ones after it up
+    { ...btn(`tdel${n}`, `حذف نص ${n}`, `Remove text ${n}`, q => {
+      const out = { ntext: Math.max(0, q.ntext - 1) };
+      for (let j = n; j <= 5; j++) for (const k of Object.keys(TEXT_LINE)) out[`${k}${j}`] = j < 5 ? q[`${k}${j + 1}`] : TEXT_LINE[k];
+      return out;
+    }), when: on },
+  ];
+};
 const PC_CLEAR = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`pc${i + 1}`, '']));   // a tab shown only while `when` holds
 
 const SCRIPT = ['pacifico', 'lobster', 'kaushan', 'dancing', 'ruqaa', 'rakkas', 'lemonada', 'marhey'];
@@ -1945,6 +1964,8 @@ const GROUP_D_KITS = {
         rng('outl', 'إطار حول التصميم مثل الستيكر (مم) — 0 = بدون', 'Sticker-style outline round the design (mm) — 0 = none', 0, 0, 4, 0.1),
         rng('rot', 'تدوير (°)', 'Rotate (°)', 0, -180, 180, 5)),
       tabIf(isMode('image'), 'تعديل الصورة', 'Edit picture',
+        ...[0, 1, 2, 3, 4].flatMap(textLine),
+        { ...btn('ntext', 'إضافة نص فوق الصورة (حتى 5 أسطر)', 'Add text over the picture (up to 5 lines)', q => ({ ntext: Math.min(5, q.ntext + 1) })), def: 0, max: 5, when: p => p.ntext < 5 },
         sel('crop', 'القص', 'Crop', 'none', [['none', 'بدون قص', 'No crop'], ['1:1', 'مربع 1:1', 'Square 1:1'], ['4:3', '4:3', '4:3'], ['3:2', '3:2', '3:2'], ['16:9', '16:9', '16:9']]),
         rng('exp', 'التعريض', 'Exposure', 1, 0.5, 1.5, 0.05),
         rng('con', 'التباين', 'Contrast', 1, 0.5, 1.5, 0.05),
@@ -2002,6 +2023,21 @@ const GROUP_D_KITS = {
           design = layers.map(l => l.f).reduce((a, b) => S.union(a, b));
         } else design = picField(S, g, pic, 0, 0, s, p.picMode, p.level, rot);
         if (S.isEmpty(design)) return [];
+        // text over the picture: each line its own part, in front of the picture (later lines in front)
+        const lines = Array.from({ length: Math.min(5, p.ntext || 0) }, (_, i) => i + 1).filter(n => p[`t${n}`]?.trim());
+        if (lines.length) {
+          await Promise.all(lines.map(n => S.loadFont(p[`tf${n}`], p[`t${n}`])));
+          if (!layers) layers = [{ f: design, color: p.c3, area: Infinity }];
+          for (const n of lines) {
+            const it = fit(S, p[`t${n}`].trim(), p[`tf${n}`], s * p[`ts${n}`] / 100, s * 1.4);
+            const T = it && S.draw(g, c => { c.rotate(rot); it.draw(c, (p[`th${n}`] / 100 - 0.5) * s, (0.5 - p[`tv${n}`] / 100) * s); });
+            if (!T || S.isEmpty(T)) continue;
+            for (const l of layers) l.f = S.subtract(l.f, T);
+            layers.push({ f: T, color: p[`tc${n}`], area: 0 });
+            design = S.union(design, T);
+          }
+          layers = layers.filter(l => !S.isEmpty(l.f));
+        }
       }
       const inkF = design;                                  // the design before bolding and outline
       if (p.bold) design = S.offset(design, p.bold);
@@ -2985,6 +3021,7 @@ export function cleanParams(key, raw) {
     else if (c.type === 'chk') out[c.k] = typeof v === 'boolean' ? v : c.def;
     else if (c.type === 'color') out[c.k] = typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : c.def;
     else if (c.type === 'img') out[c.k] = '';             // pictures are never saved, so a loaded design has none
+    else if (c.type === 'btn' && c.def !== undefined) out[c.k] = Number.isInteger(v) ? Math.min(c.max ?? Infinity, Math.max(0, v)) : c.def;   // a count a button keeps
     if (c.type === 'rng') out[c.k] = Math.round(out[c.k] * 1000) / 1000;
   }
   return out;

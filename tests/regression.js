@@ -490,6 +490,29 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (d30 < d88 - 8 && withIcon && noIcon === 'القاعدة|الحروف') || `depth 88° ${d88.toFixed(1)}, 30° ${d30.toFixed(1)}, backing with icons ${withIcon}, parts without icons ${noIcon}`;
   });
+  await T('C23', 'Clicker text over the picture: a line is added, prints as its own part in its own colour, and removing line 1 moves line 2 up', async () => {
+    await pickModel(15);
+    await kitSet('mode', 'image'); await wait(300);
+    const cv = new OffscreenCanvas(200, 120), c = cv.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, 200, 120); c.fillStyle = '#d62828'; c.fillRect(30, 20, 80, 60);
+    const file = new File([await cv.convertToBlob({ type: 'image/png' })], 'red.png', { type: 'image/png' });
+    const input = $('[data-kit] [data-k="pic"]'), dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+    input.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); await kitReady();
+    const count = () => +($('#dims').textContent.match(/(\d+) (?:أجزاء|parts)/)?.[1] ?? 0);
+    const n0 = count();
+    const add = async () => { $('[data-kit] [data-k="ntext"]').click(); await kitReady(); };
+    await add(); await kitSet('t1', 'HI'); await kitSet('tc1', '#00ff00');
+    await add(); await kitSet('t2', 'مرحبا'); await kitSet('tc2', '#ff00ff');
+    const n2 = count();
+    const xml = (await parse3MF(await press('#exp'))).xml;
+    const coloured = /#00FF00/i.test(xml) && /#FF00FF/i.test(xml);
+    $('[data-kit] [data-k="tdel1"]').click(); await kitReady();
+    const moved = $('[data-kit] [data-k="t1"]').value === 'مرحبا' && $('[data-kit] [data-k="tc1"]').value === '#ff00ff' && $('[data-kit] [data-k="t2"]').closest('label').hidden;
+    const n1 = count();
+    $('[data-kit] [data-k="tdel1"]').click(); await kitReady();
+    await kitSet('mode', 'letter'); await pickModel(DEF);
+    return (n2 === n0 + 2 && coloured && moved && n1 === n0 + 1) || `parts ${n0} → ${n2} → ${n1}, colours in file ${coloured}, moved up ${moved}`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;
