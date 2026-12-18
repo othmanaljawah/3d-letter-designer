@@ -154,6 +154,66 @@ function fieldReach(a, cx, cy) {
   for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (a.f[r * W + i] > 0) m = Math.max(m, Math.hypot(ox + (i + 0.5) / k - cx, oy + (H - r - 0.5) / k - cy));
   return m;
 }
+// Side textures for a wall: grooves `depth` mm deep in the outer band of `outline`, by height z.
+// u runs round the wall (mm, from the angle about the outline's middle); every pattern repeats a
+// whole number of times round it, so it meets itself without a seam. Returns z => field of grooves.
+const WALL_TEXTURES = [['none', 'بدون', 'None'], ['knurl', 'خشن (شبكة مائلة)', 'Knurled (diagonal grid)'], ['honeycomb', 'خلية نحل', 'Honeycomb'],
+  ['brick', 'طوب', 'Brick'], ['lines', 'خطوط عمودية', 'Vertical lines'], ['waves', 'موجات', 'Waves'], ['carbon', 'كربون', 'Carbon weave'],
+  ['dimples', 'نقر دائري', 'Round dimples'], ['scales', 'قشور', 'Scales']];
+function wallTexture(S, outline, kind, depth = 0.5) {
+  // the grooves reach 0.3 mm past the outside, so their edge never lies on the wall's own outline
+  // (a straight wall along the pixel grid otherwise leaves the solid not closed)
+  const band = S.subtract(S.offset(outline, 0.3), S.offset(outline, -depth)), { W, H, k, ox, oy } = band.g, b = fieldBox(outline);
+  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, idx = [], ang = [];
+  let rs = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (band.f[i] <= 0) continue;
+    const x = ox + (i % W + 0.5) / k - cx, y = oy + (H - ((i / W) | 0) - 0.5) / k - cy;
+    idx.push(i); ang.push(Math.atan2(y, x)); rs += Math.hypot(x, y);
+  }
+  const L = 2 * Math.PI * rs / Math.max(1, idx.length), per = p => L / Math.max(1, Math.round(L / p));
+  const fr = x => x - Math.floor(x);
+  const pat = {
+    knurl: (() => { const P = per(2.4); return (u, z) => fr((u + z) / P) < 0.25 || fr((u - z) / P) < 0.25; })(),
+    honeycomb: (() => {
+      const w = per(2.6), s = w / Math.sqrt(3);                         // pointy hexagons, w across the flats
+      return (u, z) => {
+        const r = Math.round(z / (1.5 * s)), q = Math.round(u / w - (r & 1) / 2);
+        let best = Infinity;
+        for (const dr of [-1, 0, 1]) for (const dq of [-1, 0, 1]) {
+          const rr = r + dr, cu = (q + dq + (rr & 1) / 2) * w, cz = rr * 1.5 * s;
+          best = Math.min(best, Math.hypot(u - cu, z - cz));
+        }
+        // near a cell edge when the nearest two centres are about equally far: approximated by distance
+        return best > s * 0.68;
+      };
+    })(),
+    brick: (() => { const Wb = per(4); return (u, z) => { const row = Math.floor(z / 2); return fr(z / 2) < 0.25 || fr(u / Wb + (row & 1) / 2) < 0.12; }; })(),
+    lines: (() => { const P = per(2); return u => fr(u / P) < 0.4; })(),
+    waves: (() => { const P = per(6); return (u, z) => fr((z + 0.7 * Math.sin(2 * Math.PI * u / P)) / 2) < 0.3; })(),
+    carbon: (() => { const c = per(1.6); return (u, z) => { const i = Math.floor(u / c), j = Math.floor(z / 1.6); return (i + j) & 1 ? fr(u / c) < 0.3 : fr(z / 1.6) < 0.3; }; })(),
+    dimples: (() => { const P = per(2.2); return (u, z) => { const row = Math.round(z / 1.9), off = (row & 1) / 2; return Math.hypot(u - (Math.round(u / P - off) + off) * P, z - row * 1.9) < 0.7; }; })(),
+    scales: (() => {
+      const w = per(3.2), h = 1.6, r = w / 2;
+      return (u, z) => {
+        for (const row of [Math.floor(z / h), Math.floor(z / h) - 1]) {
+          const sh = (row & 1) * w / 2, cu = (Math.floor((u - sh) / w) + 0.5) * w + sh, d = Math.hypot(u - cu, z - row * h);
+          if (z >= row * h && Math.abs(d - r) < 0.2) return true;
+        }
+        return false;
+      };
+    })(),
+  }[kind];
+  if (!pat) return null;
+  return z => {
+    const cov = new Float32Array(W * H);
+    for (let n = 0; n < idx.length; n++) {
+      const a = ang[n], u = (a < 0 ? a + 2 * Math.PI : a) / (2 * Math.PI) * L;
+      if (pat(u, z)) cov[idx[n]] = 1;
+    }
+    return S.intersect(S.coverage(band.g, cov), band);
+  };
+}
 // A solid from z0 to z1 whose outline at height z is at(z, d): d is how far a rounded or chamfered edge
 // ({ kind: 'round' | 'chamfer', a }) pulls the outline in near the bottom (bot) and the top (top).
 // It is built in thin slices there; `breaks` are heights where at() changes. Slices overlap by SEAM.
@@ -2027,7 +2087,8 @@ const GROUP_D_KITS = {
         sel('bEdge', 'حافة الزر العلوية', 'Button top edge', 'none', EDGE_KINDS),
         { ...rng('bEa', 'مقدارها (مم)', 'By (mm)', 0.6, 0.2, 2.5, 0.1), when: p => p.bEdge !== 'none' },
         sel('hEdge', 'حواف القاعدة (فوق وتحت)', 'Base edges (top and bottom)', 'round', EDGE_KINDS),
-        { ...rng('hEa', 'مقدارها (مم)', 'By (mm)', 1.2, 0.2, 2.5, 0.1), when: p => p.hEdge !== 'none' }),
+        { ...rng('hEa', 'مقدارها (مم)', 'By (mm)', 1.2, 0.2, 2.5, 0.1), when: p => p.hEdge !== 'none' },
+        sel('tex', 'ملمس الجدار الجانبي', 'Side wall texture', 'none', WALL_TEXTURES)),
       tab('المفتاح والحلقة', 'Switch & keyring',
         rng('clr', 'خلوص ساق الزر (مم)', 'Stem clearance (mm)', 0.05, 0, 0.2, 0.01),
         chk('ring', 'حلقة مفاتيح في العلبة', 'Keyring loop on the housing', true)),
@@ -2140,7 +2201,14 @@ const GROUP_D_KITS = {
       const cavity = S.union(S.offset(houseF, -wall), S.draw(g, c => c.fillRect(-7.8, -7.8, 15.6, 15.6)));
       // the base's top and bottom edges rounded or chamfered (not deeper than the wall allows)
       const hb = p.hEdge !== 'none' ? { kind: p.hEdge, a: Math.min(p.hEa, Math.max(0.2, wall - 0.4)) } : null;
-      const house = edgedStack(S, (z, d) => (z < 1.6 ? S.offset(floor, -d) : S.subtract(S.offset(houseF, -d), z < 10.5 ? cavity : hole)), 0, 12, hb, hb, [1.6, 10.5], p.foot);
+      // side texture: grooves in the outer wall between the edges, in 0.4 mm layers
+      const tex = p.tex !== 'none' ? wallTexture(S, houseF, p.tex, Math.min(0.5, wall - 1)) : null;
+      const tz0 = (hb ? hb.a : 0) + 0.3, tz1 = 12 - (hb ? hb.a : 0) - 0.3, breaks = [1.6, 10.5];
+      if (tex) { for (let z = tz0; z < tz1; z += 0.4) breaks.push(z); breaks.push(tz1); }
+      const house = edgedStack(S, (z, d) => {
+        const f = z < 1.6 ? S.offset(floor, -d) : S.subtract(S.offset(houseF, -d), z < 10.5 ? cavity : hole);
+        return tex && !d && z > tz0 && z < tz1 ? S.subtract(f, tex(z)) : f;
+      }, 0, 12, hb, hb, breaks, p.foot);
       return [
         part('العلبة', 'housing', p.c1, house, 'Housing'),
         part('الزر', 'button', p.c2, capGeo?.translate(dx, 0, 0), 'Button'),

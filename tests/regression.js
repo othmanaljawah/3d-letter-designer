@@ -550,6 +550,18 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (b1.y > b0.y + 4 && wrHidden && wrShown && three) || `base ${b0.y.toFixed(1)} → ${b1.y.toFixed(1)}, corner control hidden ${wrHidden} shown ${wrShown}, parts ${ms.map(m => m.name)}`;
   });
+  await T('C26', 'Clicker wall texture: nine choices; a texture cuts grooves into the base without changing its size or the parts', async () => {
+    await pickModel(15);
+    const opts = $('[data-kit] [data-k="tex"]').options.length;
+    const get = async () => { const r = await parse3MF(await press('#exp')); return { xml: r.xml.length, ms: r.meshes, b: r.meshes.find(m => m.name === 'العلبة') }; };
+    const a = await get();
+    await kitSet('tex', 'honeycomb');
+    const t = await get();
+    await kitSet('tex', 'none');
+    await pickModel(DEF);
+    const same = Math.abs(a.b.x - t.b.x) < 0.2 && Math.abs(a.b.y - t.b.y) < 0.2 && Math.abs(a.b.z - t.b.z) < 0.01;
+    return (opts === 9 && t.xml > a.xml * 2 && same && t.ms.length === a.ms.length) || `options ${opts}, file ${a.xml} → ${t.xml}, base ${a.b.x.toFixed(1)}×${a.b.y.toFixed(1)} → ${t.b.x.toFixed(1)}×${t.b.y.toFixed(1)}, parts ${a.ms.length} → ${t.ms.length}`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;

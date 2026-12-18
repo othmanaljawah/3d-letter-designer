@@ -213,6 +213,8 @@ function edt(feat, W, H) {
 }
 // Signed distance (mm) from coverage (0..1 per pixel). Edge pixels keep their
 // sub-pixel coverage, so outlines stay smooth.
+// A field from a coverage per grid pixel (0 outside … 1 inside).
+export const coverage = (g, cov) => fromCoverage(g, cov);
 function fromCoverage(g, cov) {
   const { W, H, k } = g, n = W * H, ins = new Uint8Array(n), outs = new Uint8Array(n);
   for (let i = 0; i < n; i++) { ins[i] = cov[i] >= 0.5; outs[i] = !ins[i]; }
