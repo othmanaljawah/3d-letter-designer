@@ -441,3 +441,6 @@ dialog::backdrop { background: rgba(4, 10, 12, .65); }
 .sec label.chk input { width: 18px; height: 18px; accent-color: var(--accent); }
 .sec label.clr { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
 .sec label.clr input { width: 44px; height: 30px; padding: 0; border: 1px solid var(--line-2); border-radius: 8px; background: none; cursor: pointer; }
+.sec label.btn { display: inline-block; margin: 0 0 8px 6px; }
+.sec label.btn button { padding: 7px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.sec label.btn button:hover { border-color: var(--accent); }

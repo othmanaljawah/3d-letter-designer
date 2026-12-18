@@ -448,14 +448,22 @@ window.runSuite = async function runSuite() {
     const blob = await press('#exp'); if (!blob) return 'no file produced';
     const { meshes } = await parse3MF(blob);
     const colours = meshes.filter(m => /^لون/.test(m.name)).length;
+    // one picker per colour, showing the picture's colour; changing it recolours that part
+    const pk = () => $$('[data-kit] input[type=color][data-k^="pc"]').filter(e => !e.closest('label').hidden);
+    const pickersOk = pk().length === 2 && pk().every(e => e.value !== '#000000');
+    await kitSet('pc1', '#00ff00');
+    const green = async () => /#00FF00/i.test((await parse3MF(await press('#exp'))).xml);
+    const recol = await green();
+    $('[data-kit] [data-k="picCols"]').click(); await kitReady();
+    const back = !(await green());
     await kitSet('keepAll', true);
     const whole = /5 أجزاء|5 parts/.test($('#dims').textContent);           // the white background is a colour too
     await kitSet('keepAll', false); await kitSet('picMode', 'dark');
     const oneColour = /3 أجزاء|3 parts/.test($('#dims').textContent);
     await kitSet('picMode', 'colors'); await kitSet('mode', 'letter');
     await pickModel(DEF);
-    return (hiddenForLetter && shownForPicture && colours === 2 && whole && oneColour) ||
-      `tab hidden ${hiddenForLetter}, shown ${shownForPicture}, colours ${colours} (${meshes.map(m => m.name)}), whole ${whole}, one colour ${oneColour}`;
+    return (hiddenForLetter && shownForPicture && colours === 2 && pickersOk && recol && back && whole && oneColour) ||
+      `tab hidden ${hiddenForLetter}, shown ${shownForPicture}, colours ${colours} (${meshes.map(m => m.name)}), pickers ${pickersOk} recolour ${recol} back ${back}, whole ${whole}, one colour ${oneColour}`;
   });
   await T('C21', 'Newborn big letter: its own controls show, the plate controls hide, and it exports body, face, name and details', async () => {
     await pickModel($$('.mrow').findIndex(r => /مواليد/.test(r.textContent)));

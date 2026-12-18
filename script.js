@@ -1,7 +1,7 @@
 // ===== App shell: UI wiring, design state, 3D preview and export =====
 import { t, getLang, setLang } from './i18n.js';
 import { MODELS, DEFAULT_MODEL, COLORS, PRINTERS, DEFAULT_DESIGN, TEMPLATES, FONTS as KIT_FONTS } from './data.js';
-import { KITS, kitDefaults, KIT_IMAGES } from './kits.js';
+import { KITS, kitDefaults, KIT_IMAGES, KIT_FOUND } from './kits.js';
 import { LETTER_OK, cleanDesign, loadSettings, saveSettings } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -276,9 +276,13 @@ function controlEl(kit, c, v) {
     input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
     const note = Object.assign(document.createElement('small'), { textContent: v || t('kit.img.none') });
     lab.append(name, input, note);
+  } else if (c.type === 'btn') {
+    lab.className = 'btn';
+    input = Object.assign(document.createElement('button'), { type: 'button', textContent: c.label[langIdx()] });
+    lab.append(input);
   } else if (c.type === 'color') {
     lab.className = 'clr';
-    input = Object.assign(document.createElement('input'), { type: 'color', value: v });
+    input = Object.assign(document.createElement('input'), { type: 'color', value: v || c.auto?.() || '#000000' });
     lab.append(name, input);
   } else {
     input = Object.assign(document.createElement('input'), { type: 'text', value: v, maxLength: c.type === 'letter' ? 1 : c.max, autocomplete: 'off', spellcheck: false });
@@ -323,12 +327,18 @@ async function loadKitImage(kit, c, el) {
   const v = file.name.slice(0, 60);
   note.textContent = v;
   kitState[kit][c.k] = v;
+  // colours picked by hand for the last picture do not carry over to a new one
+  for (const x of kitControls(kit)) if (x.auto) kitState[kit][x.k] = '';
   kitRebuild();
 }
 // Controls with `when` show only while it holds (e.g. the Wi-Fi fields for a Wi-Fi code).
 function showWhen() {
   const p = kitState[activeKit];
-  for (const c of kitControls(activeKit)) if (c.when) $(`#k-${activeKit}-${c.k}`).closest('label').hidden = !c.when(p);
+  for (const c of kitControls(activeKit)) {
+    if (c.when) $(`#k-${activeKit}-${c.k}`).closest('label').hidden = !c.when(p);
+    // a colour left to the model shows what the model found (e.g. a colour from the picture)
+    if (c.auto && !p[c.k]) { const v = c.auto(); if (v) $(`#k-${activeKit}-${c.k}`).value = v; }
+  }
   // a whole tab can depend on the settings too (e.g. picture editing only for a picture)
   KITS[activeKit].tabs.forEach((tb, n) => {
     if (!tb.when) return;
@@ -337,6 +347,16 @@ function showWhen() {
     if (off && b.classList.contains('on')) selectTab(tabsNow()[0]);
   });
 }
+// a button control changes several settings at once
+fbody.addEventListener('click', e => {
+  const el = e.target.closest('button[data-k]');
+  if (!el || !el.closest('[data-kit]')) return;
+  const c = kitControls(activeKit).find(x => x.k === el.dataset.k);
+  Object.assign(kitState[activeKit], c.act(kitState[activeKit], KIT_FOUND.get(activeKit)));
+  renderKitPanel(tabsNow().findIndex(x => x.classList.contains('on')));
+  $(`#k-${activeKit}-${c.k}`).focus();
+  kitRebuild();
+});
 fbody.addEventListener('input', e => {
   const el = e.target;
   if (!el.dataset.k || !el.closest('[data-kit]')) return;
@@ -756,6 +776,7 @@ if (!THREE) {
     kitParts.forEach(x => x.geometry.dispose());
     kitGroup.children.slice().forEach(o => { kitGroup.remove(o); o.material.dispose(); });
     kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg;
+    showWhen();                                 // what the build found can show or fill controls
     for (const x of parts) kitGroup.add(new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: x.color, roughness: .6, metalness: .05 })));
     if (kitFitted !== kit && parts.length) { kitFitted = kit; fitKit(); }
     describe();

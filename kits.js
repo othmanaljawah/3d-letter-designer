@@ -17,7 +17,9 @@ const letter = (k, ar, en, def) => ({ k, type: 'letter', label: [ar, en], def })
 const chk = (k, ar, en, def) => ({ k, type: 'chk', label: [ar, en], def });
 const col = (k, ar, en, def) => ({ k, type: 'color', label: [ar, en], def });
 const tab = (ar, en, ...c) => ({ t: [ar, en], c });
-const tabIf = (when, ar, en, ...c) => ({ ...tab(ar, en, ...c), when });   // a tab shown only while `when` holds
+const tabIf = (when, ar, en, ...c) => ({ ...tab(ar, en, ...c), when });
+const isPicColors = p => p.mode === 'image' && p.picMode === 'colors';
+const PC_CLEAR = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`pc${i + 1}`, '']));   // a tab shown only while `when` holds
 
 const SCRIPT = ['pacifico', 'lobster', 'kaushan', 'dancing', 'ruqaa', 'rakkas', 'lemonada', 'marhey'];
 const ARABIC = ['ruqaa', 'rakkas', 'lalezar', 'reemkufi', 'amiri', 'cairo', 'elmessiri', 'marhey', 'tajawal'];
@@ -1481,6 +1483,10 @@ async function standingName(S, p, ar, en, details) {
 // ===== Group D: models with their own geometry =====
 // Pictures picked in an image control, by `${kit}.${key}`. Kept in memory only (script.js fills it).
 export const KIT_IMAGES = new Map();
+// What the last build of a model found that the panel shows (e.g. the clicker's picture colours), by kit.
+export const KIT_FOUND = new Map();
+// A button: on click its act(p, found) gives the settings to change.
+const btn = (k, ar, en, act) => ({ k, type: 'btn', label: [ar, en], act });
 const img = (k, ar, en) => ({ k, type: 'img', label: [ar, en], def: '' });
 const PIC_MODES = [['dark', 'الأجزاء الداكنة', 'The dark parts'], ['light', 'الأجزاء الفاتحة', 'The light parts'], ['alpha', 'كل ما ليس شفافًا', 'Everything not transparent']];
 const picField = (S, g, pic, cx, cy, w, mode, level = 50, rot = 0) => S.image(g, pic, cx, cy, w, { mode: mode === 'alpha' ? 'alpha' : 'dark', invert: mode === 'light', level: level / 100, rot });
@@ -1542,8 +1548,8 @@ export function picLayers(pic, p) {
   if (idx.length < 20) { PIC_CACHE.set(key, []); return []; }
   // k-means (k-means++ start, fixed seed so the same picture gives the same colours)
   const sample = idx.length > 5000 ? idx.filter((_, j) => j % Math.ceil(idx.length / 5000) === 0) : idx;
-  const kmeans = k => {
-    const R = rand(11), cen = [], col = i => [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]];
+  const kmeans1 = (k, seed) => {
+    const R = rand(seed), cen = [], col = i => [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]];
     cen.push(col(sample[Math.floor(R() * sample.length)]));
     while (cen.length < k) {
       const w = sample.map(i => Math.min(...cen.map(c => dist(i, c))) ** 2), tot = w.reduce((a, b) => a + b, 0);
@@ -1567,6 +1573,8 @@ export function picLayers(pic, p) {
     }
     return { cen, err };
   };
+  // a few starts, keeping the one whose worst colour fits best (one start can miss a thin line)
+  const kmeans = k => [11, 23, 37, 51, 73].map(sd => kmeans1(k, sd)).reduce((a, b) => (b.err < a.err ? b : a));
   let best = null;
   if (p.colAuto) for (let k = 2; k <= 8; k++) { best = kmeans(k); if (best.err < 0.09) break; }
   else best = kmeans(p.ncol);
@@ -1931,6 +1939,12 @@ const GROUP_D_KITS = {
         { ...rng('ncol', 'عدد الألوان', 'Number of colours', 4, 2, 12), when: p => p.mode === 'image' && p.picMode === 'colors' && !p.colAuto },
         { ...rng('detail', 'حفظ التفاصيل الصغيرة (عيون، خطوط رفيعة، كتابة صغيرة) — زِدها لو اختفى شيء', 'Keep small details (eyes, thin lines, small text) — raise it if something is lost', 0.85, 0, 1, 0.05), when: p => p.mode === 'image' && p.picMode === 'colors' },
         { ...rng('smoothE', 'تنعيم الحواف', 'Edge smoothing', 0.15, 0, 1, 0.05), when: p => p.mode === 'image' && p.picMode === 'colors' },
+        // one picker per colour found in the picture; empty means «the picture's own colour»
+        ...Array.from({ length: 12 }, (_, i) => ({ ...col(`pc${i + 1}`, `لون ${i + 1} من الصورة`, `Picture colour ${i + 1}`, ''),
+          when: p => isPicColors(p) && (KIT_FOUND.get('clicker')?.length ?? 0) > i, auto: () => KIT_FOUND.get('clicker')?.[i] })),
+        { ...btn('picCols', 'ألوان الصورة الأصلية', 'The picture\'s own colours', () => PC_CLEAR), when: isPicColors },
+        { ...btn('fewer', 'ألوان أقل', 'Fewer colours', (p, f) => ({ colAuto: false, ncol: Math.max(2, (f?.length ?? p.ncol) - 1), ...PC_CLEAR })), when: isPicColors },
+        { ...btn('more', 'ألوان أكثر', 'More colours', (p, f) => ({ colAuto: false, ncol: Math.min(12, Math.max(f?.length ?? 0, p.colAuto ? 0 : p.ncol) + 1), ...PC_CLEAR })), when: isPicColors },
         col('c1', 'العلبة', 'Housing', '#222222'), col('c2', 'الزر', 'Button', '#ffffff'),
         { ...col('c3', 'التصميم', 'Design', '#e63946'), when: p => !(p.mode === 'image' && p.picMode === 'colors') },
         { ...col('c4', 'الإطار حول التصميم', 'Outline round the design', '#f7f7f5'), when: p => p.outl > 0 }),
@@ -1955,6 +1969,8 @@ const GROUP_D_KITS = {
           // one field per colour; each prints in its own colour
           const L = picLayers(pic, p);
           layers = L.map(l => ({ f: S.image(g, l.mask, 0, 0, s, { mode: 'alpha', rot }), color: l.color, area: l.n })).filter(l => !S.isEmpty(l.f));
+          KIT_FOUND.set('clicker', layers.map(l => l.color));
+          layers.forEach((l, i) => { if (p[`pc${i + 1}`]) l.color = p[`pc${i + 1}`]; });   // a colour changed by hand
           if (!layers.length) return [];
           design = layers.map(l => l.f).reduce((a, b) => S.union(a, b));
         } else design = picField(S, g, pic, 0, 0, s, p.picMode, p.level, rot);
