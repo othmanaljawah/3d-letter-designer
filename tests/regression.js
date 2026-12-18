@@ -383,8 +383,8 @@ window.runSuite = async function runSuite() {
       let n = 0; for (const v of c.values()) if (v !== 2) n++; return n;
     };
     const bad = [];
-    // [row, parts]: letter-and-name group, then the flat-plate group
-    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 2], [4, 3], [7, 2], [8, 4], [10, 2], [11, 3], [13, 3], [20, 4], [26, 3], [27, 2], [28, 2], [31, 4]]) {
+    // [row, parts]: letter-and-name group, the flat-plate group, then QR plaque and car plate
+    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 2], [4, 3], [7, 2], [8, 4], [10, 2], [11, 3], [13, 3], [20, 4], [26, 3], [27, 2], [28, 2], [31, 4], [6, 4], [9, 4]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
       const ms = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && ms.push(o));
@@ -393,6 +393,24 @@ window.runSuite = async function runSuite() {
     }
     await pickModel(DEF);
     return !bad.length || bad.join(', ');
+  });
+  await T('C18', 'QR plaque: fields follow the content type, a ready-made fills them, too long content warns; the code is unchanged', async () => {
+    // fingerprint of the code for https://example.com, which an independent reader (jsQR) decoded
+    const { encodeQR } = await import('/qr.js');
+    const q = encodeQR('https://example.com', 'M');
+    let h = 0; for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) h = (h * 31 + (q.dark(x, y) ? 1 : 0)) >>> 0;
+    const codeOk = q.size === 25 && h === 2664212668;
+    await pickModel(6);
+    const shown = k => !!$(`[data-kit] [data-k="${k}"]`)?.checkVisibility();
+    const urlFirst = shown('url') && !shown('ssid');
+    await kitSet('type', 'wifi');
+    const wifi = shown('ssid') && shown('pass') && !shown('url');
+    await kitSet('preset', 'review');
+    const preset = $('[data-kit] [data-k="type"]').value === 'url' && $('[data-kit] [data-k="title"]').value === 'قيّمنا' && $('[data-kit] [data-k="logo"]').value === 'symbol';
+    await kitSet('url', 'https://example.com/' + 'x'.repeat(300)); await wait(300);
+    const long = /أطول|too long/.test(toastText());
+    await pickModel(DEF);
+    return (codeOk && urlFirst && wifi && preset && long) || `code ${codeOk} (${h}), url ${urlFirst}, wifi ${wifi}, preset ${preset}, long ${long}`;
   });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;

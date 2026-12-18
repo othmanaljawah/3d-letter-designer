@@ -6,6 +6,7 @@
 // The settings were catalogued from the reference site (docs/MODEL-CATALOGUE.md);
 // labels are our own wording.
 import { LETTER_OK, FONTS } from './data.js';
+import { encodeQR } from './qr.js';
 
 // ---------- control helpers ----------
 const rng = (k, ar, en, def, min, max, step = 1) => ({ k, type: 'rng', label: [ar, en], def, min, max, step });
@@ -86,7 +87,7 @@ const SYMBOLS = [['none', 'بدون', 'None'], ['heart', 'قلب', 'Heart'], ['s
   ['house', 'بيت', 'House'], ['lantern', 'فانوس', 'Lantern']];
 const symSel = (k, ar, en, def) => sel(k, ar, en, def, SYMBOLS);
 const PLATES = {
-  rect: ['مستطيل بزوايا ناعمة', 'Rounded rectangle'], squircle: ['مربع ناعم', 'Soft square'], pill: ['كبسولة', 'Pill'],
+  rect: ['مستطيل بزوايا ناعمة', 'Rounded rectangle'], square: ['مربع حاد', 'Square'], squircle: ['مربع ناعم', 'Soft square'], pill: ['كبسولة', 'Pill'],
   circle: ['دائرة', 'Circle'], oval: ['بيضاوي', 'Oval'], hexagon: ['سداسي', 'Hexagon'], octagon: ['ثماني', 'Octagon'],
   diamond: ['معيّن', 'Diamond'], heart: ['قلب', 'Heart'], star: ['نجمة', 'Star'], star8: ['نجمة ثمانية', 'Eight-point star'],
   shield: ['درع', 'Shield'], arch: ['قوس', 'Arch'], cloud: ['غيمة', 'Cloud'], seal: ['ختم مسنّن', 'Scalloped seal'],
@@ -411,15 +412,8 @@ const PLATE_KITS = {
         part('الكتابة', 'text', p.c2, S.extrude(text, T - SEAM, T + p.tH), 'Plaque'),
         decoF && part('الزخرفة', 'decoration', p.c3, S.extrude(decoF, T - SEAM, T + p.dH), 'Plaque'),
       ];
-      if (p.base) {
-        // printed beside the plaque; the slot is wider when raised decoration reaches into it
-        const Lb = W + 10 + p.bx, by = -H / 2 - 10 - p.bw / 2;
-        const sw = T + 2 * p.clr + (fi < p.sd + 1 ? Math.max(p.tH, p.dH) : 0);
-        const g2 = S.grid({ x0: -Lb / 2 - 2, y0: by - p.bw / 2 - 2, x1: Lb / 2 + 2, y1: by + p.bw / 2 + 2 });
-        const blk = S.draw(g2, c => { c.beginPath(); c.roundRect(-Lb / 2, by - p.bw / 2, Lb, p.bw, 4); c.fill(); });
-        out.push(part('القاعدة', 'stand', p.c4, S.merge([S.extrude(blk, 0, p.bh - p.sd),
-          S.extrude(S.subtract(blk, sq(S, g2, 0, by, W + 2 * p.clr, sw)), p.bh - p.sd - SEAM, p.bh)]), 'Stand'));
-      }
+      // the slot is wider when raised decoration reaches into it
+      if (p.base) out.push(slotStand(S, { W, H, slotW: T + 2 * p.clr + (fi < p.sd + 1 ? Math.max(p.tH, p.dH) : 0), bx: p.bx, bw: p.bw, bh: p.bh, sd: p.sd, clr: p.clr }, p.c4));
       return out.filter(Boolean);
     },
   },
@@ -721,6 +715,351 @@ const PLATE_KITS = {
   },
 };
 
+// ===== Group C: plates with special content (QR code, car plate) =====
+// A block with a slot for a plaque to stand in, printed below the plaque on the bed.
+function slotStand(S, { W, H, slotW, bx = 0, bw, bh, sd, clr }, color) {
+  const Lb = W + 10 + bx, by = -H / 2 - 10 - bw / 2;
+  const g = S.grid({ x0: -Lb / 2 - 2, y0: by - bw / 2 - 2, x1: Lb / 2 + 2, y1: by + bw / 2 + 2 });
+  const blk = S.draw(g, c => { c.beginPath(); c.roundRect(-Lb / 2, by - bw / 2, Lb, bw, 4); c.fill(); });
+  return part('القاعدة', 'stand', color, S.merge([S.extrude(blk, 0, bh - sd),
+    S.extrude(S.subtract(blk, sq(S, g, 0, by, W + 2 * clr, slotW)), bh - sd - SEAM, bh)]), 'Stand');
+}
+// Decoration lines that follow a plate's outline, `inset` mm in from its edge.
+function outlineDeco(S, g, plateF, style, inset, line) {
+  const ring = d => S.subtract(S.offset(plateF, -d), S.offset(plateF, -d - line));
+  if (style === 'line') return ring(inset);
+  if (style === 'double') return S.union(ring(inset), ring(inset + line + 1.4));
+  if (style === 'beads' || style === 'dashes') {
+    const r = line * 1.1, pts = S.outlinePoints(S.offset(plateF, -inset - r), style === 'beads' ? r * 3 : 3);
+    return S.draw(g, c => pts.forEach((q, i) => {
+      if (style === 'beads') { c.beginPath(); c.arc(q.x, q.y, r, 0, Math.PI * 2); c.fill(); return; }
+      if (i % 2) return;
+      c.save(); c.translate(q.x, q.y); c.rotate(q.a); c.fillRect(-0.2, -line / 2, 3.4, line); c.restore();
+    }));
+  }
+  return null;
+}
+
+const QR_TYPES = [['url', 'رابط أو نص', 'Link or text'], ['wifi', 'شبكة Wi-Fi', 'Wi-Fi network'], ['whatsapp', 'واتساب', 'WhatsApp'],
+  ['phone', 'رقم هاتف', 'Phone number'], ['email', 'بريد إلكتروني', 'Email'], ['map', 'موقع على الخريطة', 'Map location'],
+  ['vcard', 'بطاقة تواصل', 'Contact card'], ['social', 'حساب تواصل اجتماعي', 'Social account']];
+const SOCIAL_URL = { instagram: 'https://instagram.com/', x: 'https://x.com/', tiktok: 'https://www.tiktok.com/@', snapchat: 'https://www.snapchat.com/add/', youtube: 'https://www.youtube.com/@' };
+const QR_PRESETS = {
+  menu: { type: 'url', url: 'https://example.com/menu', title: 'المنيو', caption: 'امسح لعرض المنيو', logo: 'none' },
+  wifi: { type: 'wifi', title: 'Wi-Fi', caption: 'امسح للاتصال بالشبكة', logo: 'none' },
+  whatsapp: { type: 'whatsapp', title: 'واتساب', caption: 'راسلنا على واتساب', logo: 'none' },
+  review: { type: 'url', url: 'https://example.com/review', title: 'قيّمنا', caption: 'رأيك يهمنا', logo: 'symbol', logoSym: 'star' },
+  table: { type: 'url', url: 'https://example.com/order?table=1', title: 'طاولة 1', caption: 'امسح للطلب', logo: 'none' },
+  social: { type: 'social', title: 'تابعنا', caption: '', logo: 'symbol', logoSym: 'heart' },
+  contact: { type: 'vcard', title: '', caption: 'احفظ رقمي', logo: 'none' },
+  location: { type: 'map', title: 'موقعنا', caption: 'امسح للوصول', logo: 'none' },
+};
+// What the code holds, built from the fields of the chosen type ('' when incomplete).
+export function qrPayload(p) {
+  const esc = s => s.replace(/([\\;,:"])/g, '\\$1');
+  const tx = s => (s ?? '').trim();
+  switch (p.type) {
+    case 'wifi': return tx(p.ssid) ? `WIFI:T:${p.enc};S:${esc(tx(p.ssid))};${p.enc === 'nopass' ? '' : `P:${esc(p.pass)};`};` : '';
+    case 'whatsapp': { const n = p.waNum.replace(/\D/g, ''); return n ? `https://wa.me/${n}${tx(p.waMsg) ? `?text=${encodeURIComponent(tx(p.waMsg))}` : ''}` : ''; }
+    case 'phone': { const n = p.tel.replace(/[^\d+]/g, ''); return n ? `tel:${n}` : ''; }
+    case 'email': return tx(p.email) ? `mailto:${tx(p.email)}${tx(p.subject) ? `?subject=${encodeURIComponent(tx(p.subject))}` : ''}` : '';
+    case 'map': { const a = parseFloat(p.lat), b = parseFloat(p.lng); return Number.isFinite(a) && Number.isFinite(b) ? `https://maps.google.com/?q=${a},${b}` : ''; }
+    case 'vcard': return tx(p.vName) ? ['BEGIN:VCARD', 'VERSION:3.0', `N:${tx(p.vName)};;;;`, `FN:${tx(p.vName)}`, tx(p.vTel) && `TEL:${tx(p.vTel)}`, tx(p.vEmail) && `EMAIL:${tx(p.vEmail)}`, 'END:VCARD'].filter(Boolean).join('\n') : '';
+    case 'social': { const h = tx(p.handle).replace(/^@/, ''); return h ? SOCIAL_URL[p.net] + h : ''; }
+    default: return tx(p.url);
+  }
+}
+const isType = (...t) => p => t.includes(p.type);
+
+// Saudi plate letters and their Latin twins
+const SA_LETTERS = { 'ا': 'A', 'ب': 'B', 'ح': 'J', 'د': 'D', 'ر': 'R', 'س': 'S', 'ص': 'X', 'ط': 'T', 'ع': 'E', 'ق': 'G', 'ك': 'K', 'ل': 'L', 'م': 'Z', 'ن': 'N', 'ه': 'H', 'و': 'U', 'ى': 'V' };
+const SA_ALIASES = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ي': 'ى', 'ة': 'ه' };
+const EMIRATES = [['ad', 'أبوظبي', 'ABU DHABI'], ['dxb', 'دبي', 'DUBAI'], ['shj', 'الشارقة', 'SHARJAH'], ['ajm', 'عجمان', 'AJMAN'],
+  ['uaq', 'أم القيوين', 'UMM AL QAIWAIN'], ['rak', 'رأس الخيمة', 'RAS AL KHAIMAH'], ['fuj', 'الفجيرة', 'FUJAIRAH']];
+const toLatinDigits = s => s.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '');
+const toArabicDigits = s => s.replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const isCountry = (...c) => p => c.includes(p.country);
+
+const SPECIAL_KITS = {
+  // «لوحة QR»: a plate with a scannable QR code, title, caption, logo and optional stand.
+  qrPlaque: {
+    nameKey: 'title',
+    tabs: [
+      tab('المحتوى', 'Content',
+        { k: 'preset', type: 'sel', label: ['قالب جاهز (يملأ عدة حقول)', 'Ready-made (fills several fields)'], def: 'none', presets: QR_PRESETS,
+          opts: [['none', 'بدون', 'None'], ['menu', 'منيو مقهى', 'Café menu'], ['wifi', 'شبكة Wi-Fi', 'Wi-Fi'], ['whatsapp', 'واتساب', 'WhatsApp'],
+            ['review', 'طلب تقييم', 'Ask for a review'], ['table', 'رقم طاولة', 'Table number'], ['social', 'تابعنا', 'Follow us'],
+            ['contact', 'بطاقة تواصل', 'Contact card'], ['location', 'موقعنا', 'Our location']] },
+        sel('type', 'نوع المحتوى', 'Content type', 'url', QR_TYPES),
+        { ...txt('url', 'الرابط أو النص', 'Link or text', 'https://example.com', 200), when: isType('url') },
+        { ...txt('ssid', 'اسم الشبكة', 'Network name', 'MyNetwork', 32), when: isType('wifi') },
+        { ...txt('pass', 'كلمة المرور (تُطبع داخل الكود وتُحفظ في هذا المتصفح فقط)', 'Password (printed in the code; kept in this browser only)', '', 63), when: isType('wifi'), secret: true },
+        { ...sel('enc', 'نوع الحماية', 'Security', 'WPA', [['WPA', 'WPA/WPA2', 'WPA/WPA2'], ['WEP', 'WEP', 'WEP'], ['nopass', 'بدون كلمة مرور', 'No password']]), when: isType('wifi') },
+        { ...txt('waNum', 'رقم واتساب بالصيغة الدولية', 'WhatsApp number, international format', '966500000000', 20), when: isType('whatsapp') },
+        { ...txt('waMsg', 'رسالة جاهزة (اختياري)', 'Ready message (optional)', '', 80), when: isType('whatsapp') },
+        { ...txt('tel', 'رقم الهاتف', 'Phone number', '+966500000000', 20), when: isType('phone') },
+        { ...txt('email', 'البريد الإلكتروني', 'Email address', 'name@example.com', 80), when: isType('email') },
+        { ...txt('subject', 'الموضوع (اختياري)', 'Subject (optional)', '', 60), when: isType('email') },
+        { ...txt('lat', 'خط العرض', 'Latitude', '24.7136', 12), when: isType('map') },
+        { ...txt('lng', 'خط الطول', 'Longitude', '46.6753', 12), when: isType('map') },
+        { ...txt('vName', 'الاسم', 'Name', 'الاسم', 40), when: isType('vcard') },
+        { ...txt('vTel', 'الهاتف', 'Phone', '', 20), when: isType('vcard') },
+        { ...txt('vEmail', 'البريد', 'Email', '', 60), when: isType('vcard') },
+        { ...sel('net', 'المنصة', 'Platform', 'instagram', [['instagram', 'Instagram', 'Instagram'], ['x', 'X', 'X'], ['tiktok', 'TikTok', 'TikTok'], ['snapchat', 'Snapchat', 'Snapchat'], ['youtube', 'YouTube', 'YouTube']]), when: isType('social') },
+        { ...txt('handle', 'اسم الحساب', 'Account name', 'username', 40), when: isType('social') },
+        sel('ecl', 'تصحيح الأخطاء (مع الشعار يصبح H دائمًا)', 'Error correction (always H with a logo)', 'M', [['L', 'منخفض L', 'Low L'], ['M', 'متوسط M', 'Medium M'], ['Q', 'عالٍ Q', 'High Q'], ['H', 'الأعلى H', 'Highest H']]),
+        txt('title', 'عنوان فوق الكود', 'Title above the code', '', 30),
+        txt('caption', 'سطر تحت الكود', 'Line under the code', 'امسح الكود', 40),
+        font('tfont', 'خط الكتابة', 'Text font', 'cairo', ['cairo', 'tajawal', 'lalezar', 'reemkufi', 'elmessiri', 'marhey', 'fredoka', 'bebas'])),
+      tab('شكل الكود', 'Code style',
+        sel('mod', 'المربعات الصغيرة', 'Modules', 'square', [['square', 'مربعة', 'Square'], ['rounded', 'مستديرة الأطراف', 'Rounded'], ['dots', 'نقاط', 'Dots']]),
+        sel('eye', 'العيون الثلاث', 'The three eyes', 'square', [['square', 'مربعة', 'Square'], ['rounded', 'ناعمة', 'Rounded'], ['round', 'دائرية', 'Round']]),
+        sel('inlay', 'طريقة الطباعة', 'How it is printed', 'raised', [['raised', 'الكود بارز فوق اللوحة', 'Code raised on the plate'], ['flush', 'الكود مدمج بمستوى اللوحة', 'Code flush with the plate']]),
+        sel('logo', 'شعار في الوسط', 'Logo in the middle', 'none', [['none', 'بدون', 'None'], ['symbol', 'رمز', 'Symbol'], ['letters', 'حروف (حتى 3)', 'Letters (up to 3)']]),
+        { ...symSel('logoSym', 'الرمز', 'Symbol', 'heart'), when: p => p.logo === 'symbol' },
+        { ...txt('logoText', 'الحروف', 'Letters', 'QR', 3), when: p => p.logo === 'letters' },
+        { ...rng('logoSize', 'حجم الشعار % من الكود', 'Logo size, % of the code', 22, 14, 30), when: p => p.logo !== 'none' },
+        { ...chk('logoRing', 'إطار حول الشعار', 'Ring round the logo', true), when: p => p.logo !== 'none' }),
+      tab('الشكل والمقاس', 'Shape & size',
+        plateSel('shape', 'شكل اللوحة', 'Plate shape', 'squircle', ['squircle', 'square', 'circle', 'hexagon', 'octagon', 'shield', 'arch', 'seal', 'pill', 'bubble']),
+        rng('code', 'عرض الكود (مم)', 'Code width (mm)', 70, 30, 100),
+        rng('margin', 'الهامش حول الكود (مم)', 'Margin round the code (mm)', 8, 4, 14, 0.5),
+        rng('T', 'سماكة اللوحة (مم)', 'Plate thickness (mm)', 2.4, 1.6, 5, 0.1),
+        rng('h', 'بروز الكود والكتابة (مم)', 'Code and text height (mm)', 1, 0.4, 2, 0.1),
+        sel('hole', 'ثقب تعليق', 'Hanging hole', 'none', [['none', 'بدون', 'None'], ['top', 'فوق', 'Top'], ['corner', 'زاوية', 'Corner'], ['two', 'ثقبان', 'Two']]),
+        sel('border', 'الإطار', 'Border', 'line', [['none', 'بدون', 'None'], ['line', 'خط', 'Line'], ['double', 'خطّان', 'Double line'], ['beads', 'حبات', 'Beads'], ['dashes', 'شرطات', 'Dashes']]),
+        { ...rng('bs', 'بُعد الإطار عن الحافة (مم)', 'Border inset (mm)', 3.6, 1.5, 8, 0.1), when: p => p.border !== 'none' }),
+      tab('القاعدة', 'Stand',
+        chk('base', 'قاعدة طاولة تُركّب فيها اللوحة (قطعة منفصلة)', 'Table stand (a separate piece)', false),
+        { ...rng('bw', 'عمق القاعدة (مم)', 'Stand depth (mm)', 34, 20, 60), when: p => p.base },
+        { ...rng('bh', 'ارتفاع القاعدة (مم)', 'Stand height (mm)', 14, 10, 30), when: p => p.base },
+        { ...rng('sd', 'عمق الشق (مم)', 'Slot depth (mm)', 9, 5, 20), when: p => p.base },
+        { ...rng('clr', 'خلوص الشق (مم)', 'Slot clearance (mm)', 0.1, 0, 0.4, 0.05), when: p => p.base }),
+      tab('الألوان', 'Colours', col('c1', 'اللوحة', 'Plate', '#ffffff'), col('c2', 'الكود', 'Code', '#111111'), col('c3', 'الإطار', 'Border', '#111111'),
+        col('c4', 'الكتابة', 'Text', '#111111'), col('c5', 'الشعار', 'Logo', '#e63946')),
+      PRINT_TAB,
+    ],
+    async build(p, S) {
+      const payload = qrPayload(p);
+      if (!payload) return [];
+      const q = encodeQR(payload, p.logo !== 'none' ? 'H' : p.ecl);   // a logo hides part of the code: only H recovers that reliably
+      if (!q) throw Object.assign(new Error('QR content too long'), { kitMsg: 'qr.tooLong' });
+      const title = p.title.trim(), caption = p.caption.trim();
+      if (title || caption) await S.loadFont(p.tfont, title + caption);
+      if (p.logo === 'letters' && p.logoText.trim()) await S.loadFont('titan', p.logoText);
+      const N = q.size, m = p.code / N, quiet = Math.max(p.margin, 2 * m);
+      const tH = title ? Math.max(5, p.code * 0.11) : 0, cH = caption ? Math.max(4, p.code * 0.08) : 0;
+      const edge = p.border !== 'none' ? p.bs + 2.6 : 1, holeRoom = p.hole !== 'none' ? 8 : 0;
+      const cw = p.code + 2 * (quiet + edge), up = (title ? tH + 2 : 0) + holeRoom, down = caption ? cH + 2 : 0;
+      const ch = p.code + 2 * (quiet + edge) + up + down;
+      // plate big enough for the content box (cw × ch) in each shape, and where the box sits in it
+      const hyp = Math.hypot(cw, ch);
+      const [W, H, dy] = {
+        circle: [hyp, hyp, 0], seal: [hyp * 1.08, hyp * 1.08, 0], hexagon: [hyp * 1.12, hyp * 1.12, 0], octagon: [hyp * 1.06, hyp * 1.06, 0],
+        shield: [cw * 1.1, ch * 1.35, ch * 0.14], arch: [cw * 1.1, ch + cw * 0.45, -cw * 0.2], pill: [cw + ch * 0.5, ch, 0], bubble: [cw, ch / 0.8, ch * 0.1],
+      }[p.shape] ?? [cw, ch, 0];
+      const cy = dy + (down - up) / 2;                       // code centre
+      const g = S.grid({ x0: -W / 2 - 2, y0: -H / 2 - 2, x1: W / 2 + 2, y1: H / 2 + 2 });
+      let plateF = S.plate(g, p.shape, 0, 0, W, H);
+      const x0 = -p.code / 2, top = cy + p.code / 2;
+      const X = x => x0 + x * m, Y = y => top - (y + 1) * m;   // module (x, y) → lower-left corner in mm
+      // logo area cleared from the code
+      const ls = p.code * p.logoSize / 100, logo = p.logo !== 'none';
+      const zone = logo ? S.draw(g, c => { c.beginPath(); c.roundRect(-ls / 2, cy - ls / 2, ls, ls, ls * 0.22); c.fill(); }) : null;
+      let mods = S.draw(g, c => {
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+          if (!q.dark(x, y) || q.finder(x, y)) continue;
+          if (p.mod === 'dots') { c.beginPath(); c.arc(X(x) + m / 2, Y(y) + m / 2, m * 0.46, 0, Math.PI * 2); c.fill(); } else c.fillRect(X(x) - 0.02, Y(y) - 0.02, m + 0.04, m + 0.04);
+        }
+      });
+      if (p.mod === 'rounded') mods = S.round(mods, m * 0.3);
+      const eyes = S.draw(g, c => {
+        for (const [ex, ey] of [[0, 0], [N - 7, 0], [0, N - 7]]) {
+          const cx = X(ex) + 3.5 * m, cyy = Y(ey) + m - 3.5 * m;
+          const shape = (r, rr) => { c.beginPath(); if (p.eye === 'round') c.arc(cx, cyy, r, 0, Math.PI * 2); else c.roundRect(cx - r, cyy - r, 2 * r, 2 * r, p.eye === 'rounded' ? rr : 0); c.fill(); };
+          shape(3.5 * m, 1.8 * m);
+          c.globalCompositeOperation = 'destination-out'; shape(2.5 * m, 1.2 * m); c.globalCompositeOperation = 'source-over';
+          shape(1.5 * m, 0.7 * m);
+        }
+      });
+      let code = S.union(mods, eyes);
+      if (zone) code = S.subtract(code, S.offset(zone, m * 0.5));
+      // holes in the top strip
+      const holes = p.hole === 'none' ? [] : { top: [[0]], corner: [[-W / 2 + 7]], two: [[-W / 2 + 7], [W / 2 - 7]] }[p.hole]
+        .map(([hx]) => [hx, top + quiet + edge + up - 4.5]);          // up includes the 8 mm hole strip
+      let keep = null;
+      for (const [hx, hy] of holes) {
+        plateF = S.subtract(plateF, S.circle(g, hx, hy, 2.4));
+        keep = keep ? S.union(keep, S.circle(g, hx, hy, 4.6)) : S.circle(g, hx, hy, 4.6);
+      }
+      let border = outlineDeco(S, g, plateF, p.border, p.bs, 1.2);
+      if (border && keep) border = S.subtract(border, keep);
+      const tItem = title ? fit(S, title, p.tfont, tH, p.code + quiet) : null;
+      const cItem = caption ? fit(S, caption, p.tfont, cH, p.code + quiet) : null;
+      const text = tItem || cItem ? S.draw(g, c => {
+        tItem?.draw(c, 0, top + quiet + 1 + tH / 2);
+        cItem?.draw(c, 0, top - p.code - quiet - 1 - cH / 2);
+      }) : null;
+      let logoF = null;
+      if (logo) {
+        const li = p.logo === 'letters' && p.logoText.trim() ? fit(S, p.logoText, 'titan', ls * 0.42, ls * 0.74) : null;
+        logoF = p.logo === 'symbol' ? S.symbol(g, p.logoSym, [[0, cy]], ls * 0.68) : li ? S.offset(S.draw(g, c => li.draw(c, 0, cy)), 0.2) : null;
+        if (p.logoRing) { const ring = S.subtract(zone, S.offset(zone, -Math.max(0.8, m * 0.45))); logoF = logoF ? S.union(logoF, ring) : ring; }
+      }
+      const { T, h } = p, flush = p.inlay === 'flush';
+      const out = [
+        part('اللوحة', 'plate', p.c1, S.extrude(flush ? S.subtract(plateF, code) : plateF, 0, T, p.foot), 'Plaque'),
+        part('الكود', 'code', p.c2, flush ? S.extrude(code, 0, T, p.foot) : S.extrude(code, T - SEAM, T + h), 'Plaque'),
+        border && part('الإطار', 'border', p.c3, S.extrude(border, T - SEAM, T + h), 'Plaque'),
+        text && part('الكتابة', 'text', p.c4, S.extrude(text, T - SEAM, T + h), 'Plaque'),
+        logoF && part('الشعار', 'logo', p.c5, S.extrude(logoF, T - SEAM, T + h), 'Plaque'),
+      ];
+      if (p.base) out.push(slotStand(S, { W, H, slotW: T + 2 * p.clr + h, bw: p.bw, bh: p.bh, sd: p.sd, clr: p.clr }, p.c1));
+      return out.filter(Boolean);
+    },
+  },
+
+  // «ميدالية لوحة سيارة»: a keychain-size car plate in simplified Gulf or US layouts.
+  carPlate: {
+    nameKey: 'num',
+    tabs: [
+      tab('الدولة والأرقام', 'Country & numbers',
+        sel('country', 'الدولة', 'Country', 'sa', [['sa', 'السعودية', 'Saudi Arabia'], ['us', 'أمريكية', 'United States'], ['qa', 'قطر', 'Qatar'], ['kw', 'الكويت', 'Kuwait'], ['ae', 'الإمارات', 'UAE']]),
+        txt('num', 'الأرقام', 'Numbers', '1234', 5),
+        { ...txt('saLetters', 'الحروف (حتى 3 من: ا ب ح د ر س ص ط ع ق ك ل م ن ه و ى)', 'Letters (up to 3 of: ا ب ح د ر س ص ط ع ق ك ل م ن ه و ى)', 'ا ب ح', 8), when: isCountry('sa') },
+        { ...txt('usTop', 'الكلمة فوق اللوحة', 'Word across the top', 'USA', 16), when: isCountry('us') },
+        { ...txt('usPre', 'الحروف قبل الأرقام', 'Letters before the numbers', 'ABC', 4), when: isCountry('us') },
+        { ...txt('code', 'الرمز', 'Code', '12', 3), when: isCountry('kw', 'ae') },
+        { ...sel('emirate', 'الإمارة', 'Emirate', 'dxb', EMIRATES), when: isCountry('ae') }),
+      tab('الشكل والمقاس', 'Shape & size',
+        rng('W', 'العرض (مم)', 'Width (mm)', 75, 50, 200),
+        rng('hp', 'الارتفاع % من العرض', 'Height, % of the width', 46, 15, 70),
+        rng('T', 'السماكة (مم)', 'Thickness (mm)', 3, 1.6, 6, 0.1),
+        rng('lh', 'بروز الكتابة (مم)', 'Text height (mm)', 1.2, 0.4, 2.5, 0.1),
+        rng('rad', 'استدارة الزوايا (مم)', 'Corner radius (mm)', 6, 0, 15, 0.5),
+        rng('fl', 'عرض خط الإطار (مم)', 'Frame line (mm)', 1.2, 0, 3, 0.1),
+        rng('dl', 'عرض الخطوط الفاصلة (مم)', 'Divider lines (mm)', 0.8, 0, 2, 0.1),
+        chk('double', 'إطار مزدوج', 'Double frame', false),
+        font('latin', 'خط الأرقام والحروف الإنجليزية', 'Font for digits and Latin letters', 'bebas', ['bebas', 'cairo', 'graduate', 'alfaslab', 'tajawal', 'titan']),
+        font('arabic', 'الخط العربي', 'Arabic font', 'cairo', ['cairo', 'tajawal', 'reemkufi', 'lalezar', 'amiri', 'elmessiri']),
+        rng('bold', 'تسميك الكتابة (مم)', 'Text bolder by (mm)', 0.4, 0, 1.2, 0.1)),
+      tab('الشريط', 'Side strip',
+        { ...sel('stripPos', 'مكان الشريط', 'Strip position', 'right', [['right', 'يمين', 'Right'], ['middle', 'الوسط', 'Middle']]), when: isCountry('sa') },
+        { ...sel('mark', 'علامة أسفل الشريط', 'Mark at the bottom of the strip', 'circle', [['none', 'بدون', 'None'], ['circle', 'دائرة', 'Circle'], ['triangle', 'مثلث', 'Triangle']]), when: isCountry('sa') },
+        chk('cells', 'خطوط فاصلة بين الخانات', 'Lines between the boxes', true)),
+      tab('الحلقة', 'Keyring',
+        sel('ring', 'نوع الحلقة', 'Loop type', 'tab', [['none', 'بدون', 'None'], ['tab', 'لسان جانبي', 'Side tab'], ['corner', 'حلقة في الزاوية', 'Corner loop']]),
+        { ...sel('side', 'الجهة', 'Side', 'L', [['L', 'يسار', 'Left'], ['R', 'يمين', 'Right']]), when: p => p.ring !== 'none' },
+        { ...rng('ts', 'حجم اللسان (مم)', 'Tab size (mm)', 10, 7, 16, 0.5), when: p => p.ring === 'tab' },
+        { ...rng('hr', 'نصف قطر الثقب (مم)', 'Hole radius (mm)', 2, 1.5, 3.5, 0.1), when: p => p.ring !== 'none' }),
+      tab('الألوان', 'Colours', col('c1', 'اللوحة', 'Plate', '#ffffff'), col('c2', 'الكتابة والإطار', 'Text and frame', '#111111'),
+        col('c3', 'الشريط', 'Strip', '#0b4ea2'), col('c4', 'كتابة الشريط', 'Strip text', '#ffffff')),
+      PRINT_TAB,
+    ],
+    async build(p, S) {
+      const W = p.W, H = W * p.hp / 100, num = toLatinDigits(p.num);
+      await Promise.all([S.loadFont(p.latin, 'ABC 0123456789'), S.loadFont(p.arabic, 'السعودية الكويت قطر ٠١٢٣٤٥٦٧٨٩')]);
+      const side = p.side === 'R' ? 1 : -1, ts = p.ts;
+      const g = S.grid({ x0: -W / 2 - ts - 3, y0: -H / 2 - 3, x1: W / 2 + ts + 3, y1: H / 2 + 3 });
+      const rect = S.draw(g, c => { c.beginPath(); c.roundRect(-W / 2, -H / 2, W, H, Math.min(p.rad, H / 2)); c.fill(); });
+      let plateF = rect, holeF = null;
+      if (p.ring === 'tab') {
+        const tx = side * (W / 2 + ts / 2 - 2);
+        plateF = S.union(plateF, S.draw(g, c => { c.beginPath(); c.roundRect(tx - (ts + 4) / 2, -ts / 2, ts + 4, ts, ts * 0.35); c.fill(); }));
+        holeF = S.circle(g, side * (W / 2 + ts / 2 - 0.5), 0, p.hr);
+      }
+      if (p.ring === 'corner') {
+        const [rx, ry] = [side * (W / 2 - 1), H / 2 - 1];
+        plateF = S.union(plateF, S.circle(g, rx, ry, p.hr + 2.2));
+        holeF = S.circle(g, rx, ry, p.hr);
+      }
+      if (holeF) plateF = S.subtract(plateF, holeF);
+      // frame and text area
+      const fi = 0.8, m = fi + p.fl + 1.2 + (p.double ? p.fl + 1 : 0);
+      const xl = -W / 2 + m, xr = W / 2 - m, yt = H / 2 - m, yb = -H / 2 + m;
+      const ink = [], stripInk = [], lines = [], strips = [];
+      const put = (list, text, font, cx, cy, bw, bh, o = {}) => { const it = fit(S, text, font, bh * 0.8, bw * 0.9, o); if (it) list.push(c => it.draw(c, cx, cy)); };
+      const vline = x => lines.push([x - p.dl / 2, yb, p.dl, yt - yb]), hline = (y, a, b) => lines.push([a, y - p.dl / 2, b - a, p.dl]);
+      if (p.country === 'sa') {
+        const ar = [...p.saLetters.replace(/\s/g, '')].map(ch => SA_ALIASES[ch] ?? ch).filter(ch => SA_LETTERS[ch]).slice(0, 3);
+        const sw = (xr - xl) * 0.14, mid = p.stripPos === 'middle';
+        const [s0, s1] = mid ? [-sw / 2, sw / 2] : [xr - sw, xr];
+        const [n0, n1, l0, l1] = mid ? [xl, s0, s1, xr] : [xl, (xl + s0) / 2, (xl + s0) / 2, s0];
+        const rows = [(yt + 0) / 2, (0 + yb) / 2], rh = (yt - yb) / 2;
+        // one cell per character, so each Arabic digit and letter sits over its Latin twin;
+        // letters read right to left, so the first one typed is the rightmost
+        // all cells of a row share one size and one baseline
+        const cells = (chars, font, a0, a1, y, n, rtl) => {
+          const w = (a1 - a0) / n, row = chars.length && S.textItem(chars.join(''), font, { height: rh * 0.66 });
+          if (!row) return;
+          const k = Math.min(row.k, ...chars.map(ch => row.k * w * 0.86 / S.textItem(ch, font, { k: row.k }).w)), line = y - row.base * k / row.k;
+          chars.forEach((ch, i) => {
+            const it = S.textItem(ch, font, { k }), at = (n - chars.length) / 2 + i + 0.5;
+            ink.push(c => it.draw(c, rtl ? a1 - w * at : a0 + w * at, line + it.base));
+          });
+        };
+        const digits = num.split(''), nd = Math.max(4, digits.length);
+        cells(digits.map(toArabicDigits), p.arabic, n0, n1, rows[0], nd);
+        cells(digits, p.latin, n0, n1, rows[1], nd);
+        cells(ar, p.arabic, l0, l1, rows[0], 3, true);
+        cells(ar.map(ch => SA_LETTERS[ch]), p.latin, l0, l1, rows[1], 3, true);
+        strips.push([s0, yb, s1 - s0, yt - yb]);
+        const sx = (s0 + s1) / 2, sh = yt - yb;
+        put(stripInk, 'السعودية', p.arabic, sx, yt - sh * 0.12, sw, sh * 0.2);
+        ['K', 'S', 'A'].forEach((ch, i) => put(stripInk, ch, p.latin, sx, yt - sh * (0.34 + i * 0.17), sw, sh * 0.17));
+        if (p.mark !== 'none') {
+          const r = Math.min(sw * 0.28, sh * 0.07), my = yb + sh * 0.1;
+          stripInk.push(c => { c.beginPath(); if (p.mark === 'circle') c.arc(sx, my, r, 0, Math.PI * 2); else { c.moveTo(sx, my + r); c.lineTo(sx + r, my - r * 0.8); c.lineTo(sx - r, my - r * 0.8); c.closePath(); } c.fill(); });
+        }
+        if (p.cells) { if (mid) { vline(s0); vline(s1); } else { vline(n1); vline(s0); } hline(0, n0, n1); hline(0, l0, l1); }
+      } else if (p.country === 'us') {
+        put(ink, p.usTop.trim().toUpperCase(), p.latin, 0, yt - (yt - yb) * 0.14, xr - xl, (yt - yb) * 0.28);
+        put(ink, [p.usPre.trim().toUpperCase(), num].filter(Boolean).join(' '), p.latin, 0, yb + (yt - yb) * 0.36, xr - xl, (yt - yb) * 0.66);
+      } else if (p.country === 'qa') {
+        const sw = (xr - xl) * 0.22, s0 = xl, s1 = xl + sw, sh = yt - yb;
+        strips.push([s0, yb, sw, sh]);
+        put(stripInk, 'قطر', p.arabic, (s0 + s1) / 2, yt - sh * 0.3, sw, sh * 0.45);
+        put(stripInk, 'QATAR', p.latin, (s0 + s1) / 2, yb + sh * 0.22, sw, sh * 0.3);
+        put(ink, num, p.latin, (s1 + xr) / 2, (yt + yb) / 2, xr - s1, sh);
+      } else if (p.country === 'kw') {
+        const bh = (yt - yb) * 0.3, by = yt - bh, codeW = (xr - xl) * 0.28;
+        strips.push([xl, by, xr - xl, bh]);
+        put(stripInk, 'KUWAIT', p.latin, xl + (xr - xl) * 0.25, by + bh / 2, (xr - xl) * 0.45, bh);
+        put(stripInk, 'الكويت', p.arabic, xl + (xr - xl) * 0.75, by + bh / 2, (xr - xl) * 0.45, bh);
+        put(ink, toLatinDigits(p.code), p.latin, xl + codeW / 2, (by + yb) / 2, codeW, by - yb);
+        put(ink, num, p.latin, (xl + codeW + xr) / 2, (by + yb) / 2, xr - xl - codeW, by - yb);
+        if (p.cells) lines.push([xl + codeW - p.dl / 2, yb, p.dl, by - yb]);
+      } else {
+        const em = EMIRATES.find(e => e[0] === p.emirate) ?? EMIRATES[1], bw = (xr - xl) * 0.32, sh = yt - yb;
+        put(ink, toLatinDigits(p.code) || p.code.trim().toUpperCase(), p.latin, xl + bw / 2, yt - sh * 0.3, bw, sh * 0.55);
+        put(ink, em[1], p.arabic, xl + bw / 2, yb + sh * 0.28, bw, sh * 0.22);
+        put(ink, em[2], p.latin, xl + bw / 2, yb + sh * 0.09, bw, sh * 0.16);
+        put(ink, num, p.latin, (xl + bw + xr) / 2, (yt + yb) / 2, xr - xl - bw, sh);
+        if (p.cells) lines.push([xl + bw - p.dl / 2, yb, p.dl, sh]);
+      }
+      let text = ink.length || lines.length ? S.draw(g, c => { ink.forEach(f => f(c)); lines.forEach(([x, y, w, h]) => c.fillRect(x, y, w, h)); }) : null;
+      if (text && p.bold) text = S.offset(text, p.bold);
+      if (p.fl > 0) {
+        const ring = d => S.subtract(S.offset(rect, -d), S.offset(rect, -d - p.fl));
+        const fr = p.double ? S.union(ring(fi), ring(fi + p.fl + 1)) : ring(fi);
+        text = text ? S.union(text, fr) : fr;
+      }
+      if (text && holeF) text = S.subtract(text, S.offset(holeF, 1.5));
+      const stripF = strips.length ? S.draw(g, c => strips.forEach(([x, y, w, h]) => c.fillRect(x, y, w, h))) : null;
+      let stripText = stripInk.length ? S.draw(g, c => stripInk.forEach(f => f(c))) : null;
+      if (stripText && p.bold) stripText = S.intersect(S.offset(stripText, p.bold * 0.6), S.offset(stripF, -0.4));
+      if (text && stripF) text = S.subtract(text, S.offset(stripF, 0.01));
+      const { T, lh } = p;
+      return [
+        part('اللوحة', 'plate', p.c1, S.extrude(stripF ? S.subtract(plateF, stripF) : plateF, 0, T, p.foot)),
+        text && part('الكتابة والإطار', 'text', p.c2, S.extrude(text, T - SEAM, T + lh)),
+        stripF && part('الشريط', 'strip', p.c3, S.extrude(stripF, 0, T, p.foot)),
+        stripText && part('كتابة الشريط', 'striptext', p.c4, S.extrude(stripText, T - SEAM, T + lh)),
+      ].filter(Boolean);
+    },
+  },
+};
+
 // ---------- the kits ----------
 export const KITS = {
   // «اسم بلغتين»: a thick Arabic name with an English script name riding on its left.
@@ -905,6 +1244,7 @@ export const KITS = {
     },
   },
   ...PLATE_KITS,
+  ...SPECIAL_KITS,
 };
 
 // ---------- defaults and validation (also used for saved designs) ----------

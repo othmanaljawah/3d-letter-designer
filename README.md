@@ -29,6 +29,7 @@ On a push to `main`, after lint and tests pass, `.github/workflows/test.yml` pub
 | `index.html`, `styles.css` | Page and styles |
 | `script.js` | UI wiring, design state and undo, 3D preview, export |
 | `kits.js` | The models with their own settings panel: each one's tabs and controls, and how it is built |
+| `qr.js` | QR code encoder for the QR plaque, no outside library |
 | `shapes.js` | 2D shape engine for those models: text, plate outlines and symbols drawn in mm, grown, shrunk, combined and rounded, then extruded into closed solids |
 | `panels.js` | The five dialogs (settings, my designs, sign-in notice, name list, new design) |
 | `i18n.js` | Arabic and English text |

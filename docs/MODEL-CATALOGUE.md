@@ -40,7 +40,18 @@ Shared: 21 plate outlines and 17 symbols (the original offers 26 symbols; ours a
 | 28 | Charger cable tag | Level-the-Arabic-baseline, drop-the-last-letter, separate letter height, exploded view |
 | 31 | Eid card | Automatic diacritics; the five "Eid Mubarak" styles are five fonts |
 
-Models from groups C and D show "قريبًا" (soon) in the list and say so when picked.
+### Group C: QR plaque and car-plate keychain
+
+The QR code is made by our own encoder (`qr.js`: byte mode, UTF-8, versions 1–10, levels L/M/Q/H, up to about 270 characters at level L). When the chosen level leaves room in the same code size, it moves up a level for free. With a logo in the middle it always uses H. Checked with an independent reader, jsQR: 38 test texts across all four levels and versions 1–10 decoded, and 15 plaque settings decoded from the built 3D parts seen from above.
+
+| # | Model | Not built from the original's controls |
+|---|---|---|
+| 6 | QR plaque | 8 ready-made sets instead of 18; the caption is typed (no preset caption list); 5 border styles instead of 11; logo symbols are our 17, not 25; the stand's base is the plate's colour |
+| 9 | Car-plate keychain | Saudi sport plate; plate-size presets (width and height are sliders); split-if-bigger-than-the-bed; typing mode for letters (Saudi letters are typed in Arabic and the Latin twins are added); free Arabic and English text; Qatar's top text; Arabic letter order (each Arabic letter is always over its Latin twin); drawn-vs-font digits; thin digits; KSA vertical text (always vertical); "real plate glyphs"; strip gap; tab height, corner radius, extra length, black edge, mounting holes; the two-tab and ring-with-extra keyrings |
+
+The plates are simplified look-alikes for a keychain, not copies of real plates: no national emblems, and the side strip has a plain circle or triangle mark.
+
+Models from group D show "قريبًا" (soon) in the list and say so when picked.
 
 Trademark note: four models are named after brands (a game, a phone grip, keyboard keycaps). The copy must use generic names, such as "block letters", "phone grip disc", "key-button keychain".
 

@@ -246,6 +246,7 @@ const langIdx = () => (getLang() === 'en' ? 1 : 0);
 const kitControls = kit => KITS[kit].tabs.flatMap(tb => tb.c);
 const kitName = kit => modelName(MODELS.findIndex(m => m[3] === kit));
 function kitValueText(c, v) {
+  if (c.secret) return v ? '••••' : t('chg.empty');            // e.g. a Wi-Fi password is never shown in the history
   if (c.type === 'chk') return t(v ? 'chg.on' : 'chg.off');
   if (c.type === 'sel') return c.opts.find(o => o[0] === v)?.[1 + langIdx()] ?? v;
   if (c.type === 'font') return KIT_FONTS[v]?.[langIdx() ? 'en' : 'ar'] ?? v;
@@ -304,6 +305,12 @@ function renderKitPanel(tabIndex = 0) {
   });
   const tabs = tabsNow();
   selectTab(tabs[Math.min(Math.max(0, tabIndex), tabs.length - 1)]);
+  showWhen();
+}
+// Controls with `when` show only while it holds (e.g. the Wi-Fi fields for a Wi-Fi code).
+function showWhen() {
+  const p = kitState[activeKit];
+  for (const c of kitControls(activeKit)) if (c.when) $(`#k-${activeKit}-${c.k}`).closest('label').hidden = !c.when(p);
 }
 fbody.addEventListener('input', e => {
   const el = e.target;
@@ -319,6 +326,9 @@ fbody.addEventListener('input', e => {
     if (msg) return;
   }
   kitState[activeKit][c.k] = v;
+  // a preset sets several controls at once, so the panel is drawn again
+  if (c.presets?.[v]) { Object.assign(kitState[activeKit], c.presets[v]); renderKitPanel(tabsNow().findIndex(x => x.classList.contains('on'))); $(`#k-${activeKit}-${c.k}`).focus(); }
+  else showWhen();
   kitRebuild();
 });
 
@@ -708,7 +718,7 @@ if (!THREE) {
     dimsOut.textContent = t('model.building');
     let parts;
     try { parts = await KITS[kit].build({ ...kitState[kit] }, SH); }
-    catch (err) { console.error(err); if (gen === kitGen) { showToast(t('model.buildFail')); describe(); } return; }
+    catch (err) { if (!err.kitMsg) console.error(err); if (gen === kitGen) { showToast(t(err.kitMsg ?? 'model.buildFail')); describe(); } return; }
     if (gen !== kitGen || kit !== activeKit) { parts.forEach(x => x.geometry.dispose()); return; }
     const b = new THREE.Box3();
     parts.forEach(x => { x.geometry.computeBoundingBox(); b.union(x.geometry.boundingBox); });

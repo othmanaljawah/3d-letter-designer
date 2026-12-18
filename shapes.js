@@ -32,7 +32,8 @@ export async function loadFont(key, text = 'Aa اب') {
 // sideways by `sx` and turned by `rot` degrees (anticlockwise). Ink centre at (0,0).
 const probe = document.createElement('canvas').getContext('2d');
 // spacing: extra space between letters, as a fraction of the font size.
-export function textItem(text, fontKey, { height, width, sx = 1, rot = 0, spacing = 0 }) {
+// `k` (mm per 100 px of font) fixes the scale instead, so separate items can share one size.
+export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot = 0, spacing = 0 }) {
   const strong = text.match(/[A-Za-z\u0600-\u06FF]/)?.[0] ?? 'A';
   const dir = /[\u0600-\u06FF]/.test(strong) ? 'rtl' : 'ltr';
   probe.font = spec(fontKey, 100);
@@ -43,11 +44,11 @@ export function textItem(text, fontKey, { height, width, sx = 1, rot = 0, spacin
   probe.letterSpacing = '0px';
   const L = m.actualBoundingBoxLeft, R = m.actualBoundingBoxRight, A = m.actualBoundingBoxAscent, D = m.actualBoundingBoxDescent;
   const inkW = Math.max(1e-3, L + R), inkH = Math.max(1e-3, A + D);
-  const k = height ? height / inkH : width / (inkW * sx);
+  const k = fixedK ?? (height ? height / inkH : width / (inkW * sx));
   const w = inkW * k * sx, h = inkH * k, a = rot * Math.PI / 180;
   const bw = Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a)), bh = Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a));
   return {
-    w, h, bw, bh,
+    w, h, bw, bh, k, base: (A - D) / 2 * k,          // base: how far the ink centre sits above the baseline
     draw(c, cx, cy) {
       c.save();
       c.translate(cx, cy); c.rotate(a); c.scale(k * sx, -k);       // the grid is y-up; text is drawn y-down
@@ -93,6 +94,7 @@ export function platePath(c, kind, cx, cy, w, h) {
   c.save(); c.translate(cx, cy);
   const m = Math.min(w, h);
   if (kind === 'rect') rrect(c, 0, 0, w, h, m * 0.16);
+  else if (kind === 'square') rrect(c, 0, 0, w, h, m * 0.03);
   else if (kind === 'squircle') rrect(c, 0, 0, w, h, m * 0.3);
   else if (kind === 'pill') rrect(c, 0, 0, w, h, m / 2);
   else if (kind === 'circle') disc(c, 0, 0, m / 2);
@@ -305,9 +307,14 @@ export function shapes(a) {
     p.depth++;
     if (!p.parent || q.A < p.parent.A) p.parent = q;
   }
+  // Contour points sit on grid rows and columns, so a hole's edge can line up exactly with a point
+  // of the outline. The triangulator then joins them and drops the hole point on that line, which
+  // leaves open edges. A tiny fixed nudge (under 0.0005 mm) makes such exact lines impossible.
+  let n = 0;
+  const v = ([x, y]) => { n++; return new THREE.Vector2(x + ((n * 7919) % 101 - 50) * 1e-5, y + ((n * 104729) % 103 - 51) * 1e-5); };
   const out = new Map();
-  for (const p of info) if (p.depth % 2 === 0) out.set(p, new THREE.Shape(p.l.map(([x, y]) => new THREE.Vector2(x, y))));
-  for (const p of info) if (p.depth % 2 === 1 && out.has(p.parent)) out.get(p.parent).holes.push(new THREE.Path(p.l.map(([x, y]) => new THREE.Vector2(x, y))));
+  for (const p of info) if (p.depth % 2 === 0) out.set(p, new THREE.Shape(p.l.map(v)));
+  for (const p of info) if (p.depth % 2 === 1 && out.has(p.parent)) out.get(p.parent).holes.push(new THREE.Path(p.l.map(v)));
   return [...out.values()];
 }
 // Field from z0 to z1 (mm) → geometry, or null if empty. `foot` > 0 shrinks the
