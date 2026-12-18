@@ -374,7 +374,7 @@ window.runSuite = async function runSuite() {
     const back = $('#tabs [data-sec=text]').checkVisibility() && !$('[data-kit]') && $$('.mb')[DEF].classList.contains('on');
     return (tabsOk && partsOk && undoH && back) || `tabs ${tabsOk} (${shownTabs()}), parts ${meshes.map(m => `${m.name} ${m.y.toFixed(1)}×${m.z.toFixed(2)}`)}, undo ${undoH}, back ${back}`;
   });
-  await T('C17', 'Every letter-and-name model exports closed (watertight) parts', async () => {
+  await T('C17', 'Every model with its own panel exports the expected parts, all closed (watertight)', async () => {
     const { mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.js');
     const THREE = await import('three');
     const openEdges = g => {
@@ -383,7 +383,8 @@ window.runSuite = async function runSuite() {
       let n = 0; for (const v of c.values()) if (v !== 2) n++; return n;
     };
     const bad = [];
-    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 2]]) {
+    // [row, parts]: letter-and-name group, then the flat-plate group
+    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 2], [4, 3], [7, 2], [8, 4], [10, 2], [11, 3], [13, 3], [20, 4], [26, 3], [27, 2], [28, 2], [31, 4]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
       const ms = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && ms.push(o));

@@ -31,12 +31,16 @@ export async function loadFont(key, text = 'Aa اب') {
 // A text item scaled so its ink is `height` (or `width`) mm, optionally stretched
 // sideways by `sx` and turned by `rot` degrees (anticlockwise). Ink centre at (0,0).
 const probe = document.createElement('canvas').getContext('2d');
-export function textItem(text, fontKey, { height, width, sx = 1, rot = 0 }) {
+// spacing: extra space between letters, as a fraction of the font size.
+export function textItem(text, fontKey, { height, width, sx = 1, rot = 0, spacing = 0 }) {
   const strong = text.match(/[A-Za-z\u0600-\u06FF]/)?.[0] ?? 'A';
   const dir = /[\u0600-\u06FF]/.test(strong) ? 'rtl' : 'ltr';
   probe.font = spec(fontKey, 100);
   probe.direction = dir; probe.textAlign = 'left'; probe.textBaseline = 'alphabetic';
+  const ls = `${spacing * 100}px`;
+  probe.letterSpacing = ls;
   const m = probe.measureText(text);
+  probe.letterSpacing = '0px';
   const L = m.actualBoundingBoxLeft, R = m.actualBoundingBoxRight, A = m.actualBoundingBoxAscent, D = m.actualBoundingBoxDescent;
   const inkW = Math.max(1e-3, L + R), inkH = Math.max(1e-3, A + D);
   const k = height ? height / inkH : width / (inkW * sx);
@@ -48,10 +52,79 @@ export function textItem(text, fontKey, { height, width, sx = 1, rot = 0 }) {
       c.save();
       c.translate(cx, cy); c.rotate(a); c.scale(k * sx, -k);       // the grid is y-up; text is drawn y-down
       c.font = spec(fontKey, 100); c.direction = dir; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+      c.letterSpacing = ls;
       c.fillText(text, -(R - L) / 2, (A - D) / 2);
       c.restore();
     },
   };
+}
+
+// ---------- plate outlines and symbols ----------
+// Each draws a filled shape centred on (cx, cy), in mm, y up. Shapes made of
+// several pieces fill each piece on its own, so overlaps simply join.
+const poly = (c, pts) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
+const disc = (c, x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
+const ell = (c, x, y, rx, ry, rot = 0) => { c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); c.fill(); };
+const starPts = (n, outer, inner, start = Math.PI / 2) => Array.from({ length: n * 2 }, (_, i) => {
+  const r = i % 2 ? inner : outer, a = start + i * Math.PI / n;
+  return [r * Math.cos(a), r * Math.sin(a)];
+});
+const ngon = (n, r, start) => Array.from({ length: n }, (_, i) => [r * Math.cos(start + i * 2 * Math.PI / n), r * Math.sin(start + i * 2 * Math.PI / n)]);
+const ring = (n, at, r) => Array.from({ length: n }, (_, i) => [at * Math.cos(i * 2 * Math.PI / n + Math.PI / 2), at * Math.sin(i * 2 * Math.PI / n + Math.PI / 2), r]);
+const rrect = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x - w / 2, y - h / 2, w, h, Math.min(r, w / 2, h / 2)); c.fill(); };
+// shapes drawn in a unit box (−0.5…0.5), stretched to w × h
+const UNIT_PLATES = {
+  oval: c => ell(c, 0, 0, 0.5, 0.5),
+  hexagon: c => poly(c, ngon(6, 0.5, 0)),
+  octagon: c => poly(c, ngon(8, 0.5, Math.PI / 8)),
+  diamond: c => poly(c, [[0, 0.5], [0.5, 0], [0, -0.5], [-0.5, 0]]),
+  heart: c => { disc(c, -0.245, 0.22, 0.255); disc(c, 0.245, 0.22, 0.255); poly(c, [[-0.49, 0.14], [0, -0.5], [0.49, 0.14], [0, 0.3]]); },
+  star: c => poly(c, starPts(5, 0.5, 0.24)),
+  star8: c => poly(c, starPts(8, 0.5, 0.36)),
+  shield: c => { c.beginPath(); c.moveTo(-0.5, 0.5); c.lineTo(0.5, 0.5); c.lineTo(0.5, 0.08); c.quadraticCurveTo(0.45, -0.3, 0, -0.5); c.quadraticCurveTo(-0.45, -0.3, -0.5, 0.08); c.closePath(); c.fill(); },
+  seal: c => { disc(c, 0, 0, 0.42); ring(16, 0.41, 0.09).forEach(([x, y, r]) => disc(c, x, y, r)); },
+  scallop8: c => { disc(c, 0, 0, 0.36); ring(8, 0.32, 0.18).forEach(([x, y, r]) => disc(c, x, y, r)); },
+  flower12: c => { disc(c, 0, 0, 0.34); ring(12, 0.36, 0.14).forEach(([x, y, r]) => disc(c, x, y, r)); },
+  house: c => poly(c, [[-0.42, -0.5], [0.42, -0.5], [0.42, 0.05], [0.5, 0.05], [0, 0.5], [-0.5, 0.05], [-0.42, 0.05]]),
+  leaf: c => { c.beginPath(); c.arc(0.3, 0, 0.583, 2.111, 4.172); c.arc(-0.3, 0, 0.583, -1.03, 1.03); c.closePath(); c.fill(); },
+  tag: c => poly(c, [[-0.5, 0], [-0.3, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.3, -0.5]]),
+};
+export function platePath(c, kind, cx, cy, w, h) {
+  c.save(); c.translate(cx, cy);
+  const m = Math.min(w, h);
+  if (kind === 'rect') rrect(c, 0, 0, w, h, m * 0.16);
+  else if (kind === 'squircle') rrect(c, 0, 0, w, h, m * 0.3);
+  else if (kind === 'pill') rrect(c, 0, 0, w, h, m / 2);
+  else if (kind === 'circle') disc(c, 0, 0, m / 2);
+  else if (kind === 'arch') { const r = w / 2; rrect(c, 0, -r / 2, w, Math.max(0.1, h - r), 0); c.beginPath(); c.arc(0, h / 2 - r, r, 0, Math.PI); c.fill(); }
+  else if (kind === 'cloud') { rrect(c, 0, -h * 0.18, w, h * 0.64, h * 0.32); disc(c, -w * 0.2, h * 0.06, Math.min(w * 0.22, h * 0.38)); disc(c, w * 0.12, h * 0.14, Math.min(w * 0.26, h * 0.36)); }
+  else if (kind === 'bubble') { rrect(c, 0, h * 0.09, w, h * 0.82, m * 0.18); poly(c, [[-w * 0.3, -h * 0.25], [-w * 0.34, -h * 0.5], [-w * 0.1, -h * 0.25]]); }
+  else { c.scale(w, h); (UNIT_PLATES[kind] ?? UNIT_PLATES.oval)(c); }
+  c.restore();
+}
+const SYMBOL_PATHS = {
+  heart: c => UNIT_PLATES.heart(c),
+  star: c => poly(c, starPts(5, 0.5, 0.21)),
+  moon: c => { disc(c, 0, 0, 0.46); c.globalCompositeOperation = 'destination-out'; disc(c, 0.2, 0.14, 0.38); c.globalCompositeOperation = 'source-over'; },
+  crescentStar: c => { disc(c, -0.08, 0, 0.44); c.globalCompositeOperation = 'destination-out'; disc(c, 0.12, 0.12, 0.37); c.globalCompositeOperation = 'source-over'; c.save(); c.translate(0.24, 0.02); poly(c, starPts(5, 0.17, 0.07)); c.restore(); },
+  sun: c => { disc(c, 0, 0, 0.26); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, b = 0.09; poly(c, [[0.32 * Math.cos(a - b), 0.32 * Math.sin(a - b)], [0.5 * Math.cos(a), 0.5 * Math.sin(a)], [0.32 * Math.cos(a + b), 0.32 * Math.sin(a + b)]]); } },
+  crown: c => { poly(c, [[-0.45, -0.35], [0.45, -0.35], [0.45, 0.2], [0.22, 0.0], [0, 0.3], [-0.22, 0.0], [-0.45, 0.2]]); [[-0.45, 0.25], [0, 0.36], [0.45, 0.25]].forEach(([x, y]) => disc(c, x, y, 0.07)); },
+  gem: c => poly(c, [[-0.3, 0.32], [0.3, 0.32], [0.5, 0.1], [0, -0.45], [-0.5, 0.1]]),
+  flower: c => { ring(5, 0.25, 0.2).forEach(([x, y, r]) => disc(c, x, y, r)); disc(c, 0, 0, 0.2); },
+  leaf: c => { c.save(); c.rotate(-Math.PI / 4); c.scale(0.62, 0.9); UNIT_PLATES.leaf(c); c.restore(); poly(c, [[-0.36, -0.42], [-0.3, -0.48], [-0.12, -0.26], [-0.18, -0.2]]); },
+  seedling: c => { rrect(c, 0, -0.2, 0.09, 0.6, 0.04); ell(c, -0.2, 0.12, 0.22, 0.11, 0.45); ell(c, 0.2, 0.26, 0.22, 0.11, -0.45); },
+  cloud: c => { disc(c, -0.22, -0.02, 0.2); disc(c, 0.05, 0.12, 0.26); disc(c, 0.28, -0.03, 0.18); rrect(c, 0, -0.12, 0.84, 0.22, 0.11); },
+  drop: c => { disc(c, 0, -0.16, 0.3); poly(c, [[-0.27, -0.06], [0.27, -0.06], [0, 0.5]]); },
+  note: c => { ell(c, -0.14, -0.32, 0.18, 0.13, 0.35); rrect(c, 0.03, 0.04, 0.08, 0.76, 0); poly(c, [[-0.01, 0.42], [0.3, 0.24], [0.3, 0.1], [-0.01, 0.26]]); },
+  paw: c => { ell(c, 0, -0.17, 0.26, 0.21); [[-0.32, 0.1], [-0.12, 0.3], [0.12, 0.3], [0.32, 0.1]].forEach(([x, y]) => ell(c, x, y, 0.1, 0.12)); },
+  sparkle: c => { c.beginPath(); c.moveTo(0, 0.5); c.quadraticCurveTo(0.08, 0.08, 0.5, 0); c.quadraticCurveTo(0.08, -0.08, 0, -0.5); c.quadraticCurveTo(-0.08, -0.08, -0.5, 0); c.quadraticCurveTo(-0.08, 0.08, 0, 0.5); c.fill(); },
+  house: c => UNIT_PLATES.house(c),
+  lantern: c => { poly(c, [[-0.17, 0.28], [0.17, 0.28], [0.3, 0.04], [0.2, -0.34], [-0.2, -0.34], [-0.3, 0.04]]); poly(c, [[-0.11, 0.27], [0.11, 0.27], [0, 0.42]]); disc(c, 0, 0.45, 0.05); rrect(c, 0, -0.4, 0.28, 0.1, 0.03); },
+};
+export const SYMBOL_KEYS = Object.keys(SYMBOL_PATHS);
+// Symbol of size s mm at each [cx, cy] (several at once, all in one field).
+export function symbol(g, kind, places, s) {
+  return draw(g, c => { for (const [cx, cy] of places) { c.save(); c.translate(cx, cy); c.scale(s, s); (SYMBOL_PATHS[kind] ?? SYMBOL_PATHS.star)(c); c.restore(); } });
 }
 
 // ---------- grid and distance fields ----------
@@ -135,6 +208,18 @@ export function round(a, r) {
   let b = redist(offset(a, -r)); b = redist(offset(b, 2 * r)); return offset(b, -r);
 }
 export const isEmpty = a => !a.f.some(v => v > 0);
+// Fills gaps and notches narrower than 2r (letters merge into one backing).
+export const close = (a, r) => (r > 0 ? offset(redist(offset(a, r)), -r) : a);
+export const plate = (g, kind, cx, cy, w, h) => draw(g, c => platePath(c, kind, cx, cy, w, h));
+// Points every `step` mm along the field's largest outline, with the direction there.
+export function outlinePoints(a, step) {
+  const sh = shapes(a);
+  if (!sh.length) return [];
+  const big = sh.reduce((x, y) => (Math.abs(THREE.ShapeUtils.area(y.getPoints())) > Math.abs(THREE.ShapeUtils.area(x.getPoints())) ? y : x));
+  const n = Math.max(8, Math.round(big.getLength() / step));
+  const pts = big.getSpacedPoints(n).slice(0, n);
+  return pts.map((p, i) => { const q = pts[(i + 1) % n]; return { x: p.x, y: p.y, a: Math.atan2(q.y - p.y, q.x - p.x) }; });
+}
 
 // ---------- outlines: marching squares on the field's zero line ----------
 function contours(a) {

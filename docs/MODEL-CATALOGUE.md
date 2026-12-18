@@ -10,7 +10,9 @@ Build groups (how far each is from what this copy already does: an extruded lett
 - **C: plate with special content.** Needs a QR encoder or plate-number layout: 6, 9
 - **D: own geometry.** Each needs its own generator: 1, 2, 12, 15, 16, 18, 19, 21, 22, 23, 24, 25, 29, 30, 32
 
-## What is built (group A)
+## What is built
+
+### Group A: letter and name
 
 | # | Model | Status | Not built from the original's controls |
 |---|---|---|---|
@@ -20,7 +22,25 @@ Build groups (how far each is from what this copy already does: an extruded lett
 | 14 | Letter-and-name keychain | Built: letter, name, sizes, stretch, stroke, rounding, rim, backing, ring and hole, colours | Print mode "two colours on one nozzle" (always multi-part here), gap control, some fonts (Ultra, Rubik) |
 | 17 | Big letter with name | Built: classic style (one print or two pieces, raised edge) and the keychain-like style | Separate "style 1" tab values: the keychain-like style reuses the main tab's values; Ultra and Cinzel fonts |
 
-Models from groups B, C and D show "قريبًا" (soon) in the list and say so when picked.
+### Group B: flat plates with text and symbols
+
+Shared: 21 plate outlines and 17 symbols (the original offers 26 symbols; ours are drawn from scratch: heart, star, crescent, crescent and star, sun, crown, gem, flower, leaf, seedling, cloud, drop, music note, paw, sparkle, house, lantern).
+
+| # | Model | Not built from the original's controls |
+|---|---|---|
+| 4 | Phone grip disc | — (recess size is fixed at up to 34 mm across, 1 mm deep) |
+| 7 | Name keychain | Each style's own set of sliders (one shared set here); the "letters only + loop" body; link width; joining bar |
+| 8 | Plaque with shapes | — |
+| 10 | Plant markers | — (12 names in 2 columns are taller than most beds; the size check says so) |
+| 11 | Calligraphy plaque | Expansion compensation; the phrase list is our own six phrases |
+| 13 | Standing word sign | Bend angle; backing on/off (always on); the base is the sign's colour, not a fourth colour |
+| 20 | Round ornament | — (the pattern is our own rosette, three densities) |
+| 26 | Game-style badge | — |
+| 27 | Block-letter keychain | — (our own 5×7 block alphabet; cracks are random grooves seeded by the name) |
+| 28 | Charger cable tag | Level-the-Arabic-baseline, drop-the-last-letter, separate letter height, exploded view |
+| 31 | Eid card | Automatic diacritics; the five "Eid Mubarak" styles are five fonts |
+
+Models from groups C and D show "قريبًا" (soon) in the list and say so when picked.
 
 Trademark note: four models are named after brands (a game, a phone grip, keyboard keycaps). The copy must use generic names, such as "block letters", "phone grip disc", "key-button keychain".
 
