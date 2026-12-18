@@ -477,6 +477,19 @@ window.runSuite = async function runSuite() {
     await kitSet('style', 'stand'); await pickModel(DEF);
     return (shown && hidden && names === 'جسم الحرف|وجه الحرف|الاسم|البيانات والرسومات') || `shown ${shown}, hidden ${hidden}, parts ${names}`;
   });
+  await T('C22', 'Standing sign: a lower bend angle makes the writing thinner from front to back; the automatic backing is left out when every piece reaches the base (one line, no icon)', async () => {
+    await pickModel($$('.mrow').findIndex(r => /لافتة كتابة/.test(r.textContent)));
+    const depth = async () => (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'الحروف').y;
+    const d88 = await depth();
+    await kitSet('bend', 30);
+    const d30 = await depth();
+    const withIcon = (await parse3MF(await press('#exp'))).meshes.map(m => m.name).includes('اللوحة');
+    await kitSet('icon', 'none'); await kitSet('l2', '');
+    const noIcon = (await parse3MF(await press('#exp'))).meshes.map(m => m.name).join('|');
+    await kitSet('icon', 'heart'); await kitSet('bend', 88); await kitSet('l2', 'CARRY ON');
+    await pickModel(DEF);
+    return (d30 < d88 - 8 && withIcon && noIcon === 'القاعدة|الحروف') || `depth 88° ${d88.toFixed(1)}, 30° ${d30.toFixed(1)}, backing with icons ${withIcon}, parts without icons ${noIcon}`;
+  });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;
     const w0 = $('#rail').getBoundingClientRect().width;

@@ -33,7 +33,7 @@ Shared: 21 plate outlines and 32 symbols (the original offers 26 symbols; ours, 
 | 8 | Plaque with shapes | — |
 | 10 | Plant markers | — (12 names in 2 columns are taller than most beds; the size check says so) |
 | 11 | Calligraphy plaque | The phrase list is our own six phrases. Built: print expansion compensation |
-| 13 | Standing word sign | Bend angle (its effect wasn't visible on the original, so it isn't copied); backing "auto" (only always/none here). Built: backing on/off, base in its own colour |
+| 13 | Standing word sign | — (all the original's controls are built). Built: the writing bent back round its bottom edge by the bend angle (30–88°), so it thickens towards the top and needs no supports; backing auto / always / none, auto adding it only when a piece would not reach the base; the letters and icon go through the backing in their own colours; base in its own colour. Our extra: thickness at the bottom of the writing |
 | 20 | Round ornament | — (the pattern is our own rosette, three densities) |
 | 26 | Game-style badge | — |
 | 27 | Block-letter keychain | — (our own 5×7 block alphabet; cracks are random grooves seeded by the name) |

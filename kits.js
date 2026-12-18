@@ -515,9 +515,10 @@ const PLATE_KITS = {
         sel('ipos', 'مكانها', 'Position', 'both', [['left', 'يسار', 'Left'], ['right', 'يمين', 'Right'], ['both', 'الجهتين', 'Both sides']]),
         rng('isz', 'حجمها (مم)', 'Size (mm)', 26, 8, 50)),
       tab('الشكل', 'Shape',
-        rng('lean', 'ميلان اللوحة للخلف (درجة)', 'Lean back (degrees)', 14, 0, 30),
-        rng('st', 'سماكة اللوحة (مم)', 'Sign thickness (mm)', 4, 2.4, 8, 0.2),
-        sel('backing', 'خلفية تمسك الحروف والنقاط والسطرين', 'Backing that holds the letters, dots and both lines', 'always', [['always', 'دائماً', 'Always'], ['none', 'بدون (الحروف نفسها هي اللوحة)', 'None (the letters are the sign)']]),
+        rng('lean', 'ميلان الكتابة للخلف (درجة) — حتى ما تحتاج دعامات', 'Lean back (degrees) — so it needs no supports', 14, 0, 30),
+        rng('bend', 'زاوية الانحناء للخلف (درجة) — أقل = أسهل طباعة', 'Bend back angle (degrees) — lower is easier to print', 88, 30, 88),
+        rng('st', 'سماكة أسفل الكتابة (مم)', 'Thickness at the bottom of the writing (mm)', 4, 2.4, 8, 0.2),
+        sel('backing', 'خلفية تمسك الحروف والنقاط والسطرين', 'Backing that holds the letters, dots and both lines', 'auto', [['auto', 'تلقائي (فقط لو في قطعة ما توصل للقاعدة)', 'Automatic (only if a piece would not reach the base)'], ['always', 'دائماً', 'Always'], ['none', 'بدون (الحروف نفسها هي اللوحة)', 'None (the letters are the sign)']]),
         { ...rng('margin', 'هامش الخلفية حول الحروف (مم)', 'Backing margin round the letters (mm)', 0.4, 0, 3, 0.1), when: p => p.backing !== 'none' },
         { ...rng('smooth', 'نعومة الخلفية (مم)', 'Backing smoothing (mm)', 2.5, 0, 6, 0.5), when: p => p.backing !== 'none' },
         sel('baseShape', 'شكل القاعدة', 'Base shape', 'rect', [['rect', 'مستطيل ناعم', 'Rounded rectangle'], ['pill', 'كبسولة', 'Pill']]),
@@ -539,25 +540,36 @@ const PLATE_KITS = {
       let text = S.draw(g, c => it.forEach((x, i) => x?.draw(c, 0, ys[i])));
       if (p.bold) text = S.offset(text, p.bold);
       const iconF = icon ? S.subtract(S.symbol(g, p.icon, places, iS), S.offset(text, 0.6)) : null;
-      // backing: the letters merged into one piece, with a flat bottom edge to stand on
-      const yb = bot - p.margin - p.bold;
-      const none = p.backing === 'none';
-      let back = none ? (iconF ? S.union(text, iconF) : text) : S.close(S.offset(iconF ? S.union(text, iconF) : text, p.margin), p.smooth);
-      back = S.union(back, S.draw(g, c => c.fillRect(xmin + 2, yb, xmax - xmin - 4, 3)));
-      back = S.intersect(back, S.draw(g, c => c.fillRect(xmin - pad, yb, xmax - xmin + 2 * pad, top + pad - yb)));
-      const st = p.st, lean = p.lean * Math.PI / 180, up = geo => geo && geo.rotateX(Math.PI / 2 - lean);
-      // without a backing the letters themselves are the sign, full thickness, in the letters' colour
-      const backG = up(S.extrude(back, 0, st)), textG = none ? null : up(S.extrude(text, st - SEAM, st + 1.2)), iconG = none ? null : up(iconF && S.extrude(iconF, st - SEAM, st + 1.2));
-      backG.computeBoundingBox();
-      const bb = backG.boundingBox, lift = Math.max(0, p.bt - 0.6 - st * Math.sin(lean)) - bb.min.z;   // sink the sign 0.6 mm into the base
-      [backG, textG, iconG].forEach(x => x?.translate(0, 0, lift));
-      backG.computeBoundingBox();
-      const b2 = backG.boundingBox, bm = p.bm;
+      // backing: the letters merged into one piece, with a flat bottom edge to stand on.
+      // «auto» adds it only when some piece of the writing would not reach the base by itself.
+      const yb = bot - p.margin - p.bold, ink = iconF ? S.union(text, iconF) : text;
+      const none = p.backing === 'none' || (p.backing === 'auto' && piecesReachBottom(ink, yb + p.margin + p.bold + 1.5));
+      let back = null;
+      if (!none) {
+        back = S.union(S.close(S.offset(ink, p.margin), p.smooth), S.draw(g, c => c.fillRect(xmin + 2, yb, xmax - xmin - 4, 3)));
+        back = S.intersect(back, S.draw(g, c => c.fillRect(xmin - pad, yb, xmax - xmin + 2 * pad, top + pad - yb)));
+        back = S.subtract(back, ink);                   // the letters and icon go right through it, in their own colours
+      }
+      // the writing is bent back round the line under its bottom edge: the front leans back by «lean»,
+      // the back lies at the bend angle; the bottom is «st» thick and it thickens towards the top
+      const lean = p.lean * Math.PI / 180, t1 = Math.max(p.bend, p.lean + 4) * Math.PI / 180;
+      const r0 = p.st / (t1 - lean), yAx = (none ? bot - p.bold : yb) - r0;
+      const bendG = f => f && S.sweep(f, yAx, lean, t1, Math.max(6, Math.round((t1 - lean) * 16)));
+      const backG = bendG(back), textG = bendG(text), iconG = bendG(iconF);
+      const all = [backG, textG, iconG].filter(Boolean);
+      const box = () => {
+        const b = { min: { x: Infinity, y: Infinity, z: Infinity }, max: { x: -Infinity, y: -Infinity, z: -Infinity } };
+        for (const x of all) { x.computeBoundingBox(); for (const k of 'xyz') { b.min[k] = Math.min(b.min[k], x.boundingBox.min[k]); b.max[k] = Math.max(b.max[k], x.boundingBox.max[k]); } }
+        return b;
+      };
+      const lift = p.bt - 0.6 - box().min.z;          // sink the writing 0.6 mm into the base
+      all.forEach(x => x.translate(0, 0, lift));
+      const b2 = box(), bm = p.bm;
       const x0 = b2.min.x - bm, x1 = b2.max.x + bm, y0 = b2.min.y - bm, y1 = Math.max(b2.max.y + bm, y0 + Math.max(25, (b2.max.z - b2.min.z) * 0.5));
       const g2 = S.grid({ x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2 }, 900);
       const base = S.plate(g2, p.baseShape, (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0);
       return [
-        part(none ? 'الحروف' : 'اللوحة', 'sign', none ? p.c2 : p.c1, backG),
+        backG && part('اللوحة', 'sign', p.c1, backG),
         part('القاعدة', 'base', p.c4, S.extrude(base, 0, p.bt)),
         part('الحروف', 'letters', p.c2, textG),
         iconG && part('الأيقونة', 'icon', p.c3, iconG),
@@ -1491,6 +1503,21 @@ const img = (k, ar, en) => ({ k, type: 'img', label: [ar, en], def: '' });
 const PIC_MODES = [['dark', 'الأجزاء الداكنة', 'The dark parts'], ['light', 'الأجزاء الفاتحة', 'The light parts'], ['alpha', 'كل ما ليس شفافًا', 'Everything not transparent']];
 const picField = (S, g, pic, cx, cy, w, mode, level = 50, rot = 0) => S.image(g, pic, cx, cy, w, { mode: mode === 'alpha' ? 'alpha' : 'dark', invert: mode === 'light', level: level / 100, rot });
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+// True when every separate piece of the field reaches down to height y (so each one can stand on the base).
+function piecesReachBottom(a, y) {
+  const { W, H, k, oy } = a.g, seen = new Uint8Array(W * H), rowY = r => oy + (H - r - 0.5) / k;
+  for (let i = 0; i < W * H; i++) {
+    if (seen[i] || a.f[i] <= 0) continue;
+    let low = Infinity; const stack = [i]; seen[i] = 1;
+    while (stack.length) {
+      const j = stack.pop(), x = j % W, r = (j / W) | 0;
+      low = Math.min(low, rowY(r));
+      for (const n of [x > 0 && j - 1, x < W - 1 && j + 1, r > 0 && j - W, r < H - 1 && j + W]) if (n !== false && !seen[n] && a.f[n] > 0) { seen[n] = 1; stack.push(n); }
+    }
+    if (low > y) return false;
+  }
+  return true;
+}
 
 // ---- a picture made printable in several colours: crop, colour adjustments, background removal,
 // then the colours reduced to a few (k-means) and each one turned into a mask ----

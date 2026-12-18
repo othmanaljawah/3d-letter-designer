@@ -378,6 +378,23 @@ export function extrude(a, z0, z1, foot = 0) {
   }
   return one(a, z0, z1);
 }
+// The field bent round the line y = yAxis: a point at height y goes round that line at radius
+// y − yAxis, from angle t0 (front) to t1 (back), angles in radians from upright, leaning back (+y).
+// The result has the line along x at y = 0, z = 0; a closed solid, thickest at the top.
+export function sweep(a, yAxis, t0, t1, steps = 24) {
+  if (t1 - t0 < 1e-3 || isEmpty(a)) return null;
+  const sh = shapes(a); if (!sh.length) return null;
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: 1, steps, bevelEnabled: false, curveSegments: 1 });
+  const P = geo.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    // depth 0 → back (t1), depth 1 → front (t0): this keeps the faces turned outward
+    const r = P.getY(i) - yAxis, t = t1 - (t1 - t0) * P.getZ(i);
+    P.setXYZ(i, P.getX(i), r * Math.sin(t), r * Math.cos(t));
+  }
+  for (const k of Object.keys(geo.attributes)) if (k !== 'position') geo.deleteAttribute(k);
+  geo.computeVertexNormals(); geo.computeBoundingBox();
+  return geo;
+}
 export function merge(geos) {
   const list = geos.filter(Boolean).map(g => (g.index ? g.toNonIndexed() : g));
   if (!list.length) return null;
