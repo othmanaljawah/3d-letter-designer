@@ -3558,7 +3558,8 @@ export const KITS = {
           items.push([it, x - it.w / 2]); x -= it.w;
         });
       }
-      const drawAr = c => { for (const [it, x] of items) it.draw(c, x, it.base); if (bar) c.fillRect(...bar); };
+      // as in the reference, the Arabic is drawn with a 0.8 mm pen (0.4 mm all round); sc is undone so the pen stays 0.8 mm
+      const drawAr = c => { for (const [it, x] of items) it.draw(c, x, it.base, 0.8 / sc); if (bar) c.fillRect(...bar); };
       // the slant is a vertical shear (the letters stay upright and the line falls), and so is the line-fall
       // fix; v is the shear: y → y + v·x. sc shrinks a tall name so it is at most ¾ as tall as its width.
       const slantOf = { L: 6, R: -6, N: 0, C: 0 };
@@ -3567,9 +3568,9 @@ export const KITS = {
       let sc = 1;
       const arField = (g, v) => (pic ? S.image(g, pic, 0, 0, p.arW * sc, { mode: 'dark', rot: Math.atan(v) })
         : items.length ? S.draw(g, c => { if (v) c.transform(1, v, 0, 1, 0, 0); c.scale(sc, sc); drawAr(c); }) : null);
-      // the name's own line, as the font writes it: the slope from the middle of its left third to the middle
-      // of its right third. «مايل لليسار / لليمين / مستقيم» shear it to a slight slope (or level); a name the font
-      // writes steeply (such as محمد in Ruqaa) stays as it is written.
+      // the name's own line, as the font writes it: the weighted fit through every column's ink centre.
+      // «مايل لليسار / لليمين / مستقيم» shear it to a slight slope (or level); a name the font writes steeply
+      // (such as محمد in Ruqaa) stays as it is written.
       // ---- the Arabic, unturned: one piece, at most ¾ as tall as wide ----
       // As in the reference, the name is drawn level, its loose pieces (dots, letters that don't join) are pulled
       // onto it, and only then is it sheared so its line runs at the slope asked for (measured on the joined name).
@@ -3580,15 +3581,20 @@ export const KITS = {
       let A0 = pic ? arField(gA, v) : null;
       if (items.length) {
         let U = attachPieces(S, arField(gA, 0));
-        if (p.tilt !== 'N') { const s0 = lineSlope(U); if (Math.abs(s0) < Math.tan(30 * D2R)) v = Math.tan(slantOf[p.tilt] * D2R) - shear - s0; }
-        A0 = shearField(S, U, gA, v);
+        const want = Math.tan((slantOf[p.tilt] ?? 0) * D2R) - shear, s0 = lineSlope(U), level = p.tilt !== 'N' && Math.abs(s0) < Math.tan(30 * D2R);
+        if (level) v = want - s0;
+        // as in the reference, the line is set on the finished (joined) shape: measured again and put right
+        const slanted = U => { let F = shearField(S, U, gA, v);
+          for (let i = 0; level && i < 3; i++) { const e = want - lineSlope(F); if (Math.abs(e) < 0.001) break; v += e; F = shearField(S, U, gA, v); }
+          return F; };
+        A0 = slanted(U);
         // sized again so the joined name has the width asked for
         for (let pass = 0; pass < 3; pass++) {
           const b = fieldBox(A0), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0));
           if (Math.abs(f - 1) < 0.01) break;
-          sc *= f; U = attachPieces(S, arField(gA, 0)); A0 = shearField(S, U, gA, v);
+          sc *= f; U = attachPieces(S, arField(gA, 0)); A0 = slanted(U);
         }
-        if (p._k) { sc *= p._k; A0 = shearField(S, attachPieces(S, arField(gA, 0)), gA, v); }
+        if (p._k) { sc *= p._k; A0 = slanted(attachPieces(S, arField(gA, 0))); }
       }
       const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
       const ab = A0 ? fieldBox(A0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
