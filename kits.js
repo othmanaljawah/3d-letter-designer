@@ -3544,13 +3544,16 @@ export const KITS = {
           sc *= f; A0 = arField(gA, v);
           if (pass) A0 = attachPieces(S, A0);
         }
+        // second round (below): sized so the name is as wide as asked once it is turned to stand
+        if (p._k) { sc *= p._k; A0 = attachPieces(S, arField(gA, v)); }
       }
       const ab = A0 ? fieldBox(A0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
       // ---- the English: as wide as «أكبر عرض للإنجليزي» of the Arabic, standing on the ground ----
       let E = null;
       if (en) {
-        const adv1 = S.textItem(en, enFont, { k: 1 }).adv;
-        E = A0 ? S.textItem(en, enFont, { k: (ab.x1 - ab.x0) * p.enMax / 100 / adv1 }) : S.textItem(en, enFont, { height: p.enH });
+        // as in the reference, the English letters themselves (not the font's advance) are «أكبر عرض» of the
+        // Arabic as it is before it is turned
+        E = A0 ? S.textItem(en, enFont, { width: (ab.x1 - ab.x0) * p.enMax / 100 }) : S.textItem(en, enFont, { height: p.enH });
         // as in the reference, never taller than about 0.83 of the Arabic
         if (A0 && E.h > 0.83 * (ab.y1 - ab.y0)) E = S.textItem(en, enFont, { k: E.k * 0.83 * (ab.y1 - ab.y0) / E.h });
       }
@@ -3607,7 +3610,10 @@ export const KITS = {
       // one square grid round everything, so turning the whole piece never leaves it
       const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2 + Math.abs(v) * E.bw / 2) : 0) + 4;
       const g = S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg });
-      const fields = th => ({ A: A0 && turnField(S, A0, g, th), E: E && S.draw(g, c => drawE(c, ex * Math.cos(th) - ey * Math.sin(th), ex * Math.sin(th) + ey * Math.cos(th))) });
+      // th turns the Arabic to stand; phi then turns the whole piece (the English too) as it settles
+      const fields = (th, phi = 0) => ({ A: A0 && turnField(S, A0, g, th + phi), E: E && S.draw(g, c => {
+        const a = th + phi; c.translate(ex * Math.cos(a) - ey * Math.sin(a), ex * Math.sin(a) + ey * Math.cos(a)); c.rotate(phi); drawE(c, 0, 0);
+      }) });
       // pixel samples of a field: [x, y]
       const pts = (f, step = 1) => { const { W, H, k, ox, oy } = g, out = [];
         for (let r = 0; r < H; r += step) for (let i = 0; i < W; i += step) if (f.f[r * W + i] > 0) out.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
@@ -3617,6 +3623,12 @@ export const KITS = {
       if (p.stand) {
         const f0 = fields(0), U = f0.A && f0.E ? S.union(f0.A, f0.E) : f0.A ?? f0.E;
         th = steadiest(pts(U, 2))[0];
+      }
+      // as in the reference, the width asked for is the width of the name as it stands (turned), and a
+      // narrow tall name stays at most ¾ as tall as that width: one more round at the right scale
+      if (A0 && !pic && th && !p._k) {
+        const tb = fieldBox(turnField(S, A0, g, th)), f = Math.min(p.arW / (tb.x1 - tb.x0), 0.75 * p.arW / (tb.y1 - tb.y0));
+        if (Math.abs(f - 1) > 0.015) return KITS.bilingual.build({ ...p, _k: f }, S);
       }
       let { A: Af, E: Ef } = fields(th);
       // ---- cuts at the bottom ----
