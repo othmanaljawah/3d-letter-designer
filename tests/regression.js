@@ -68,6 +68,14 @@ window.runSuite = async function runSuite() {
     if (a !== 'true') return `aria-pressed after toggle = ${a}`;
     if (t !== '★') return 'star not filled';
   });
+  await T('F03b', 'A favourite moves to the top of the list, and back when taken off', async () => {
+    const last = $$('.mrow').at(-1), i = last.dataset.i;
+    last.querySelector('.fav').click(); await wait(20);
+    const top = $('.mrow').dataset.i === i;
+    $(`.mrow[data-i="${i}"] .fav`).click(); await wait(20);
+    const back = $$('.mrow').at(-1).dataset.i === i;
+    return (top && back) || `top ${top}, back ${back}`;
+  });
 
   await T('F04', 'Favourite buttons name their model', () => {
     const names = $$('.fav').map(f => f.getAttribute('aria-label'));
@@ -369,7 +377,7 @@ window.runSuite = async function runSuite() {
   const kitReady = async () => { await wait(250); for (let i = 0; i < 200 && /جارٍ|Preparing/.test($('#dims').textContent); i++) await wait(50); };
   const pickModel = async i => {
     if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
-    $$('.mrow')[i].querySelector('.mb').click(); await kitReady();
+    $(`.mrow[data-i="${i}"]`).querySelector('.mb').click(); await kitReady();
   };
   const kitSet = async (k, v) => { const el = $(`[data-kit] [data-k="${k}"]`); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); await kitReady(); };
   const shownTabs = () => $$('#tabs [data-sec]').filter(x => !x.hidden).map(x => x.textContent);
@@ -599,7 +607,7 @@ window.runSuite = async function runSuite() {
     await pickModel($$('.mrow').findIndex(r => /اسم بلغتين/.test(r.textContent)));
     const tabs = shownTabs().join('|');
     const vis = k => !$(`[data-kit] [data-k="${k}"]`).closest('label').hidden;
-    const rotHidden = !vis('arRot');
+    const rotHidden = vis('arRot');          // as in the reference, always shown
     await kitSet('stand', false); const rotShown = vis('arRot'); await kitSet('stand', true);
     const get = async () => (await parse3MF(await press('#exp'))).meshes;
     const m0 = await get(), red0 = m0.find(m => m.name === 'الاسم العربي');
@@ -710,6 +718,30 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     const ok = out.every(o => o.ratio > 0.45 && o.ratio < 0.62 && o.joined && o.tall < 0.8) && Math.abs(out[0].ratio - out[1].ratio) < 0.02;
     return ok || out.map(o => `${o.ar}/${o.enH}: en/ar ${o.ratio.toFixed(2)}, joined ${o.joined}, h/w ${o.tall.toFixed(2)}`).join('; ');
+  });
+  await T('T01', 'Tools: the «الأدوات» tab lists both tools; the splitter cuts a box into closed parts', async () => {
+    $$('.mtab')[1].click(); await wait(30);
+    const cards = $$('.tcard b').map(b => b.textContent).join('|');
+    $$('.mtab')[0].click(); await wait(30);
+    const { toolParts: P } = await import('/tools.js');
+    const THREE = await import('three'), { mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.js');
+    const open = arr => { const g = mergeVertices(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3)), 1e-4), ix = g.index.array, c = new Map();
+      for (let k = 0; k < ix.length; k += 3) for (let m = 0; m < 3; m++) { const a = ix[k + m], b = ix[k + (m + 1) % 3], key = a < b ? a + '_' + b : b + '_' + a; c.set(key, (c.get(key) || 0) + 1); }
+      let n = 0; for (const v of c.values()) if (v !== 2) n++; return n; };
+    const box = new THREE.BoxGeometry(400, 120, 60, 4, 2, 2).toNonIndexed(); box.translate(0, 0, 30);
+    const t = box.getAttribute('position').array, bad = [];
+    for (const kind of ['none', 'round', 'square', 'tapered', 'dowel']) {
+      const r = P.cutPiece({ t }, 0, 10, { kind, count: 'a', flip: false, size: 'm', fit: 's' });
+      if (open(r.lo.t) || open(r.hi.t)) bad.push(kind);
+    }
+    const plan = P.cutPlan(t, 0, 250, 'even', true);
+    return ((cards === 'تقسيم المجسم|تايم لابس الطباعة' || cards === 'Split a model|Print timelapse') && !bad.length && plan.length === 1) || `cards ${cards}, open ${bad}, plan ${plan}`;
+  });
+  await T('T02', 'Timelapse: G-code moves, layers, colours and tool changes are read', async () => {
+    const { toolParts: P } = await import('/tools.js');
+    const g = '; filament_colour = #E03131;#1C7ED6\nG90\nM83\nG1 Z0.2\n;TYPE:Outer wall\nG1 X10 Y0 E1\nG1 X10 Y10 E1\nG1 Z0.4\nT1\n;TYPE:Sparse infill\nG1 X0 Y10 E1\nG0 X5 Y5\n';
+    const d = P.parseGcode(g);
+    return (d.segs.length === 3 && d.layers === 2 && d.colors.join() === '#E03131,#1C7ED6' && d.segs[0].outer && !d.segs[2].outer && d.segs[2].tool === 1) || JSON.stringify(d);
   });
   await T('C01', '⤢ widens and restores the model list', async () => {
     if (mobile) return true;

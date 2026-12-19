@@ -57,7 +57,13 @@ function renderModels() {
     row.append(mb, ver, fav);
     return row;
   }));
+  sortFavs();
   filterModels();
+}
+// As in the reference, the favourites come first (each group in its usual order).
+function sortFavs() {
+  const rows = [...mods.children].sort((a, b) => a.dataset.i - b.dataset.i);
+  mods.append(...rows.filter(r => favs.has(+r.dataset.i)), ...rows.filter(r => !favs.has(+r.dataset.i)));
 }
 
 mods.addEventListener('click', e => {
@@ -76,6 +82,9 @@ mods.addEventListener('click', e => {
     fav.classList.toggle('on', on);
     fav.textContent = on ? '★' : '☆';
     fav.setAttribute('aria-label', t(on ? 'model.remove' : 'model.add', { name: modelName(i) }));
+    sortFavs();
+    fav.focus();                                 // the row moved; keep the focus on its star
+    row.scrollIntoView({ block: 'nearest' });
     filterModels();
   }
 });
@@ -627,6 +636,7 @@ export const app = {
   setDesign: async d => applyDesignToControls(cleanDesign(d)),
   exportDesign: (format, opts) => exportFn(format, opts),
   setLang,
+  currentBed: () => currentPrinter().bed,
   // dialogs: what to call a design, and the current name / letter
   designLabel: d => {
     if (d.kit && d.kit !== 'letterName' && d.params) {
@@ -1352,3 +1362,4 @@ onLang();
 
 // ===== Dialogs (settings, my designs, sign-in, name list, new design) =====
 import('./panels.js').then(m => m.initPanels(app)).catch(err => console.error('panels failed', err));
+import('./tools.js').then(m => m.initTools(app)).catch(err => console.error('tools failed', err));
