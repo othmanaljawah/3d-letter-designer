@@ -719,6 +719,28 @@ window.runSuite = async function runSuite() {
     const ok = out.every(o => o.ratio > 0.45 && o.ratio < 0.62 && o.joined && o.tall < 0.8) && Math.abs(out[0].ratio - out[1].ratio) < 0.02;
     return ok || out.map(o => `${o.ar}/${o.enH}: en/ar ${o.ratio.toFixed(2)}, joined ${o.joined}, h/w ${o.tall.toFixed(2)}`).join('; ');
   });
+  await T('C33', 'Bilingual name: the red and white parts\' depth (Z) in every design mode, and the sizes of جود/Joud and سارة/Sara, as in the reference', async () => {
+    await pickModel(0);
+    const get = async () => { const m = (await parse3MF(await press('#exp'))).meshes; return [m.find(x => x.name === 'الاسم العربي'), m.find(x => x.name === 'الاسم الإنجليزي')]; };
+    const near = (a, b, t) => Math.abs(a - b) <= t, z1 = m => m.z0 + m.z, bad = [], show = m => `${m.x.toFixed(1)}×${m.y.toFixed(1)}×${m.z.toFixed(1)}@${m.z0.toFixed(1)}`;
+    // as in the reference: the red is 0–20 mm deep; the white goes 0–22.5 (through), or ends 22.5 (after: its
+    // part beyond the Arabic stands on the bed so it prints), or is only the 2.5 mm face on top (cap)
+    for (const [mode, w0, w1] of [['thru', 0, 22.5], ['after', 0, 22.5], ['cap', 20, 22.5]]) {
+      await kitSet('mode', mode);
+      const [A, E] = await get();
+      if (!A || !E || !near(A.z0, 0, 0.05) || !near(z1(A), 20, 0.05) || !near(E.z0, w0, 0.05) || !near(z1(E), w1, 0.05)) bad.push(`${mode}: red ${A && show(A)}, white ${E && show(E)}`);
+    }
+    await kitSet('mode', 'thru');
+    // sizes (mm) measured in the reference: Arabic 248.6 × 99.3 / Joud 129.2 × 69.6; سارة 249.8 × 151.3 / Sara 130.6 × 58.9
+    for (const [ar, en, a, e] of [['جود', 'Joud', [248.6, 99.3], [129.2, 69.6]], ['سارة', 'Sara', [249.8, 151.3], [130.6, 58.9]]]) {
+      await kitSet('ar', ar); await kitSet('en', en);
+      const [A, E] = await get();
+      if (!near(A.x, a[0], 5) || !near(A.y, a[1], 5) || !near(E.x, e[0], 3) || !near(E.y, e[1], 3)) bad.push(`${ar}: ${show(A)} (ref ${a.join('×')}), ${en}: ${show(E)} (ref ${e.join('×')})`);
+    }
+    await kitSet('ar', 'جود'); await kitSet('en', 'Joud');
+    await pickModel(DEF);
+    return !bad.length || bad.join('; ');
+  });
   await T('T01', 'Tools: the «الأدوات» tab lists both tools; the splitter cuts a box into closed parts', async () => {
     $$('.mtab')[1].click(); await wait(30);
     const cards = $$('.tcard b').map(b => b.textContent).join('|');

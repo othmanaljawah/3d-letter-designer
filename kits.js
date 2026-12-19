@@ -3527,11 +3527,15 @@ export const KITS = {
       // writes steeply (such as محمد in Ruqaa) stays as it is written.
       let v = -shear;
       if (p.tilt !== 'N' && items.length) {
-        const f = arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 500), 0), b = fieldBox(f), w = b.x1 - b.x0;
-        const mid = (x0, x1) => { const { W, H, k, ox, oy } = f.g; let s = 0, n = 0;
-          for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) { const x = ox + (i + 0.5) / k; if (x >= x0 && x <= x1 && f.f[r * W + i] > 0) { s += oy + (H - r - 0.5) / k; n++; } }
-          return n ? s / n : 0; };
-        const slope = (mid(b.x1 - w / 3, b.x1) - mid(b.x0, b.x0 + w / 3)) / ((2 * w) / 3);
+        const f = attachPieces(S, arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 500), 0));
+        // as in the reference: a line through the middle of the ink of every column, each column weighted by
+        // how much ink it has, measured once the dots are joined onto their letters
+        const { W, H, k, ox, oy } = f.g; let Wt = 0, sx = 0, sy = 0; const cols = [];
+        for (let i = 0; i < W; i++) { let n = 0, sm = 0; for (let r = 0; r < H; r++) if (f.f[r * W + i] > 0) { n++; sm += oy + (H - r - 0.5) / k; }
+          if (n) { const x = ox + (i + 0.5) / k; cols.push([x, sm / n, n]); Wt += n; sx += n * x; sy += sm; } }
+        const X = sx / Wt, Y = sy / Wt; let num = 0, den = 0;
+        for (const [x, m, n] of cols) { num += n * (x - X) * (m - Y); den += n * (x - X) * (x - X); }
+        const slope = den ? num / den : 0;
         if (Math.abs(slope) < Math.tan(30 * D2R)) v += Math.tan(slantOf[p.tilt] * D2R) - slope;
       }
       const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
@@ -3564,12 +3568,12 @@ export const KITS = {
       const drawE = (c, x, y) => E.draw(c, x, y);
       let ey = (E ? ab.y0 + E.h / 2 : 0) + p.enY;
       // the steadiest way it rests (on a bottom edge of the outline's convex hull) and how steady: [turn, score]
-      const steadiest = P => {
+      const steadiest = (P, maxT = 25 * D2R) => {
         const com = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]), hull = convexHull(P);
         let best = -Infinity, th = 0;
         for (let i = 0; i < hull.length; i++) {
           const [x1, y1] = hull[i], [x2, y2] = hull[(i + 1) % hull.length], t = -Math.atan2(y2 - y1, x2 - x1);
-          if (Math.abs(t) > 25 * D2R || Math.hypot(x2 - x1, y2 - y1) < 3) continue;
+          if (Math.abs(t) > maxT || Math.hypot(x2 - x1, y2 - y1) < 3) continue;
           const ro = ([x, y]) => [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)];
           const [a, b] = [ro(hull[i]), ro(hull[(i + 1) % hull.length])], c = ro(com), h = Math.max(1, c[1] - a[1]);
           const s = Math.min(Math.atan2(c[0] - Math.min(a[0], b[0]), h), Math.atan2(Math.max(a[0], b[0]) - c[0], h)) - Math.abs(t) * 0.05;
@@ -3628,7 +3632,7 @@ export const KITS = {
       let th = p.stand ? 0 : p.arRot * D2R;
       if (p.stand) {
         const f0 = fields(0), U = f0.A && f0.E ? S.union(f0.A, f0.E) : f0.A ?? f0.E;
-        th = steadiest(pts(U, 2))[0];
+        th = steadiest(pts(U, 2), 4 * D2R)[0];   // as in the reference, it is turned at most 4° to stand
       }
       // as in the reference, the width asked for is the width of the name as it stands (turned), and a
       // narrow tall name stays at most ¾ as tall as that width: one more round at the right scale
