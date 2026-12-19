@@ -30,7 +30,7 @@ export const eidCard = {
       rng('W', 'العرض (مم)', 'Width (mm)', 60.5, 55, 75, 0.5),
       rng('L', 'الطول (مم)', 'Length (mm)', 100, 90, 120),
       rng('T', 'السماكة (مم)', 'Thickness (mm)', 1.6, 1.2, 3, 0.1)),
-    tab('الألوان', 'Colours', col('c1', 'البطاقة', 'Card', '#f4f1ea'), col('c2', 'الإطار والزخرفة', 'Frame and ornaments', '#1b2a5c'), col('c3', 'الاسم', 'Name', '#b8962e'), col('c4', 'عيد مبارك', 'Eid Mubarak', '#d4af37')),
+    tab('الألوان', 'Colours', col('c1', 'البطاقة', 'Card', '#f4f1ea'), col('c2', 'الإطار والزخرفة', 'Frame and ornaments', '#1b2a5c'), col('c3', 'الاسم', 'Name', '#b8962e'), col('c4', 'عيد مبارك', 'Eid Mubarak', '#b8962e')),
   ],
   async build(p, S) {
     await Promise.all([S.loadFont(p.font, p.name || 'ا'), S.loadFont(p.eid, 'عيد مبارك')]);

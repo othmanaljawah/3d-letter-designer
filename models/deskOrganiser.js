@@ -24,7 +24,7 @@ export const deskOrganiser = {
       rng('clr', 'خلوص الحروف في التجويف (مم)', 'Letter clearance in the pocket (mm)', 0.2, 0, 0.6, 0.05),
       chk('show', 'إظهار الحروف (أطفئه لتطبع الواجهة بدونها)', 'Show the letters (turn off to print the front without them)', true),
       { ...rng('explode', 'رفع الحروف فوق مكانها في الواجهة (مم) — 0 يضعها بجانب الواجهة للطباعة', 'Raise the letters over their place in the front (mm) — 0 lays them beside it for printing', 0, 0, 40), when: p => p.show },
-      col('c1', 'المنظم والواجهة', 'Organiser and front', '#f4f1ea'), col('c2', 'الحروف', 'Letters', '#e07a5f')),
+      col('c1', 'المنظم والواجهة', 'Organiser and front', '#f4ede3'), col('c2', 'الحروف', 'Letters', '#eaa5b3')),
     PRINT_TAB,
   ],
   async build(p, S) {

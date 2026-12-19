@@ -19,7 +19,7 @@ export const markers = {
       rng('T', 'السماكة (مم)', 'Thickness (mm)', 2.4, 1.6, 4, 0.2),
       rng('tH', 'ارتفاع الكتابة (مم)', 'Text height (mm)', 0.8, 0.4, 1.6, 0.1),
       rng('cols', 'عدد الأعمدة على السرير', 'Columns on the bed', 2, 1, 6)),
-    tab('الألوان', 'Colours', col('c1', 'العلامة', 'Marker', '#2d6a4f'), col('c2', 'الكتابة والإطار', 'Text and frame', '#ffffff')),
+    tab('الألوان', 'Colours', col('c1', 'العلامة', 'Marker', '#2f7d4f'), col('c2', 'الكتابة والإطار', 'Text and frame', '#ffffff')),
     PRINT_TAB,
   ],
   async build(p, S) {

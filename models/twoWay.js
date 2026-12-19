@@ -17,7 +17,7 @@ export const twoWay = {
       chk('base', 'قاعدة تجمع الحروف', 'Base joining the letters', true),
       { ...rng('bt', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 3, 2, 6, 0.5), when: p => p.base },
       sel('res', 'الدقة', 'Resolution', 'normal', [['normal', 'عادية (أسرع)', 'Normal (faster)'], ['high', 'عالية', 'High'], ['vhigh', 'عالية جدًا (أبطأ)', 'Very high (slower)']])),
-    tab('الألوان', 'Colours', col('c1', 'الحروف', 'Letters', '#1d3557'), col('c2', 'القاعدة', 'Base', '#f1faee')),
+    tab('الألوان', 'Colours', col('c1', 'الحروف', 'Letters', '#c8102e'), col('c2', 'القاعدة', 'Base', '#1c1c20')),
   ],
   async build(p, S) {
     const clean = s => [...s.toUpperCase()].filter(ch => /[A-Z0-9]/.test(ch)).slice(0, 10);

@@ -18,7 +18,7 @@ export const ornament = {
       rng('bt', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 2.4, 1.6, 5, 0.2),
       rng('lw', 'عرض خطوط الزخرفة (مم)', 'Pattern line width (mm)', 1.3, 0.8, 2.4, 0.1),
       rng('gap', 'فراغ حول الاسم (مم)', 'Clear space round the name (mm)', 0.8, 0, 2, 0.1)),
-    tab('الألوان', 'Colours', col('c1', 'القاعدة', 'Base', '#f5efe6'), col('c2', 'الزخرفة', 'Pattern', '#c9a227'), col('c3', 'الاسم', 'Name', '#7b1e3a'), col('c4', 'الإطار', 'Rim', '#c9a227')),
+    tab('الألوان', 'Colours', col('c1', 'القاعدة', 'Base', '#6b3fa0'), col('c2', 'الزخرفة', 'Pattern', '#f0c9da'), col('c3', 'الاسم', 'Name', '#fff4e4'), col('c4', 'الإطار', 'Rim', '#6b3fa0')),
   ],
   async build(p, S) {
     await S.loadFont(p.font, p.name || 'ا');

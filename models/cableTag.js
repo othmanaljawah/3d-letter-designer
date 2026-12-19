@@ -22,7 +22,7 @@ export const cableTag = {
       rng('fit', 'الفراغ بين القطعتين (مم) — 0.10 إلى 0.15 يناسب أغلب الطابعات، زِده لو ضيق', 'Gap between the pieces (mm) — 0.10–0.15 suits most printers; raise it if tight', 0.1, 0.08, 0.2, 0.01),
       rng('T', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 1.6, 1.4, 5, 0.1),
       rng('cap', 'زيادة سماكة الغطاء (مم)', 'Extra cap thickness (mm)', 1.2, 0, 3, 0.1)),
-    tab('الألوان', 'Colours', col('c1', 'القاعدة والغطاء', 'Base and cap', '#1b2a41'), col('c2', 'الاسم', 'Name', '#ffffff')),
+    tab('الألوان', 'Colours', col('c1', 'القاعدة والغطاء', 'Base and cap', '#1f6f8b'), col('c2', 'الاسم', 'Name', '#f2c14e')),
     tab('العرض', 'View', chk('explode', 'عرض مفكك (يرفع الغطاء فوق القاعدة للتوضيح)', 'Exploded view (lifts the cap over the base to show the fit)', false)),
   ],
   build: (p, S) => nameTag(S, { ...p, spacing: 0, foot: 0, clip: { d: p.d, fit: p.fit, cap: p.cap }, labels: ['القاعدة', 'الغطاء', 'الاسم'] }),

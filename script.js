@@ -719,15 +719,21 @@ if (!THREE) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setClearColor(0x0d1417);
+  // Drawn as the reference draws its models (three.js r128): every colour used exactly as given, with no
+  // colour conversion on the way in or out, and its lights at their strengths there (×π: r128's units)
+  const LIN = THREE.LinearSRGBColorSpace, asGiven = c => (typeof c === 'number' ? new THREE.Color().setHex(c, LIN) : new THREE.Color().setStyle(c, LIN));
+  renderer.outputColorSpace = LIN;
+  renderer.setClearColor(asGiven(0x0d1417));
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x0d1417, 16, 40);
-  scene.add(new THREE.HemisphereLight(0xdfffff, 0x0d1417, 1.1));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(4, 8, 6);
-  scene.add(sun);
-  const grid = new THREE.GridHelper(30, 60, 0x2d6b60, 0x1c3a36);
+  scene.fog = new THREE.Fog(asGiven(0x0d1417), 16, 40);
+  // the reference's lights: sky and ground, a key light from the front right, a cool fill from the left,
+  // a soft one from behind, and one from below (for when the camera goes under the bed)
+  scene.add(new THREE.HemisphereLight(asGiven(0xffffff), asGiven(0x445566), 0.55 * Math.PI));
+  for (const [c, i, x, y, z] of [[0xffffff, 0.78, 80, 200, 160], [0x9fc8d6, 0.35, -120, 80, 60], [0xffffff, 0.25, 0, 60, -160], [0xffffff, 0.8, 40, -200, 60]]) {
+    const l = new THREE.DirectionalLight(asGiven(c), i * Math.PI); l.position.set(x, y, z); scene.add(l);
+  }
+  const grid = new THREE.GridHelper(30, 60, asGiven(0x2d6b60), asGiven(0x1c3a36));
   scene.add(grid);
   onSettings(s => { grid.visible = s.grid; inset.hidden = !s.inset; });
 
@@ -795,7 +801,7 @@ if (!THREE) {
     kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg;
     showWhen();                                 // what the build found can show or fill controls
     // a view-only part (a switch shown for the fit, say) is see-through and never printed
-    for (const x of parts) kitGroup.add(new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: x.color, roughness: .6, metalness: .05, ...(x.view && { transparent: true, opacity: 0.45 }) })));
+    for (const x of parts) kitGroup.add(new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: asGiven(x.color), roughness: .5, metalness: 0, ...(x.view && { transparent: true, opacity: 0.45 }) })));
     if (kitFitted !== kit && parts.length) { kitFitted = kit; fitKit(); }
     describe();
   }
@@ -820,9 +826,9 @@ if (!THREE) {
     return { x: best.x, y: best.y, z: best.z, kit: true, n: boxes.size };
   };
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(currentColor()), roughness: .7, metalness: .05 });
-  const topMat = new THREE.MeshStandardMaterial({ color: 0xe0d25a, roughness: .5, emissive: 0x3a3400 });
-  const lineMat = new THREE.LineBasicMaterial({ color: 0xf3e86a });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: asGiven(currentColor()), roughness: .5, metalness: 0 });
+  const topMat = new THREE.MeshStandardMaterial({ color: asGiven(0xe0d25a), roughness: .5, emissive: asGiven(0x3a3400) });
+  const lineMat = new THREE.LineBasicMaterial({ color: asGiven(0xf3e86a) });
   const dotGeo = new THREE.CylinderGeometry(DOT_R, DOT_R, DOT_H, 12).rotateX(Math.PI / 2);
   // Letter fonts for the «خط الحرف» menu. All are SIL Open Font License fonts,
   // fetched only when a letter first needs them, then cached.
@@ -995,7 +1001,7 @@ if (!THREE) {
   const labelCanvas = document.createElement('canvas');
   labelCanvas.width = 1024; labelCanvas.height = 256;
   const labelTex = new THREE.CanvasTexture(labelCanvas);
-  labelTex.colorSpace = THREE.SRGBColorSpace;
+  labelTex.colorSpace = THREE.NoColorSpace;          // used as drawn, like every colour here
   const label = new THREE.Mesh(
     new THREE.PlaneGeometry(3.6, 0.9),
     new THREE.MeshBasicMaterial({ map: labelTex, transparent: true })
@@ -1112,7 +1118,7 @@ if (!THREE) {
 
     // show it: an arrow from the centre of mass down to the table, and the contact line
     buildLetter();
-    const col = { ok: 0x3bbfa8, edge: 0xe0b84c, fall: 0xff6b5b }[status];
+    const col = asGiven({ ok: 0x3bbfa8, edge: 0xe0b84c, fall: 0xff6b5b }[status]);
     const toScene = v => v / UNIT_MM, zf = letterBox.max.z + 0.02;
     const from = new THREE.Vector3(toScene(main.cx), toScene(main.cy), zf);
     const len = toScene(main.cy - minY);
@@ -1192,7 +1198,7 @@ if (!THREE) {
   swatches.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     selectSwatch(b.dataset.color);
-    bodyMat.color.set(b.dataset.color);
+    bodyMat.color.copy(asGiven(b.dataset.color));
   });
 
   // Called by applyDesignToControls (templates, undo, saved designs, new design).
@@ -1200,7 +1206,7 @@ if (!THREE) {
     showKit(d.kit !== 'letterName');
     if (d.kit !== 'letterName') { await kitNow(); return; }
     if (kitFitted) { kitFitted = ''; fit(); insetTarget.set(0.6, 1.2, 0); insetR = 8; }
-    bodyMat.color.set(d.color);
+    bodyMat.color.copy(asGiven(d.color));
     if (d.nameFont !== nameFontKey) await applyNameFont(d.nameFont);
     const v = readLetter();
     if (v && (v !== letter || d.letterFont !== fontStyle)) {
@@ -1258,7 +1264,7 @@ if (!THREE) {
       dots.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
     }
     const parts = [
-      { label: 'جسم الحرف', file: 'body', color: '#' + bodyMat.color.getHexString(), geometry: toPrint(bodyGeo), group: `Letter ${letter}` },
+      { label: 'جسم الحرف', file: 'body', color: '#' + bodyMat.color.getHexString(LIN), geometry: toPrint(bodyGeo), group: `Letter ${letter}` },
     ];
     // a thin font at a small size can leave no room for dots; an empty object would make an invalid 3MF
     if (dotMatrices.length) parts.push({ label: 'النقاط', file: 'dots', color: '#e0d25a', geometry: toPrint(dots), group: `Letter ${letter}` });
@@ -1326,12 +1332,12 @@ if (!THREE) {
       renderer.setScissorTest(true);
       renderer.setScissor(x, y, r.width, r.height);
       renderer.setViewport(x, y, r.width, r.height);
-      renderer.setClearColor(0x101a1d);
+      renderer.setClearColor(asGiven(0x101a1d));
       renderer.clear();
       const insetDist = insetCam.position.distanceTo(insetTarget);
       scene.fog.near = Math.max(16, insetDist * 0.7); scene.fog.far = Math.max(40, insetDist * 1.8);
       renderer.render(scene, insetCam);
-      renderer.setClearColor(0x0d1417);
+      renderer.setClearColor(asGiven(0x0d1417));
     }
   });
 

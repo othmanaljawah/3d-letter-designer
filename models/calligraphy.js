@@ -43,7 +43,7 @@ export const calligraphy = {
     tab('الارتفاعات والألوان', 'Heights & colours',
       rng('tH', 'ارتفاع الكتابة (مم)', 'Text height (mm)', 1.6, 0.8, 3, 0.1),
       rng('dH', 'ارتفاع الزخرفة (مم)', 'Decoration height (mm)', 0.8, 0.4, 2, 0.1),
-      col('c2', 'الكتابة', 'Text', '#1b2a41'), col('c3', 'الزخرفة', 'Decoration', '#e0b84c'), col('c1', 'اللوحة', 'Plate', '#f7f3e8')),
+      col('c2', 'الكتابة', 'Text', '#f7f3e8'), col('c3', 'الزخرفة', 'Decoration', '#e0b84c'), col('c1', 'اللوحة', 'Plate', '#1b2a41')),
     PRINT_TAB,
   ],
   async build(p, S) {

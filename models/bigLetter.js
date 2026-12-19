@@ -38,7 +38,7 @@ export const bigLetter = {
       chk('edge', 'حواف طالعة حول الحرف', 'Raised edge round the letter', false),
       { ...rng('rimH', 'ارتفاع الحافة (مم)', 'Edge height (mm)', 1.6, 0.6, 4, 0.1), when: p => p.edge },
       { ...rng('rimW', 'عرض الحافة (مم)', 'Edge width (mm)', 3, 1.5, 8, 0.5), when: p => p.edge }),
-    tab('الألوان', 'Colours', col('c1', 'الحرف', 'Letter', '#8fcbe8'), col('c2', 'الاسم', 'Name', '#ffffff'), { ...col('c3', 'كتابة الاسم', 'Name text', '#1b2a41'), when: p => p.style === 'ln' }),
+    tab('الألوان', 'Colours', col('c1', 'الحرف', 'Letter', '#8e5bd8'), col('c2', 'الاسم', 'Name', '#f4f1ea'), { ...col('c3', 'كتابة الاسم', 'Name text', '#1b2a41'), when: p => p.style === 'ln' }),
   ],
   async build(p, S) {
     if (p.style === 'ln') {

@@ -17,7 +17,7 @@ export const keyName = {
       rng('clr', 'توسعة فتحة الساق (مم) — زِدها لو الزر ضيق على السويتش', 'Stem socket clearance (mm) — raise it if a key is tight on its switch', 0.06, 0, 0.2, 0.02),
       chk('ring', 'حلقة تعليق', 'Keyring loop', true),
       { ...sel('side', 'جهة الحلقة', 'Loop side', 'L', [['L', 'يسار', 'Left'], ['R', 'يمين', 'Right']]), when: p => p.ring }),
-    tab('الألوان', 'Colours', col('c1', 'القاعدة', 'Base', '#2b2b2b'), col('c2', 'الأزرار', 'Keys', '#f2f2f2'), col('c3', 'الحروف', 'Letters', '#2b2b2b'), col('c4', 'القلب', 'Heart', '#e63946')),
+    tab('الألوان', 'Colours', col('c1', 'القاعدة', 'Base', '#1c1c20'), col('c2', 'الأزرار', 'Keys', '#ffffff'), col('c3', 'الحروف', 'Letters', '#1c1c20'), col('c4', 'القلب', 'Heart', '#d32f2f')),
     PRINT_TAB,
   ],
   // A case that holds one MX-style key switch per letter (14 mm plate holes), and a keycap per

@@ -12,7 +12,7 @@ export const grip = {
     tab('الطباعة', 'Print',
       rng('T', 'سماكة القرص (مم)', 'Disc thickness (mm)', 3, 2.4, 5, 0.2),
       chk('recess', 'تجويف في الظهر لقاعدة المسكة (1 مم)', 'Recess in the back for the grip base (1 mm)', true)),
-    tab('الألوان', 'Colours', col('c1', 'القرص', 'Disc', '#f6c1d6'), col('c2', 'الحافة', 'Rim', '#ffffff'), col('c3', 'الاسم', 'Name', '#7a2c4f')),
+    tab('الألوان', 'Colours', col('c1', 'القرص', 'Disc', '#f4a7c3'), col('c2', 'الحافة', 'Rim', '#d6336c'), col('c3', 'الاسم', 'Name', '#ffffff')),
   ],
   async build(p, S) {
     const words = p.name.trim().split(/\s+/).filter(Boolean);

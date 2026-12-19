@@ -49,8 +49,8 @@ window.runSuite = async function runSuite() {
 
   if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
 
-  // Row 5 is «حرف واسم» (the default). Every model is built, so none says «قريبًا» (soon).
-  const DEF = 5;
+  // DEF: the row of the model the page opens on («حرف واسم»). Every model is built, so none says «قريبًا» (soon).
+  const DEF = (await import('../data.js')).DEFAULT_MODEL;
   await T('F02', 'Model list: every model is built (none says soon); picking one selects only that one', async () => {
     const def = $$('.mb')[DEF];
     const noneSoon = !$('.ver.soon') && $$('.mrow .ver').every(v => /^v\d/.test(v.textContent));
@@ -375,14 +375,16 @@ window.runSuite = async function runSuite() {
   }, !mobile);
   // ---------- Models with their own panel (kits.js) ----------
   const kitReady = async () => { await wait(250); for (let i = 0; i < 200 && /جارٍ|Preparing/.test($('#dims').textContent); i++) await wait(50); };
-  const pickModel = async i => {
+  // a model is picked by its key (as in data.js), so the order of the list doesn't matter here
+  const pickModel = async k => {
+    const i = typeof k === 'string' ? (await import('../data.js')).MODELS.findIndex(m => m[3] === k) : k;
     if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
     $(`.mrow[data-i="${i}"]`).querySelector('.mb').click(); await kitReady();
   };
   const kitSet = async (k, v) => { const el = $(`[data-kit] [data-k="${k}"]`); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); await kitReady(); };
   const shownTabs = () => $$('#tabs [data-sec]').filter(x => !x.hidden).map(x => x.textContent);
   await T('C16', 'Picking «ميدالية حرف واسم» shows its own tabs; a slider changes the model; undo works', async () => {
-    await pickModel(14);
+    await pickModel('keychain');
     const tabsOk = shownTabs().join('|') === 'الحرف والاسم|الشكل|الألوان' && !$('#tabs [data-sec=text]').checkVisibility();
     const h0 = $('#dims').textContent;
     await kitSet('H', 70); await wait(900);                     // let the change reach the history
@@ -406,8 +408,10 @@ window.runSuite = async function runSuite() {
     };
     const bad = [];
     // [row, parts]: letter-and-name group, flat plates, QR plaque and car plate, then group D
-    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 3], [4, 4], [7, 2], [8, 3], [10, 2], [11, 4], [13, 4], [20, 4], [26, 3], [27, 2], [28, 3], [31, 3], [6, 2], [9, 4],
-      [1, 4], [2, 3], [12, 4], [15, 4], [16, 4], [18, 3], [19, 5], [21, 3], [22, 2], [23, 1], [24, 2], [25, 1], [29, 4], [30, 62], [32, 2]]) {
+    for (const [i, n] of [['bilingual', 2], ['frame', 3], ['keychain', 3], ['bigLetter', 3], ['grip', 4], ['medallion', 2], ['plaque', 3], ['markers', 2],
+      ['calligraphy', 4], ['standSign', 4], ['ornament', 4], ['gameBadge', 3], ['blockKeychain', 2], ['cableTag', 3], ['eidCard', 3], ['qrPlaque', 2],
+      ['carPlate', 4], ['keyName', 4], ['deskOrganiser', 3], ['newborn', 4], ['clicker', 4], ['spiderWeb', 4], ['nfcStand', 3], ['letterLegs', 5],
+      ['blockName', 3], ['twoWay', 2], ['vase', 1], ['twoLetters', 2], ['espressoTray', 1], ['sweetBox', 4], ['ramadan', 62], ['hingeName', 2]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
       const ms = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && ms.push(o));
@@ -423,7 +427,7 @@ window.runSuite = async function runSuite() {
     const q = encodeQR('https://example.com', 'M');
     let h = 0; for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) h = (h * 31 + (q.dark(x, y) ? 1 : 0)) >>> 0;
     const codeOk = q.size === 25 && h === 2664212668;
-    await pickModel(6);
+    await pickModel('qrPlaque');
     const shown = k => { const e = $(`[data-kit] [data-k="${k}"]`); return !!e && !e.closest('label').hidden; };   // its tab need not be open
     const urlFirst = shown('url') && !shown('ssid');
     await kitSet('type', 'wifi');
@@ -436,7 +440,7 @@ window.runSuite = async function runSuite() {
     return (codeOk && urlFirst && wifi && preset && long) || `code ${codeOk} (${h}), url ${urlFirst}, wifi ${wifi}, preset ${preset}, long ${long}`;
   });
   await T('C19', 'Picture controls: until a picture is picked the clicker preview is empty and says why; a picture picked in the page shapes the button; a ready-made vase fills its fields', async () => {
-    await pickModel(15);
+    await pickModel('clicker');
     await kitSet('mode', 'image'); await wait(300);
     const asks = /صورة|picture/.test($('#dims').textContent);            // the size line says why the preview is empty
     // a 64 px picture made here: a black ring on white
@@ -447,14 +451,14 @@ window.runSuite = async function runSuite() {
     input.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); await kitReady();
     const built = /3 أجزاء|3 parts/.test($('#dims').textContent) && input.parentElement.querySelector('small').textContent === 'ring.png';
     const kept = !JSON.stringify(localStorage).includes('data:image');
-    await pickModel(23);
+    await pickModel('vase');
     await kitSet('preset', 'twisted');
     const preset = $('[data-kit] [data-k="twist"]').value === '180' && $('[data-kit] [data-k="profile"]').value === 'bulb';
     await pickModel(DEF);
     return (asks && built && kept && preset) || `asks ${asks}, built ${built} (${$('#dims').textContent}), not stored ${kept}, preset ${preset}`;
   });
   await T('C20', 'Clicker picture tools: the picture tab shows only for a picture; a picture prints in its own colours with the background removed, or whole', async () => {
-    await pickModel(15);
+    await pickModel('clicker');
     await kitSet('mode', 'letter');
     const hiddenForLetter = !shownTabs().includes('تعديل الصورة');
     await kitSet('mode', 'image'); await wait(300);
@@ -512,7 +516,7 @@ window.runSuite = async function runSuite() {
     return (d30 < d88 - 8 && withIcon && noIcon === 'القاعدة|الحروف') || `depth 88° ${d88.toFixed(1)}, 30° ${d30.toFixed(1)}, backing with icons ${withIcon}, parts without icons ${noIcon}`;
   });
   await T('C23', 'Clicker text over the picture: a line is added, prints as its own part in its own colour, and removing line 1 moves line 2 up', async () => {
-    await pickModel(15);
+    await pickModel('clicker');
     await kitSet('mode', 'image'); await wait(300);
     const cv = new OffscreenCanvas(200, 120), c = cv.getContext('2d');
     c.fillStyle = '#fff'; c.fillRect(0, 0, 200, 120); c.fillStyle = '#d62828'; c.fillRect(30, 20, 80, 60);
@@ -554,7 +558,7 @@ window.runSuite = async function runSuite() {
     return (classic && puffy && sticker && raised && w1 < w2 - 10) || `classic ${classic}, puffy ${puffy}, sticker ${sticker}, raised ${raised} (${nm && nm.z.toFixed(2)}), widths ${w1?.toFixed(1)} / ${w2?.toFixed(1)}`;
   });
   await T('C25', 'Clicker edges and walls: a circular wall round a square button makes the base wider; corner rounding shows only for the rectangle; edge styles keep three parts', async () => {
-    await pickModel(15);
+    await pickModel('clicker');
     const base = async () => (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'العلبة');
     await kitSet('olOn', false); await kitSet('shape', 'square');
     const b0 = await base();
@@ -572,7 +576,7 @@ window.runSuite = async function runSuite() {
     return (b1.y > b0.y + 4 && wrHidden && wrShown && three) || `base ${b0.y.toFixed(1)} → ${b1.y.toFixed(1)}, corner control hidden ${wrHidden} shown ${wrShown}, parts ${ms.map(m => m.name)}`;
   });
   await T('C26', 'Clicker wall texture: nine choices; a texture cuts grooves into the base without changing its size or the parts', async () => {
-    await pickModel(15);
+    await pickModel('clicker');
     const opts = $('[data-kit] [data-k="tex"]').options.length;
     const get = async () => { const r = await parse3MF(await press('#exp')); return { xml: r.xml.length, ms: r.meshes, b: r.meshes.find(m => m.name === 'العلبة') }; };
     const a = await get();
@@ -706,7 +710,7 @@ window.runSuite = async function runSuite() {
       || `tabs ${tabsOk} (${shownTabs()}), parts ${partsOk} (${a.map(m => `${m.name} ${m.x.toFixed(1)}×${m.y.toFixed(1)}×${m.z.toFixed(1)}@${m.z0.toFixed(1)}`)}), seated ${seatOk} (${seated?.z0}), template ${tplOk}, undo ${undoOk}, bad letter ${badOk}, alone ${aloneOk}, list ${listOk} (${files})`;
   });
   await T('C32', 'Bilingual name sized as in the reference: the English is about half as wide as the Arabic whatever its height setting, it joins the Arabic (stands through its thickness), and a tall name is kept to ¾ of its width', async () => {
-    await pickModel(0);
+    await pickModel('bilingual');
     const get = async () => { const m = (await parse3MF(await press('#exp'))).meshes; return [m.find(x => x.name === 'الاسم العربي'), m.find(x => x.name === 'الاسم الإنجليزي')]; };
     // measured with the white on top («after»): in «thru» the red loses the white's volume, so its width
     // depends on where the English stands
@@ -723,7 +727,7 @@ window.runSuite = async function runSuite() {
     return ok || out.map(o => `${o.ar}/${o.enH}: en/ar ${o.ratio.toFixed(2)}, joined ${o.joined}, h/w ${o.tall.toFixed(2)}`).join('; ');
   });
   await T('C33', 'Bilingual name: the red and white parts\' depth (Z) in every design mode, and the sizes of جود/Joud, سارة/Sara and عبدالله/Abdullah and where their English stands, as in the reference', async () => {
-    await pickModel(0);
+    await pickModel('bilingual');
     const get = async () => { const m = (await parse3MF(await press('#exp'))).meshes; return [m.find(x => x.name === 'الاسم العربي'), m.find(x => x.name === 'الاسم الإنجليزي')]; };
     const near = (a, b, t) => Math.abs(a - b) <= t, z1 = m => m.z0 + m.z, bad = [], show = m => `${m.x.toFixed(1)}×${m.y.toFixed(1)}×${m.z.toFixed(1)}@${m.z0.toFixed(1)}`;
     // as in the reference: the red is 0–20 mm deep; the white goes 0–22.5 (through), or ends 22.5 (after: its

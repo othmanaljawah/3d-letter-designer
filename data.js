@@ -1,12 +1,11 @@
 // ===== Static data: models, colours, templates, printers =====
-// The model list follows the reference site's catalogue (docs/MODEL-CATALOGUE.md),
+// The model list follows the reference site's catalogue (docs/MODEL-CATALOGUE.md), in its order,
 // with generic names where the original used a brand. `kit` says which settings
 // panel and 3D builder a model uses: 'letterName' is the first, simpler panel in
 // index.html (kept so designs saved with it still open), the others are in
 // kits.js, and null means not built yet.
 export const MODELS = [
   // [Arabic name, English name, version, kit]
-  ['اسم بلغتين', 'Bilingual name', '1.0', 'bilingual'],
   ['ميدالية بأزرار كيبورد', 'Key-button name keychain', '1.0', 'keyName'],
   ['منظم مكتب بالاسم', 'Name desk organiser', '1.0', 'deskOrganiser'],
   ['حرف إطار واسم بالوسط', 'Letter frame with a name', '1.0', 'frame'],
@@ -18,6 +17,7 @@ export const MODELS = [
   ['ميدالية لوحة سيارة', 'Car-plate keychain', '1.0', 'carPlate'],
   ['علامات نباتات', 'Plant markers', '1.0', 'markers'],
   ['لوحة خط عربي', 'Arabic calligraphy plaque', '1.0', 'calligraphy'],
+  ['اسم بلغتين', 'Bilingual name', '1.0', 'bilingual'],
   ['لوحة مواليد', 'Newborn plaque', '1.0', 'newborn'],
   ['لافتة كتابة واقفة', 'Standing word sign', '1.0', 'standSign'],
   ['ميدالية حرف واسم', 'Letter & name keychain', '1.0', 'keychain'],
