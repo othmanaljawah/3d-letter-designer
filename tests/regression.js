@@ -719,7 +719,7 @@ window.runSuite = async function runSuite() {
     const ok = out.every(o => o.ratio > 0.45 && o.ratio < 0.62 && o.joined && o.tall < 0.8) && Math.abs(out[0].ratio - out[1].ratio) < 0.02;
     return ok || out.map(o => `${o.ar}/${o.enH}: en/ar ${o.ratio.toFixed(2)}, joined ${o.joined}, h/w ${o.tall.toFixed(2)}`).join('; ');
   });
-  await T('C33', 'Bilingual name: the red and white parts\' depth (Z) in every design mode, and the sizes of جود/Joud, سارة/Sara and عبدالله/Abdullah, as in the reference', async () => {
+  await T('C33', 'Bilingual name: the red and white parts\' depth (Z) in every design mode, and the sizes of جود/Joud, سارة/Sara and عبدالله/Abdullah and where their English stands, as in the reference', async () => {
     await pickModel(0);
     const get = async () => { const m = (await parse3MF(await press('#exp'))).meshes; return [m.find(x => x.name === 'الاسم العربي'), m.find(x => x.name === 'الاسم الإنجليزي')]; };
     const near = (a, b, t) => Math.abs(a - b) <= t, z1 = m => m.z0 + m.z, bad = [], show = m => `${m.x.toFixed(1)}×${m.y.toFixed(1)}×${m.z.toFixed(1)}@${m.z0.toFixed(1)}`;
@@ -737,6 +737,16 @@ window.runSuite = async function runSuite() {
       await kitSet('ar', ar); await kitSet('en', en);
       const [A, E] = await get();
       if (!near(A.x, a[0], 4) || !near(A.y, a[1], 4) || !near(E.x, e[0], 3) || !near(E.y, e[1], 3)) bad.push(`${ar}: ${show(A)} (ref ${a.join('×')}), ${en}: ${show(E)} (ref ${e.join('×')})`);
+    }
+    // where the English stands (its middle from the Arabic's, mm), as the reference places it by default:
+    // Joud −86.4, Sara +46.3, Mohammed +21.7 (within 4 mm); Abdullah +76.5 (on the right; sub-millimetre
+    // differences in the letters make the reference's own choice jump by 20 mm there)
+    const K = await import('../kits.js'), S = await import('../shapes.js');
+    for (const [ar, en, want, tol] of [['جود', 'Joud', -86.4, 4], ['سارة', 'Sara', 46.3, 4], ['محمد', 'Mohammed', 21.7, 4], ['عبدالله', 'Abdullah', 66, 15]]) {
+      const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S);
+      const mid = f => { const g = parts.find(q => q.file === f).geometry; g.computeBoundingBox(); return (g.boundingBox.min.x + g.boundingBox.max.x) / 2; };
+      const at = mid('english') - mid('arabic');
+      if (!near(at, want, tol)) bad.push(`${en} stands at ${at.toFixed(1)} (ref ${want})`);
     }
     await kitSet('ar', 'جود'); await kitSet('en', 'Joud');
     await pickModel(DEF);

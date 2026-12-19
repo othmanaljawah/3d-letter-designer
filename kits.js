@@ -3619,8 +3619,7 @@ export const KITS = {
         ({ it: E, F: E1 } = enAt(hh, 8, true)); eb = inkBox(E1);
       }
       // as in the reference, only the Arabic is slanted and turned: the English stays upright, standing on the ground
-      const drawE = (c, x, y) => E.draw(c, x, y);
-      let ey = (E ? ab.y0 + eb.h / 2 : 0) + p.enY;
+      const ey = (E ? ab.y0 + eb.h / 2 : 0) + p.enY;
       // the steadiest way it rests (on a bottom edge of the outline's convex hull) and how steady: [turn, score]
       const steadiest = (P, maxT = 25 * D2R) => {
         const com = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]), hull = convexHull(P);
@@ -3635,39 +3634,84 @@ export const KITS = {
         }
         return [th, best];
       };
-      // automatic: at the end of the name that holds it up best, slid in from outside until it overlaps
-      // the Arabic just enough to join it
+      // automatic, as in the reference, in three steps (the English standing on the ground):
+      // 1. along the bottom of the Arabic, near 22% of its width left of its middle and covering about a fifth
+      //    to a third of the English with the Arabic's letters (both shrunk to 1.5 px/mm to compare);
+      // 2. if they don't overlap enough to join (4% of the English's box, at most 60 mm²), the nearest place
+      //    every 3 mm that does;
+      // 3. then every 4 mm along the name, the place where the whole piece stands steadiest: the real tipping
+      //    angle of the two prisms (the Arabic d1 deep, the English in front) on the floor, counted up to
+      //    «زاوية الثبات», less for moving far, and less again for covering much of the Arabic letters.
       let ex = (ab.x0 + ab.x1) / 2;
-      if (p.auto && A0 && E) {
-        const { W, H, k, ox, oy } = gA, Ec = covOf(S.draw(gA, c => drawE(c, 0, ey))), Ac = covOf(A0), Ep = [];
-        for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (Ec[r * W + i] >= 0.5) Ep.push(i, r);
-        const need = Math.max(40 * k * k, Ep.length / 2 * 0.06);
-        const overlap = (dx, dr) => { let s = 0; for (let j = 0; j < Ep.length; j += 2) { const i = Ep[j] + dx, r = Ep[j + 1] - dr; if (i >= 0 && i < W && r >= 0 && r < H && Ac[r * W + i] >= 0.5) s++; } return s; };
-        const P0 = []; for (let r = 0; r < H; r += 3) for (let i = 0; i < W; i += 3) if (Ac[r * W + i] >= 0.5) P0.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
-        let best = -Infinity, lift = 0;
-        for (const side of [-1, 1]) {
-          // from just outside the end towards the middle, a millimetre at a time; if it never meets the Arabic
-          // on the ground there, the same a little higher
-          const start = side < 0 ? ab.x0 - E.w / 2 : ab.x1 + E.w / 2;
-          let x = null, up = 0;
-          for (; up < ab.y1 - ab.y0 && x === null; up += 3) {
-            // as in the reference, about a fifth of the English reaches past the end of the Arabic and the rest
-            // stands in front of it; further in (or, failing that, further out) until it overlaps enough to join
-            const m0 = Math.round(E.w * 0.8), ok = m => overlap(Math.round((start - side * m) * k), Math.round(up * k)) >= need;
-            for (let m = m0; m < E.w * 1.2 && x === null; m++) if (ok(m)) x = start - side * m;
-            for (let m = m0 - 1; m >= 0 && x === null; m--) if (ok(m)) x = start - side * m;
+      if (p.auto && A0 && E1) {
+        const aw = ab.x1 - ab.x0, acx = ex, ebx = { x0: eb.cx - eb.w / 2, x1: eb.cx + eb.w / 2, y0: eb.cy - eb.h / 2, y1: eb.cy + eb.h / 2 };
+        const on = (F, x, y) => { const { W, H, k, ox, oy } = F.g, i = Math.floor((x - ox) * k), r = Math.floor(H - (y - oy) * k); return i >= 0 && r >= 0 && i < W && r < H && F.f[r * W + i] > 0; };
+        // a field resampled at R px/mm over its box, as the reference shrinks its masks
+        const mask = (F, b, R) => { const w = b.x1 - b.x0, h = b.y1 - b.y0, W = Math.max(2, Math.round(w * R)), H = Math.max(2, Math.round(h * R)), m = new Uint8Array(W * H);
+          for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) m[r * W + c] = on(F, b.x0 + (c + 0.5) * w / W, b.y1 - (r + 0.5) * h / H) ? 1 : 0;
+          return { m, W, H }; };
+        // the English's letters over the Arabic's, its box's middle x from the Arabic's, both on the ground
+        const overlap = (GA, GE, x, R) => { let n = 0; const o = Math.round(GA.W / 2 + x * R - GE.W / 2);
+          for (let r = 0; r < GE.H; r++) { const ra = GA.H - GE.H + r; if (ra < 0 || ra >= GA.H) continue;
+            for (let c = 0; c < GE.W; c++) { const ca = o + c; if (ca >= 0 && ca < GA.W && GE.m[r * GE.W + c] && GA.m[ra * GA.W + ca]) n++; } }
+          return n; };
+        // 1.
+        const GA1 = mask(A0, ab, 1.5), GE1 = mask(E1, ebx, 1.5), dx0 = -0.22 * aw, ea = GE1.m.reduce((a, q) => a + q, 0);
+        let fx = dx0;
+        if (GE1.H <= GA1.H && GE1.W < GA1.W) {
+          let bc = Infinity;
+          for (let o = 0; o <= GA1.W - GE1.W; o += 2) {
+            const dx = (o + GE1.W / 2 - GA1.W / 2) / 1.5, fr = ea ? overlap(GA1, GE1, dx, 1.5) / ea : 0;
+            const cost = 1.5 * Math.abs(dx - dx0) / aw - 1.2 * Math.min(fr, 0.2) + 2 * Math.max(0, fr - 0.3);
+            if (cost < bc) { bc = cost; fx = dx; }
           }
-          if (x === null) continue;
-          up -= 3;
-          const P = P0.slice(); for (let j = 0; j < Ep.length; j += 6) P.push([ox + (Ep[j] + 0.5) / k + x, oy + (H - Ep[j + 1] - 0.5) / k + up]);
-          // as in the reference: on the left of the name; the right end only when the left cannot stand the
-          // tilt asked for and the right can
-          const tip = steadiest(P)[1] / D2R - up * 0.2, s = Math.min(tip, p.stAng) + (side < 0 ? 0.5 : 0);
-          if (s > best) { best = s; ex = x; lift = up; }
         }
-        ey += lift;
-      }
-      ex += p.enX;
+        fx += p.enX;
+        // 2.
+        const GA = mask(A0, ab, 1), GE = mask(E1, ebx, 1), need = Math.min(60, 0.04 * eb.w * eb.h);
+        if (overlap(GA, GE, fx, 1) < need) {
+          let b = null;
+          for (let d = 0; d <= aw && b === null; d += 3) for (const sg of [-1, 1]) { const x = fx + sg * d; if (b === null && Math.abs(x) <= aw / 2 && overlap(GA, GE, x, 1) >= need) b = x; }
+          if (b !== null) fx = b;
+        }
+        // 3.
+        if (!p.enX && !p.enY) {
+          // area (mm²), the middle of the ink (x from the box's middle, z above its bottom), and the ends of what
+          // stands on the floor (its lowest 0.4 mm)
+          const stats = (F, b) => { const { W, H, k, ox, oy } = F.g, mx = (b.x0 + b.x1) / 2; let n = 0, sx = 0, sy = 0, cl = Infinity, cr = -Infinity;
+            for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) {
+              const x = ox + (i + 0.5) / k, y = oy + (H - r - 0.5) / k; n++; sx += x; sy += y;
+              if (y < b.y0 + 0.4) { cl = Math.min(cl, x - 0.5 / k); cr = Math.max(cr, x + 0.5 / k); }
+            }
+            return { area: n / k / k, cx: sx / n - mx, cz: sy / n - b.y0, cL: cl - mx, cR: cr - mx }; };
+          const sA = stats(A0, ab), sE = stats(E1, ebx), DA = p.d1, gp = p.lift;
+          const tipAt = x => {
+            const DE = p.mode === 'thru' ? DA + gp : Math.max(1.2, gp), yE = -(DA / 2 + gp) + DE / 2;
+            const P = [{ m: sA.area * DA, x: sA.cx, y: 0, z: sA.cz, r: [sA.cL, sA.cR, -DA / 2, DA / 2] },
+              { m: sE.area * DE, x: sE.cx + x, y: yE, z: sE.cz, r: [sE.cL + x, sE.cR + x, yE - DE / 2, yE + DE / 2] }];
+            if (p.mode === 'cap') P.push({ m: sE.area * DA, x: sE.cx + x, y: 0, z: sE.cz, r: [sE.cL + x, sE.cR + x, -DA / 2, DA / 2] });
+            let m = 0, cx = 0, cy = 0, cz = 0;
+            for (const q of P) { m += q.m; cx += q.m * q.x; cy += q.m * q.y; cz += q.m * q.z; }
+            cx /= m; cy /= m; cz /= m;
+            const hull = convexHull(P.flatMap(({ r: [a, b, c, d] }) => [[a, c], [b, c], [b, d], [a, d]]));
+            let dmin = Infinity;
+            for (let i = 0; i < hull.length; i++) {
+              const a = hull[i], b = hull[(i + 1) % hull.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+              dmin = Math.min(dmin, ((b[0] - a[0]) * (cy - a[1]) - (b[1] - a[1]) * (cx - a[0])) / L);
+            }
+            return Math.atan2(dmin, cz) / D2R;
+          };
+          const nd = Math.max(5, p.stAng), EA = Math.max(1, GE.m.reduce((a, q) => a + q, 0)), f0 = fx;
+          const score = q => Math.min(q.tip, nd) + 0.25 * Math.max(0, q.tip - nd) - 0.004 * Math.abs(q.x - f0) - 12 * Math.max(0, q.ov / EA - 0.14);
+          let bb = { x: fx, ov: overlap(GA, GE, fx, 1), tip: tipAt(fx) }; bb.s = score(bb);
+          for (let x = -aw / 2 + eb.w * 0.3; x <= aw / 2 - eb.w * 0.3 + 0.01; x += 4) {
+            const ov = overlap(GA, GE, x, 1); if (ov < need) continue;
+            const q = { x, ov, tip: tipAt(x) }; q.s = score(q); if (q.s > bb.s + 0.3) bb = q;
+          }
+          fx = bb.x;
+        }
+        ex = acx + fx;
+      } else ex += p.enX;
       // one square grid round everything, so turning the whole piece never leaves it
       const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2 + Math.abs(v) * E.bw / 2) : 0) + 4;
       const g = S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg });
