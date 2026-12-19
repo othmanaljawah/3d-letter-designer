@@ -328,6 +328,20 @@ function turnField(S, F, g, a) {
   }
   return S.coverage(g, cov);
 }
+// A field turned by a about the origin and then moved by (tx, ty), resampled into grid g.
+function placeField(S, F, g, tx, ty, a) {
+  const s = F.g, src = covOf(F), { W, H, k, ox, oy } = g, cov = new Float32Array(W * H), cs = Math.cos(a), sn = Math.sin(a);
+  const at = (i, r) => (i < 0 || r < 0 || i >= s.W || r >= s.H ? 0 : src[r * s.W + i]);
+  for (let r = 0; r < H; r++) {
+    const y = oy + (H - r - 0.5) / k - ty;
+    for (let i = 0; i < W; i++) {
+      const x = ox + (i + 0.5) / k - tx, u = x * cs + y * sn, w = -x * sn + y * cs;
+      const fx = (u - s.ox) * s.k - 0.5, fy = s.H - (w - s.oy) * s.k - 0.5, i0 = Math.floor(fx), r0 = Math.floor(fy), tx2 = fx - i0, ty2 = fy - r0;
+      cov[r * W + i] = (at(i0, r0) * (1 - tx2) + at(i0 + 1, r0) * tx2) * (1 - ty2) + (at(i0, r0 + 1) * (1 - tx2) + at(i0 + 1, r0 + 1) * tx2) * ty2;
+    }
+  }
+  return S.coverage(g, cov);
+}
 // A field sheared upright (y → y + v·x), resampled into grid g: the letters stay upright and the line slopes.
 function shearField(S, F, g, v) {
   const s = F.g, src = covOf(F), { W, H, k, ox, oy } = g, cov = new Float32Array(W * H);
@@ -3579,18 +3593,34 @@ export const KITS = {
       const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
       const ab = A0 ? fieldBox(A0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
       // ---- the English: as wide as «أكبر عرض للإنجليزي» of the Arabic, standing on the ground ----
-      let E = null;
+      // As in the reference, the English is drawn with a 1 mm pen (0.5 mm all round) on a square canvas round
+      // it, centred as canvas text is; its letters that don't join (the J of «Joud») are then pulled onto the
+      // rest until they overlap it by 0.9–2.6 mm, more for a bigger piece (0.45·√area): one piece.
+      // Its size, as in the reference: drawn first at «الحجم التقريبي» (em enH mm) on a coarse 2.2 px/mm canvas,
+      // then at em hh so that its width is «أكبر عرض» of the Arabic's: hh = enH · Arabic width · enMax / that
+      // first width; never taller than 0.87 of the Arabic (then 0.85). It is finally drawn at 8 px/mm.
+      const snapOver = a => Math.max(0.9, Math.min(2.6, 0.45 * Math.sqrt(a)));
+      const enAt = (h, k, join) => {
+        const it = S.textItem(en, enFont, { k: h / 100 }), Cm = Math.max(Math.max(it.adv, 0.6 * h) + 30, h * 2.2 + 30, 80), C = Math.round(Cm * k);
+        const F = S.draw({ k, W: C, H: C, ox: -C / 2 / k, oy: -C / 2 / k }, c => it.draw(c, 0, 0, 1, true));
+        return { it, F: join ? attachPieces(S, F, snapOver) : F };
+      };
+      const inkBox = F => { const { W, H, k, ox, oy } = F.g; let i0 = W, i1 = -1, r0 = H, r1 = -1;
+        for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); r0 = Math.min(r0, r); r1 = Math.max(r1, r); }
+        return { w: (i1 - i0) / k, h: (r1 + 1 - r0) / k, cx: ox + (i0 + i1 + 1) / 2 / k, cy: oy + (H - (r0 + r1 + 1) / 2) / k }; };
+      let E = null, E1 = null, eb = null;
       if (en) {
-        // as in the reference, the English letters themselves (not the font's advance) are «أكبر عرض» of the
-        // Arabic as it is before it is turned
-        // the English is sized from the Arabic as it is written, before the Arabic is sized again for standing
-      E = A0 ? S.textItem(en, enFont, { width: (p._ew ?? (ab.x1 - ab.x0) * p.enMax / 100) - 1 }) : S.textItem(en, enFont, { height: p.enH - 1 });
-        // as in the reference, never taller than about 0.83 of the Arabic
-        if (A0 && E.h > 0.83 * (ab.y1 - ab.y0)) E = S.textItem(en, enFont, { k: E.k * 0.83 * (ab.y1 - ab.y0) / E.h });
+        let hh = p.enH;
+        if (A0) {
+          const aw = ab.x1 - ab.x0, ah = ab.y1 - ab.y0;
+          hh = p.enH * aw * p.enMax / 100 / inkBox(enAt(p.enH, 2.2).F).w;
+          const q = inkBox(enAt(hh, 2.2).F); if (q.h > 0.87 * ah) hh *= 0.85 * ah / q.h;
+        }
+        ({ it: E, F: E1 } = enAt(hh, 8, true)); eb = inkBox(E1);
       }
       // as in the reference, only the Arabic is slanted and turned: the English stays upright, standing on the ground
       const drawE = (c, x, y) => E.draw(c, x, y);
-      let ey = (E ? ab.y0 + E.h / 2 : 0) + p.enY;
+      let ey = (E ? ab.y0 + eb.h / 2 : 0) + p.enY;
       // the steadiest way it rests (on a bottom edge of the outline's convex hull) and how steady: [turn, score]
       const steadiest = (P, maxT = 25 * D2R) => {
         const com = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]), hull = convexHull(P);
@@ -3642,12 +3672,12 @@ export const KITS = {
       const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2 + Math.abs(v) * E.bw / 2) : 0) + 4;
       const g = S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg });
       // th turns the Arabic to stand; phi then turns the whole piece (the English too) as it settles
-      // as in the reference, the English is drawn with a 1 mm outline (0.5 mm all round), and its letters that
-      // don't join (the J of «Joud») are pulled onto the rest until they overlap it by 0.9–2.6 mm, more for a
-      // bigger piece (0.45·√area): one piece
-      const fields = (th, phi = 0) => ({ A: A0 && turnField(S, A0, g, th + phi), E: E && attachPieces(S, S.redist(S.offset(S.draw(g, c => {
-        const a = th + phi; c.translate(ex * Math.cos(a) - ey * Math.sin(a), ex * Math.sin(a) + ey * Math.cos(a)); c.rotate(phi); drawE(c, 0, 0);
-      }), 0.5)), a => Math.max(0.9, Math.min(2.6, 0.45 * Math.sqrt(a)))) });
+      // the English (joined above) set with the middle of its ink at (ex, ey)
+      const fields = (th, phi = 0) => {
+        const a = th + phi, mx = ex * Math.cos(a) - ey * Math.sin(a), my = ex * Math.sin(a) + ey * Math.cos(a);
+        return { A: A0 && turnField(S, A0, g, a),
+          E: E1 && placeField(S, E1, g, mx - (eb.cx * Math.cos(phi) - eb.cy * Math.sin(phi)), my - (eb.cx * Math.sin(phi) + eb.cy * Math.cos(phi)), phi) };
+      };
       // pixel samples of a field: [x, y]
       const pts = (f, step = 1) => { const { W, H, k, ox, oy } = g, out = [];
         for (let r = 0; r < H; r += step) for (let i = 0; i < W; i += step) if (f.f[r * W + i] > 0) out.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
@@ -3664,7 +3694,7 @@ export const KITS = {
       // narrow tall name stays at most ¾ as tall as that width: one more round at the right scale
       if (A0 && !pic && th && !p._k) {
         const tb = fieldBox(turnField(S, A0, g, th)), f = Math.min(p.arW / (tb.x1 - tb.x0), 0.75 * p.arW / (tb.y1 - tb.y0));
-        if (Math.abs(f - 1) > 0.015) return KITS.bilingual.build({ ...p, _k: f, _ew: E && (ab.x1 - ab.x0) * p.enMax / 100 }, S);
+        if (Math.abs(f - 1) > 0.015) return KITS.bilingual.build({ ...p, _k: f }, S);
       }
       let { A: Af, E: Ef } = fields(th);
       // ---- cuts at the bottom ----

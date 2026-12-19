@@ -51,12 +51,16 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
   return {
     w, h, bw, bh, k, base: (A - D) / 2 * k,          // base: how far the ink centre sits above the baseline
     adv: m.width * k * sx,                          // the advance (the width the font gives the text)
-    draw(c, cx, cy) {
+    // pen: an outline drawn round the letters, in mm wide (half of it outside them); boxed: centred as canvas
+    // text centres it (its advance and its em box), not on its ink
+    draw(c, cx, cy, pen = 0, boxed = false) {
       c.save();
       c.translate(cx, cy); c.rotate(a); c.scale(k * sx, -k);       // the grid is y-up; text is drawn y-down
-      c.font = spec(fontKey, 100); c.direction = dir; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+      c.font = spec(fontKey, 100); c.direction = dir; c.textAlign = boxed ? 'center' : 'left'; c.textBaseline = boxed ? 'middle' : 'alphabetic';
       c.letterSpacing = ls;
-      c.fillText(text, -(R - L) / 2, (A - D) / 2);
+      const tx = boxed ? 0 : -(R - L) / 2, ty = boxed ? 0 : (A - D) / 2;
+      if (pen) { c.lineJoin = 'round'; c.lineWidth = pen / k; c.strokeStyle = c.fillStyle; c.strokeText(text, tx, ty); }
+      c.fillText(text, tx, ty);
       c.restore();
     },
   };
