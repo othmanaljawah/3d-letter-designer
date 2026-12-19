@@ -360,55 +360,49 @@ function shearField(S, F, g, v) {
 // rest, nearest first, until each overlaps it by `over` mm (or by over(area in mm²) for each piece): the
 // name prints as one piece.
 function attachPieces(S, F, over = 1.2) {
-  const { W, H, k } = F.g, n = W * H, cov = covOf(F), lab = new Int32Array(n).fill(-1), comps = [];
-  const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  for (let s0 = 0; s0 < n; s0++) {
-    if (cov[s0] < 0.5 || lab[s0] >= 0) continue;
-    const id = comps.length, px = [s0]; lab[s0] = id;
-    for (let q = 0; q < px.length; q++) {
-      const p = px[q], i = p % W, r = (p - i) / W;
-      for (const [di, dr] of N4) {
-        const ii = i + di, rr = r + dr; if (ii < 0 || rr < 0 || ii >= W || rr >= H) continue;
-        const t = rr * W + ii; if (cov[t] >= 0.5 && lab[t] < 0) { lab[t] = id; px.push(t); }
-      }
-    }
-    comps.push(px);
-  }
-  if (comps.length < 2) return F;
-  const out = Float32Array.from(cov), order = comps.map((_, i) => i).sort((a, b) => comps[b].length - comps[a].length);
-  // as in the reference, the nearest points are looked for on the pieces' outlines, evenly sampled: 2500 on
-  // the main body, 300 on each loose piece (a sample of all their pixels would skew the way a piece travels)
+  // as the reference does it: the pieces are found (8-connected, more than half covered); the loose piece
+  // nearest the biggest one (nearest pair among evenly spaced samples of their outlines, taken in scan order:
+  // 2500 on the biggest, 300 on each loose one) is pulled along that line until it overlaps it by `over` mm
+  // (a function of the piece's area in mm²), taking its soft edge with it; then all is looked at again,
+  // up to 14 times, so a piece joined to the body counts as part of it from then on
+  const { W, H, k } = F.g, n = W * H, out = Float32Array.from(covOf(F)), IN = 127.5 / 255;
+  const ovOf = typeof over === 'function' ? over : () => over;
   const thin = (a, m) => { if (a.length <= m) return a; const r = [], st = a.length / m; for (let i = 0; i < m; i++) r.push(a[Math.floor(i * st)]); return r; };
-  const rim = id => comps[id].filter(p => { const i = p % W, r = (p - i) / W; return i === 0 || r === 0 || i === W - 1 || r === H - 1 || lab[p - 1] !== id || lab[p + 1] !== id || lab[p - W] !== id || lab[p + W] !== id; });
-  const rims = comps.map((_, id) => rim(id));
-  let base = thin(rims[order[0]], 2500).map(p => [p % W, Math.floor(p / W)]);
-  const rest = order.slice(1).map(id => {
-    const pts = thin(rims[id], 300).map(p => [p % W, Math.floor(p / W)]);
-    let best = Infinity, pair = null;
-    for (const a of pts) for (const b of base) { const d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; if (d < best) { best = d; pair = [a, b]; } }
-    return { id, best, pair };
-  }).sort((a, b) => a.best - b.best);
-  for (const { id } of rest) {
-    // the nearest pair again, against the pieces already joined
-    const pts = thin(rims[id], 300).map(p => [p % W, Math.floor(p / W)]);
-    let best = Infinity, pair = null;
-    for (const a of pts) for (const b of base) { const d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; if (d < best) { best = d; pair = [a, b]; } }
-    const ov = typeof over === 'function' ? over(comps[id].length / k / k) : over;
-    const L = Math.sqrt(best), f = (L + ov * k) / Math.max(L, 1e-6);
-    const dx = Math.round((pair[1][0] - pair[0][0]) * f), dr = Math.round((pair[1][1] - pair[0][1]) * f);
-    // the piece with its soft edge (the partly covered pixels round it)
-    const own = new Map();
-    for (const p of comps[id]) {
-      own.set(p, cov[p]);
-      const i = p % W, r = (p - i) / W;
-      for (const [di, dj] of N4) { const ii = i + di, rr = r + dj; if (ii >= 0 && rr >= 0 && ii < W && rr < H && cov[rr * W + ii] < 0.5 && lab[rr * W + ii] < 0) own.set(rr * W + ii, cov[rr * W + ii]); }
+  for (let it = 0; it < 14; it++) {
+    const lab = new Int32Array(n), sz = [0]; let nl = 0;
+    for (let s0 = 0; s0 < n; s0++) {
+      if (out[s0] <= IN || lab[s0]) continue;
+      nl++; let c = 0; const st = [s0]; lab[s0] = nl;
+      while (st.length) {
+        const p = st.pop(); c++; const i = p % W, r = (p - i) / W;
+        for (let dr = -1; dr <= 1; dr++) for (let di = -1; di <= 1; di++) {
+          if (!di && !dr) continue; const ii = i + di, rr = r + dr; if (ii < 0 || rr < 0 || ii >= W || rr >= H) continue;
+          const q = rr * W + ii; if (out[q] > IN && !lab[q]) { lab[q] = nl; st.push(q); }
+        }
+      }
+      sz.push(c);
     }
-    for (const p of own.keys()) out[p] = 0;
-    for (const [p, v] of own) {
-      const i = p % W + dx, r = Math.floor(p / W) + dr;
-      if (i >= 0 && r >= 0 && i < W && r < H) out[r * W + i] = Math.max(out[r * W + i], v);
+    if (nl < 2) break;
+    let big = 1; for (let l = 2; l <= nl; l++) if (sz[l] > sz[big]) big = l;
+    const edge = Array.from({ length: nl + 1 }, () => []);
+    for (let p = 0; p < n; p++) { const l = lab[p]; if (!l) continue; const i = p % W;
+      if (i === 0 || i === W - 1 || p < W || p >= n - W || !lab[p - 1] || !lab[p + 1] || !lab[p - W] || !lab[p + W]) edge[l].push(p); }
+    const B = thin(edge[big], 2500);
+    let bd = Infinity, bl = 0, bx = 0, by = 0, cx = 0, cy = 0;
+    for (let l = 1; l <= nl; l++) {
+      if (l === big) continue;
+      for (const p of thin(edge[l], 300)) { const px = p % W, py = (p - px) / W;
+        for (const q of B) { const qx = q % W, qy = (q - qx) / W, dd = (px - qx) ** 2 + (py - qy) ** 2; if (dd < bd) { bd = dd; bl = l; bx = qx; by = qy; cx = px; cy = py; } } }
     }
-    base = base.concat(thin(rims[id], 2500).map(p => [p % W + dx, Math.floor(p / W) + dr]));
+    if (!bl) break;
+    const dist = Math.sqrt(bd) || 1, mv = dist + ovOf(sz[bl] / k / k) * k, sx = Math.round((bx - cx) / dist * mv), sy = Math.round((by - cy) / dist * mv);
+    // the piece with its soft rim (the partly covered pixels round it), each keeping its own cover
+    const mark = new Uint8Array(n), keep = [], al = [];
+    for (let p = 0; p < n; p++) if (lab[p] === bl) { mark[p] = 1; const i = p % W, r = (p - i) / W;
+      for (let dr = -1; dr <= 1; dr++) for (let di = -1; di <= 1; di++) { const ii = i + di, rr = r + dr; if (ii < 0 || rr < 0 || ii >= W || rr >= H) continue;
+        const q = rr * W + ii; if (!mark[q] && !lab[q] && out[q] > 0) mark[q] = 2; } }
+    for (let p = 0; p < n; p++) if (mark[p]) { keep.push(p); al.push(out[p]); out[p] = 0; }
+    keep.forEach((p, m) => { const i = p % W + sx, r = Math.floor(p / W) + sy; if (i >= 0 && r >= 0 && i < W && r < H) out[r * W + i] = Math.max(out[r * W + i], al[m]); });
   }
   return S.coverage(F.g, out);
 }
@@ -3577,25 +3571,37 @@ export const KITS = {
       // onto it, and only then is it sheared so its line runs at the slope asked for (measured on the joined name).
       // A name the font writes steeply (محمد in Ruqaa) stays as written. It is joined on a finer grid than the
       // rest (the reference works finer still): on a coarse one the dots land a little off.
+      // as in the reference, a loose piece (a dot, a letter that doesn't join the next) is pulled onto the rest
+      // until it overlaps it by 0.9–2.6 mm, more for a bigger piece (0.45·√area), in the Arabic as in the English
+      const snapOver = a => Math.max(0.9, Math.min(2.6, 0.45 * Math.sqrt(a)));
       let v = -shear;
       const gA = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 1500);
       let A0 = pic ? arField(gA, v) : null;
       if (items.length) {
-        let U = attachPieces(S, arField(gA, 0));
-        const want = Math.tan((slantOf[p.tilt] ?? 0) * D2R) - shear, s0 = lineSlope(U), level = p.tilt !== 'N' && Math.abs(s0) < Math.tan(30 * D2R);
+        // as in the reference, the name is sized on a coarse draft (2.2 px/mm), drawn and joined as the finished one,
+        // its width read from its first to its last ink pixel; a draft within 1.5% of the width asked for is kept,
+        // and only then is the name made at full detail
+        // A name in one piece is drawn as the reference draws it: at its real pixel size on a square canvas
+        // round it (2.2 px/mm for the draft, 6–8 for the name), centred as canvas text is, so its edges fall
+        // on the same pixels and its pieces are pulled together by the same steps
+        const one = items.length === 1 && !bar, gD = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, Math.round(2 * R0 * 2.2));
+        const arPx = lo => { const [it, x] = items[0], h = 100 * it.k * sc, Cm = Math.max(Math.max(it.adv * sc, 0.6 * h) + 30, h * 2.2 + 30, 80);
+          const kp = lo ? 2.2 : Math.max(6, Math.min(8, 2400 / Cm)), C = Math.round(Cm * kp), ax = (x - it.mid[0]) * sc, ay = (it.base - it.mid[1]) * sc;
+          return S.draw({ k: kp, W: C, H: C, ox: ax - C / 2 / kp, oy: ay - C / 2 / kp }, c => it.drawPx(c, C / 2, C / 2, kp, 0.8, sc)); };
+        const draft = () => attachPieces(S, one ? arPx(true) : arField(gD, 0), snapOver), whole = () => attachPieces(S, one ? arPx(false) : arField(gA, 0), snapOver);
+        const want = Math.tan((slantOf[p.tilt] ?? 0) * D2R) - shear, s0 = lineSlope(draft()), level = p.tilt !== 'N' && Math.abs(s0) < Math.tan(30 * D2R);
         if (level) v = want - s0;
         // as in the reference, the line is set on the finished (joined) shape: measured again and put right
-        const slanted = U => { let F = shearField(S, U, gA, v);
-          for (let i = 0; level && i < 3; i++) { const e = want - lineSlope(F); if (Math.abs(e) < 0.001) break; v += e; F = shearField(S, U, gA, v); }
+        const slanted = (U, g = gA) => { let F = shearField(S, U, g, v);
+          for (let i = 0; level && i < 3; i++) { const e = want - lineSlope(F); if (Math.abs(e) < 0.001) break; v += e; F = shearField(S, U, g, v); }
           return F; };
-        A0 = slanted(U);
-        // sized again so the joined name has the width asked for; as in the reference, a name within 1.5% of it is kept
         for (let pass = 0; pass < 3; pass++) {
-          const b = fieldBox(A0), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0));
+          const D = draft(), b = fieldBox(slanted(D, D.g)), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0 + 1 / D.g.k));
           if (Math.abs(f - 1) < 0.015) break;
-          sc *= f; U = attachPieces(S, arField(gA, 0)); A0 = slanted(U);
+          sc *= f;
         }
-        if (p._k) { sc *= p._k; A0 = slanted(attachPieces(S, arField(gA, 0))); }
+        if (p._k) sc *= p._k;
+        A0 = slanted(whole());
       }
       const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
       const ab = A0 ? fieldBox(A0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
@@ -3606,7 +3612,6 @@ export const KITS = {
       // Its size, as in the reference: drawn first at «الحجم التقريبي» (em enH mm) on a coarse 2.2 px/mm canvas,
       // then at em hh so that its width is «أكبر عرض» of the Arabic's: hh = enH · Arabic width · enMax / that
       // first width; never taller than 0.87 of the Arabic (then 0.85). It is finally drawn at 8 px/mm.
-      const snapOver = a => Math.max(0.9, Math.min(2.6, 0.45 * Math.sqrt(a)));
       const enAt = (h, k, join) => {
         const it = S.textItem(en, enFont, { k: h / 100 }), Cm = Math.max(Math.max(it.adv, 0.6 * h) + 30, h * 2.2 + 30, 80), C = Math.round(Cm * k);
         const F = S.draw({ k, W: C, H: C, ox: -C / 2 / k, oy: -C / 2 / k }, c => it.drawPx(c, C / 2, C / 2, k, 1));

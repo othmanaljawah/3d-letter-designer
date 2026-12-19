@@ -45,11 +45,16 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
   probe.letterSpacing = '0px';
   const L = m.actualBoundingBoxLeft, R = m.actualBoundingBoxRight, A = m.actualBoundingBoxAscent, D = m.actualBoundingBoxDescent;
   const inkW = Math.max(1e-3, L + R), inkH = Math.max(1e-3, A + D);
+  // where canvas text centres it (the middle of its advance and of its em box), from its ink centre
+  probe.textAlign = 'center'; probe.textBaseline = 'middle'; probe.letterSpacing = ls;
+  const mc = probe.measureText(text);
+  probe.letterSpacing = '0px'; probe.textAlign = 'left'; probe.textBaseline = 'alphabetic';
   const k = fixedK ?? (height ? height / inkH : width / (inkW * sx));
   const w = inkW * k * sx, h = inkH * k, a = rot * Math.PI / 180;
   const bw = Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a)), bh = Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a));
   return {
     w, h, bw, bh, k, base: (A - D) / 2 * k,          // base: how far the ink centre sits above the baseline
+    mid: [(mc.actualBoundingBoxRight - mc.actualBoundingBoxLeft) / 2 * k * sx, (mc.actualBoundingBoxAscent - mc.actualBoundingBoxDescent) / 2 * k],
     adv: m.width * k * sx,                          // the advance (the width the font gives the text)
     // pen: an outline drawn round the letters, in mm wide (half of it outside them); boxed: centred as canvas
     // text centres it (its advance and its em box), not on its ink
@@ -68,11 +73,11 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
     },
     // drawn as the reference draws text on its canvas: at its real pixel size (px per mm: kpx), centred as canvas
     // text centres it at canvas pixel (px, py), with a pen `pen` mm wide; no scaling, so its edges fall as there
-    drawPx(c, px, py, kpx, pen = 0) {
+    drawPx(c, px, py, kpx, pen = 0, s = 1) {
       c.save();
       c.setTransform(1, 0, 0, 1, 0, 0); c.textRendering = 'geometricPrecision'; c.fillStyle = '#000';
-      c.font = spec(fontKey, 100 * k * kpx); c.direction = dir; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.letterSpacing = `${spacing * 100 * k * kpx}px`;
+      c.font = spec(fontKey, 100 * k * s * kpx); c.direction = dir; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.letterSpacing = `${spacing * 100 * k * s * kpx}px`;
       if (pen) { c.lineJoin = 'round'; c.lineWidth = pen * kpx; c.strokeStyle = c.fillStyle; c.strokeText(text, px, py); }
       c.fillText(text, px, py);
       c.restore();
