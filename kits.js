@@ -316,7 +316,8 @@ function turnField(S, F, g, a) {
   return S.coverage(g, cov);
 }
 // The loose pieces of a name (dots, letters that don't join the next one) pulled straight onto the
-// rest, nearest first, until each overlaps it by `over` mm: the name prints as one piece.
+// rest, nearest first, until each overlaps it by `over` mm (or by over(area in mm²) for each piece): the
+// name prints as one piece.
 function attachPieces(S, F, over = 1.2) {
   const { W, H, k } = F.g, n = W * H, cov = covOf(F), lab = new Int32Array(n).fill(-1), comps = [];
   const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -347,7 +348,8 @@ function attachPieces(S, F, over = 1.2) {
     const pts = thin(comps[id], 500).map(p => [p % W, Math.floor(p / W)]);
     let best = Infinity, pair = null;
     for (const a of pts) for (const b of base) { const d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; if (d < best) { best = d; pair = [a, b]; } }
-    const L = Math.sqrt(best), f = (L + over * k) / Math.max(L, 1e-6);
+    const ov = typeof over === 'function' ? over(comps[id].length / k / k) : over;
+    const L = Math.sqrt(best), f = (L + ov * k) / Math.max(L, 1e-6);
     const dx = Math.round((pair[1][0] - pair[0][0]) * f), dr = Math.round((pair[1][1] - pair[0][1]) * f);
     // the piece with its soft edge (the partly covered pixels round it)
     const own = new Map();
@@ -3515,7 +3517,8 @@ export const KITS = {
       // the slant is a vertical shear (the letters stay upright and the line falls), and so is the line-fall
       // fix; v is the shear: y → y + v·x. sc shrinks a tall name so it is at most ¾ as tall as its width.
       const slantOf = { L: 6, R: -6, N: 0, C: 0 };
-      const R0 = Math.hypot(p.arW, Math.max(picH, p.arH * 3)) / 2 + 12;
+      // room for the whole name: a name the font stacks upwards (محمد in Ruqaa) reaches far above its line
+      const R0 = Math.max(Math.hypot(p.arW, Math.max(picH, p.arH * 3)) / 2, ...items.map(([it]) => Math.abs(it.base) + it.h / 2 + 10)) * 1.1 + 12;
       let sc = 1;
       const arField = (g, v) => (pic ? S.image(g, pic, 0, 0, p.arW * sc, { mode: 'dark', rot: Math.atan(v) })
         : items.length ? S.draw(g, c => { if (v) c.transform(1, v, 0, 1, 0, 0); c.scale(sc, sc); drawAr(c); }) : null);
@@ -3537,12 +3540,11 @@ export const KITS = {
       let A0 = pic || items.length ? arField(gA, v) : null;
       if (A0 && !pic) {
         // joined into one piece, then sized again so the joined name has the width asked for
-        for (let pass = 0; pass < 2; pass++) {
-          A0 = attachPieces(S, A0);
+        A0 = attachPieces(S, A0);
+        for (let pass = 0; pass < 3; pass++) {
           const b = fieldBox(A0), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0));
           if (Math.abs(f - 1) < 0.01) break;
-          sc *= f; A0 = arField(gA, v);
-          if (pass) A0 = attachPieces(S, A0);
+          sc *= f; A0 = attachPieces(S, arField(gA, v));
         }
         // second round (below): sized so the name is as wide as asked once it is turned to stand
         if (p._k) { sc *= p._k; A0 = attachPieces(S, arField(gA, v)); }
@@ -3613,10 +3615,11 @@ export const KITS = {
       const g = S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg });
       // th turns the Arabic to stand; phi then turns the whole piece (the English too) as it settles
       // as in the reference, the English is drawn with a 1 mm outline (0.5 mm all round), and its letters that
-      // don't join (the J of «Joud») are pulled onto the rest until they overlap it by 0.9 mm: one piece
+      // don't join (the J of «Joud») are pulled onto the rest until they overlap it by 0.9–2.6 mm, more for a
+      // bigger piece (0.45·√area): one piece
       const fields = (th, phi = 0) => ({ A: A0 && turnField(S, A0, g, th + phi), E: E && attachPieces(S, S.redist(S.offset(S.draw(g, c => {
         const a = th + phi; c.translate(ex * Math.cos(a) - ey * Math.sin(a), ex * Math.sin(a) + ey * Math.cos(a)); c.rotate(phi); drawE(c, 0, 0);
-      }), 0.5)), 0.9) });
+      }), 0.5)), a => Math.max(0.9, Math.min(2.6, 0.45 * Math.sqrt(a)))) });
       // pixel samples of a field: [x, y]
       const pts = (f, step = 1) => { const { W, H, k, ox, oy } = g, out = [];
         for (let r = 0; r < H; r += step) for (let i = 0; i < W; i += step) if (f.f[r * W + i] > 0) out.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
