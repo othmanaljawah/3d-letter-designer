@@ -65,7 +65,7 @@ jobs:
           mkdir _site
           cp index.html styles.css favicon.svg *.js _site/
           rm _site/eslint.config.js
-          cp -r vendor _site/
+          cp -r vendor models _site/
           ls -R _site | head -40
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
