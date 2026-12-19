@@ -10,7 +10,7 @@ export default [
 
   // the app: ES modules in the browser
   {
-    files: ['*.js'],
+    files: ['*.js', 'models/*.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: globals.browser },
   },
   // the in-page suite is injected as a classic script, and defines window.runSuite
