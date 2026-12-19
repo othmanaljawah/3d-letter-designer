@@ -718,6 +718,44 @@ function sliceDesign(parts, opt = {}) {
   return { segs, colors, layers: NL };
 }
 
+// The frames come from the browser's own encoder (WebCodecs); this only packs them into an .mp4 file.
+function mp4File(samples, avcC, W, H, fps) {
+  const be32 = v => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255], be16 = v => [(v >> 8) & 255, v & 255];
+  const tag = t => [...t].map(c => c.charCodeAt(0));
+  const box = (type, ...body) => {
+    const parts = body.map(b => (b instanceof Uint8Array ? b : Uint8Array.from(b))), n = 8 + parts.reduce((a, b) => a + b.length, 0), o = new Uint8Array(n);
+    o.set(be32(n), 0); o.set(tag(type), 4); let at = 8; for (const b of parts) { o.set(b, at); at += b.length; } return o;
+  };
+  const fbox = (type, ver, flags, ...body) => box(type, [ver, (flags >> 16) & 255, (flags >> 8) & 255, flags & 255], ...body);
+  const unity = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].flatMap(be32);
+  const scale = fps * 1000, step = 1000, n = samples.length, dur = n * step, zeros = k => new Array(k).fill(0);
+  const head = [
+    box('ftyp', [...tag('isom'), ...be32(512), ...tag('isom'), ...tag('iso2'), ...tag('avc1'), ...tag('mp41')]),
+  ];
+  const moov = chunkAt => {
+    const entry = [...zeros(6), ...be16(1), ...zeros(16), ...be16(W), ...be16(H), ...be32(0x480000), ...be32(0x480000), ...be32(0), ...be16(1), ...zeros(32), ...be16(0x18), ...be16(0xffff)];
+    const keys = samples.flatMap((x, i) => (x.key ? [i + 1] : []));
+    const sizes = new Uint8Array(12 + 4 * n); sizes.set(be32(0), 4); sizes.set(be32(n), 8); samples.forEach((x, i) => sizes.set(be32(x.data.length), 12 + 4 * i));
+    const stbl = box('stbl',
+      fbox('stsd', 0, 0, be32(1), box('avc1', entry, box('avcC', avcC))),
+      fbox('stts', 0, 0, [...be32(1), ...be32(n), ...be32(step)]),
+      fbox('stss', 0, 0, [...be32(keys.length), ...keys.flatMap(be32)]),
+      fbox('stsc', 0, 0, [...be32(1), ...be32(1), ...be32(n), ...be32(1)]),
+      box('stsz', sizes),
+      fbox('stco', 0, 0, [...be32(1), ...be32(chunkAt)]));
+    return box('moov',
+      fbox('mvhd', 0, 0, [...be32(0), ...be32(0), ...be32(scale), ...be32(dur), ...be32(0x10000), ...be16(0x100), ...zeros(10), ...unity, ...zeros(24), ...be32(2)]),
+      box('trak',
+        fbox('tkhd', 0, 3, [...be32(0), ...be32(0), ...be32(1), ...be32(0), ...be32(dur), ...zeros(8), ...zeros(8), ...unity, ...be32(W << 16), ...be32(H << 16)]),
+        box('mdia',
+          fbox('mdhd', 0, 0, [...be32(0), ...be32(0), ...be32(scale), ...be32(dur), ...be16(0x55c4), ...be16(0)]),
+          fbox('hdlr', 0, 0, [...be32(0), ...tag('vide'), ...zeros(12), ...tag('Video'), 0]),
+          box('minf', fbox('vmhd', 0, 1, zeros(8)), box('dinf', fbox('dref', 0, 0, be32(1), fbox('url ', 0, 1))), stbl))));
+  };
+  const bytes = samples.reduce((a, x) => a + x.data.length, 0), size0 = head[0].length + moov(0).length;
+  return new Blob([head[0], moov(size0 + 8), Uint8Array.from([...be32(8 + bytes), ...tag('mdat')]), ...samples.map(x => x.data)], { type: 'video/mp4' });
+}
+
 function openTimelapse(app, mode) {
   const { view, side } = openWindow(L('تايم لابس الطباعة', 'Print timelapse'),
     L('ارفع ملف الجي كود من السلايسر، وشوف المعاينة، وحمّل الفيديو جاهز للتيك توك والريلز', 'Upload the G-code from your slicer, watch the preview, and download a video ready for TikTok and Reels'));
@@ -749,7 +787,7 @@ function openTimelapse(app, mode) {
     ui.sec(L('المشهد', 'Scene'),
       ui.sel('tlBed', L('سطح السرير', 'Bed surface'), [['grain', L('حبيبات (PEI خشن)', 'Textured PEI')], ['smooth', L('ناعم', 'Smooth')], ['diamond', L('نمط ألماس', 'Diamond pattern')]]),
       ui.sel('tlAsp', L('مقاس الفيديو', 'Video shape'), [['9:16', L('طولي 9:16 (تيك توك / ريلز)', 'Tall 9:16 (TikTok / Reels)')], ['1:1', L('مربع 1:1', 'Square 1:1')], ['16:9', L('عرضي 16:9', 'Wide 16:9')]]),
-      ui.sel('tlQ', L('جودة الفيديو', 'Video quality'), [['2160', L('4K (أعلى جودة)', '4K (best)')], ['1440', '2K'], ['1080', L('1080p (أسرع)', '1080p (faster)')], ['720', L('720p (الأسرع)', '720p (fastest)')]], '1080'),
+      ui.sel('tlQ', L('جودة الفيديو', 'Video quality'), [['2160', L('4K (أعلى جودة)', '4K (best)')], ['1440', '2K'], ['1080', L('1080p (أسرع)', '1080p (faster)')], ['720', L('720p (الأسرع)', '720p (fastest)')]], '2160'),
       ui.chk('tlNoz', L('إظهار رأس الطباعة', 'Show the print head'), true),
       ui.chk('tlTx', L('نص على الفيديو', 'Text on the video'), false),
       el('input', { id: 'tlTs', type: 'text', placeholder: L('سطر صغير (اختياري)', 'Small line (optional)'), maxLength: 40 }),
@@ -765,11 +803,12 @@ function openTimelapse(app, mode) {
   scene.background = new THREE.Color(0x101416);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x303438, 2.4));
   const key = new THREE.DirectionalLight(0xffffff, 2.2); scene.add(key);
-  let data = null, mesh = null, bedM = null, noz = null, T = null, playing = false, t0 = 0, tNow = 0, raf = 0, rec = null;
-  dlg.onShut = () => { playing = false; cancelAnimationFrame(raf); rec?.stop(); renderer.dispose(); };
+  let data = null, mesh = null, bedM = null, noz = null, T = null, playing = false, t0 = 0, tNow = 0, raf = 0, rec = null, exporting = false;
+  dlg.onShut = () => { playing = false; exporting = false; cancelAnimationFrame(raf); rec?.stop(); renderer.dispose(); };
 
   function size() {
-    const q = +val('tlQ'), [a, b] = val('tlAsp').split(':').map(Number), W = a < b ? q : Math.round(q * a / b), H = a < b ? Math.round(q * b / a) : q;
+    // the preview is at most 1080p; the video itself is made at the quality chosen
+    const q = Math.min(1080, +val('tlQ')), [a, b] = val('tlAsp').split(':').map(Number), W = a < b ? q : Math.round(q * a / b), H = a < b ? Math.round(q * b / a) : q;
     out.width = W; out.height = H; renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix();
     out.classList.toggle('tall', a < b); out.classList.toggle('wide', a > b);
   }
@@ -865,8 +904,61 @@ function openTimelapse(app, mode) {
   const play = (from = tNow) => { if (!T) return; if (from >= T.total) from = 0; T.pullAt = from > 0 ? T.pullAt : undefined; playing = true; t0 = performance.now() - from * 1000; $d('tlPlay').textContent = L('إيقاف', 'Pause'); raf = requestAnimationFrame(tick); };
   $d('tlPlay').addEventListener('click', () => { if (playing) { playing = false; $d('tlPlay').textContent = L('تشغيل المعاينة', 'Play the preview'); } else play(); });
   $d('tlRst').addEventListener('click', () => { tNow = 0; if (T) T.pullAt = undefined; if (playing) play(0); else draw(0); });
-  $d('tlRec').addEventListener('click', () => {
-    if (!T || rec) return;
+  const encodeVideo = async () => {
+    const fps = 30, want = +val('tlQ'), [a, b] = val('tlAsp').split(':').map(Number);
+    const dims = q => (a < b ? [q, Math.round(q * b / a / 2) * 2] : a > b ? [Math.round(q * a / b / 2) * 2, q] : [q, q]);
+    let cfg = null, W = 0, H = 0;
+    // the quality asked for first (4K by default), then a step down if this browser cannot encode it
+    for (const q of [2160, 1440, 1080, 720].filter(x => x <= want)) {
+      [W, H] = dims(q);
+      for (const codec of ['avc1.640033', 'avc1.4d0033', 'avc1.640032', 'avc1.640028', 'avc1.4d0028', 'avc1.42002a', 'avc1.42001f']) {
+        const c = { codec, width: W, height: H, bitrate: Math.round(W * H * fps * 0.16), framerate: fps, avc: { format: 'avc' } };
+        try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch { /* next codec */ }
+      }
+      if (cfg) break;
+    }
+    if (!cfg) return false;
+    exporting = true; playing = false; $d('tlRec').disabled = true;
+    const keep = [out.width, out.height];
+    out.width = W; out.height = H; renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix();
+    const samples = []; let avcC = null, fail = null;
+    const enc = new VideoEncoder({
+      output: (chunk, meta) => { const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d); samples.push({ data: d, key: chunk.type === 'key' }); if (!avcC && meta?.decoderConfig?.description) avcC = new Uint8Array(meta.decoderConfig.description.buffer ?? meta.decoderConfig.description); },
+      error: e => { fail = e; },
+    });
+    enc.configure(cfg);
+    try {
+      const N = Math.ceil(T.total * fps) + 1;
+      T.pullAt = undefined;
+      for (let i = 0; i < N; i++) {
+        if (fail) throw fail;
+        if (!exporting) throw new Error(L('توقّف التسجيل', 'recording stopped'));
+        draw(Math.min(i / fps, T.total));
+        const fr = new VideoFrame(out, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        enc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close();
+        if (i % 10 === 0) {
+          bar.style.width = `${(100 * i / N).toFixed(1)}%`;
+          say(L(`جاري تجهيز الفيديو ${W}×${H}… ${Math.round(100 * i / N)}٪`, `Making the ${W}×${H} video… ${Math.round(100 * i / N)}%`));
+          while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 5));
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+      await enc.flush();
+      if (!avcC) throw new Error('no codec description');
+      const name = ($d('tlTt').value.trim() || 'timelapse').replace(/[\\/:*?"<>|]/g, '_');
+      app.saveBlob(mp4File(samples, avcC, W, H, fps), `${name}.mp4`);
+      say(L(`تم تجهيز الفيديو (${W}×${H})`, `The video is ready (${W}×${H})`));
+    } catch (err) { say(L('ما قدرنا نجهّز الفيديو: ', 'Could not make the video: ') + err.message); }
+    finally {
+      try { enc.close(); } catch { /* already closed */ }
+      exporting = false; $d('tlRec').disabled = false;
+      [out.width, out.height] = keep; size(); draw(tNow);
+    }
+    return true;
+  };
+  $d('tlRec').addEventListener('click', async () => {
+    if (!T || rec || exporting) return;
+    if (window.VideoEncoder && window.VideoFrame && await encodeVideo()) return;
     const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder?.isTypeSupported(m));
     if (!type) { say(L('متصفحك ما يدعم تسجيل الفيديو', 'Your browser cannot record video')); return; }
     const chunks = [];
@@ -946,4 +1038,4 @@ export function initTools(app) {
 }
 
 // for the regression tests
-export const toolParts = { cutPlane, sliceDesign, parseGcode, cutPiece, cutPlan, boxOf, place, readOBJ, bodies };
+export const toolParts = { mp4File, cutPlane, sliceDesign, parseGcode, cutPiece, cutPlan, boxOf, place, readOBJ, bodies };

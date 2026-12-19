@@ -751,6 +751,12 @@ window.runSuite = async function runSuite() {
     const per = Array.from({ length: sd.layers }, (_, L) => sd.segs.filter(q => q.layer === L));
     const sliced = sd.layers === 10 && per.every(q => q.filter(x => x.outer).length >= 4 && q.some(x => !x.outer)) && sd.colors[0] === '#ff0000';
     if (!sliced) return `slicer: ${sd.layers} layers, ${sd.segs.length} moves`;
+    // the video file: its one chunk offset points at the first frame's bytes, and the boxes add up
+    const fr = Uint8Array.from([0, 0, 0, 1, 0x65, 7, 7]), mp4 = new Uint8Array(await P.mp4File([{ data: fr, key: true }, { data: fr, key: false }], Uint8Array.from([1, 0x64, 0, 0x28, 0xff, 0xe0, 0]), 16, 16, 30).arrayBuffer());
+    const dv = new DataView(mp4.buffer), at = t => { for (let i = 0; i < mp4.length - 4; i++) if (String.fromCharCode(...mp4.subarray(i, i + 4)) === t) return i; return -1; };
+    let top = 0, n = 0; while (top < mp4.length && n < 5) { top += dv.getUint32(top); n++; }
+    const off = dv.getUint32(at('stco') + 12);
+    if (top !== mp4.length || mp4[off + 4] !== 0x65 || at('avcC') < 0) return `mp4: boxes ${top}/${mp4.length}, first frame at ${off}`;
     return (d.segs.length === 3 && d.layers === 2 && d.colors.join() === '#E03131,#1C7ED6' && d.segs[0].outer && !d.segs[2].outer && d.segs[2].tool === 1) || JSON.stringify(d);
   });
   await T('C01', '⤢ widens and restores the model list', async () => {
