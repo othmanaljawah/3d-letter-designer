@@ -215,6 +215,19 @@ function stack(items, gap, y0 = 0) {
 }
 const sq = (S, g, x, y, w, h) => S.draw(g, c => c.fillRect(x - w / 2, y - h / 2, w, h));   // rectangle centred on (x, y)
 // The box round a field's inside, in mm; and the farthest inside point from (cx, cy).
+// How a name's written line runs (dy/dx), as in the reference: a line through the middle of the ink of every
+// column, each column weighted by how much ink it has.
+function lineSlope(F) {
+  const { W, H, k, ox, oy } = F.g; let Wt = 0, sx = 0, sy = 0; const cols = [];
+  for (let i = 0; i < W; i++) {
+    let n = 0, sm = 0; for (let r = 0; r < H; r++) if (F.f[r * W + i] > 0) { n++; sm += oy + (H - r - 0.5) / k; }
+    if (n) { const x = ox + (i + 0.5) / k; cols.push([x, sm / n, n]); Wt += n; sx += n * x; sy += sm; }
+  }
+  if (!Wt) return 0;
+  const X = sx / Wt, Y = sy / Wt; let num = 0, den = 0;
+  for (const [x, m, n] of cols) { num += n * (x - X) * (m - Y); den += n * (x - X) * (x - X); }
+  return den ? num / den : 0;
+}
 function fieldBox(a) {
   const { W, H, k, ox, oy } = a.g, b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
   for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) {
@@ -315,6 +328,20 @@ function turnField(S, F, g, a) {
   }
   return S.coverage(g, cov);
 }
+// A field sheared upright (y → y + v·x), resampled into grid g: the letters stay upright and the line slopes.
+function shearField(S, F, g, v) {
+  const s = F.g, src = covOf(F), { W, H, k, ox, oy } = g, cov = new Float32Array(W * H);
+  const at = (i, r) => (i < 0 || r < 0 || i >= s.W || r >= s.H ? 0 : src[r * s.W + i]);
+  for (let r = 0; r < H; r++) {
+    const y = oy + (H - r - 0.5) / k;
+    for (let i = 0; i < W; i++) {
+      const x = ox + (i + 0.5) / k, w = y - v * x;
+      const fx = (x - s.ox) * s.k - 0.5, fy = s.H - (w - s.oy) * s.k - 0.5, i0 = Math.floor(fx), r0 = Math.floor(fy), tx = fx - i0, ty = fy - r0;
+      cov[r * W + i] = (at(i0, r0) * (1 - tx) + at(i0 + 1, r0) * tx) * (1 - ty) + (at(i0, r0 + 1) * (1 - tx) + at(i0 + 1, r0 + 1) * tx) * ty;
+    }
+  }
+  return S.coverage(g, cov);
+}
 // The loose pieces of a name (dots, letters that don't join the next one) pulled straight onto the
 // rest, nearest first, until each overlaps it by `over` mm (or by over(area in mm²) for each piece): the
 // name prints as one piece.
@@ -335,17 +362,21 @@ function attachPieces(S, F, over = 1.2) {
   }
   if (comps.length < 2) return F;
   const out = Float32Array.from(cov), order = comps.map((_, i) => i).sort((a, b) => comps[b].length - comps[a].length);
-  const thin = (a, m) => (a.length <= m ? a : a.filter((_, i) => i % Math.ceil(a.length / m) === 0));
-  let base = thin(comps[order[0]], 6000).map(p => [p % W, Math.floor(p / W)]);
+  // as in the reference, the nearest points are looked for on the pieces' outlines, evenly sampled: 2500 on
+  // the main body, 300 on each loose piece (a sample of all their pixels would skew the way a piece travels)
+  const thin = (a, m) => { if (a.length <= m) return a; const r = [], st = a.length / m; for (let i = 0; i < m; i++) r.push(a[Math.floor(i * st)]); return r; };
+  const rim = id => comps[id].filter(p => { const i = p % W, r = (p - i) / W; return i === 0 || r === 0 || i === W - 1 || r === H - 1 || lab[p - 1] !== id || lab[p + 1] !== id || lab[p - W] !== id || lab[p + W] !== id; });
+  const rims = comps.map((_, id) => rim(id));
+  let base = thin(rims[order[0]], 2500).map(p => [p % W, Math.floor(p / W)]);
   const rest = order.slice(1).map(id => {
-    const pts = thin(comps[id], 500).map(p => [p % W, Math.floor(p / W)]);
+    const pts = thin(rims[id], 300).map(p => [p % W, Math.floor(p / W)]);
     let best = Infinity, pair = null;
     for (const a of pts) for (const b of base) { const d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; if (d < best) { best = d; pair = [a, b]; } }
     return { id, best, pair };
   }).sort((a, b) => a.best - b.best);
   for (const { id } of rest) {
     // the nearest pair again, against the pieces already joined
-    const pts = thin(comps[id], 500).map(p => [p % W, Math.floor(p / W)]);
+    const pts = thin(rims[id], 300).map(p => [p % W, Math.floor(p / W)]);
     let best = Infinity, pair = null;
     for (const a of pts) for (const b of base) { const d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; if (d < best) { best = d; pair = [a, b]; } }
     const ov = typeof over === 'function' ? over(comps[id].length / k / k) : over;
@@ -363,7 +394,7 @@ function attachPieces(S, F, over = 1.2) {
       const i = p % W + dx, r = Math.floor(p / W) + dr;
       if (i >= 0 && r >= 0 && i < W && r < H) out[r * W + i] = Math.max(out[r * W + i], v);
     }
-    base = base.concat(thin(comps[id], 2000).map(p => [p % W + dx, Math.floor(p / W) + dr]));
+    base = base.concat(thin(rims[id], 2500).map(p => [p % W + dx, Math.floor(p / W) + dr]));
   }
   return S.coverage(F.g, out);
 }
@@ -3525,34 +3556,27 @@ export const KITS = {
       // the name's own line, as the font writes it: the slope from the middle of its left third to the middle
       // of its right third. «مايل لليسار / لليمين / مستقيم» shear it to a slight slope (or level); a name the font
       // writes steeply (such as محمد in Ruqaa) stays as it is written.
-      let v = -shear;
-      if (p.tilt !== 'N' && items.length) {
-        const f = attachPieces(S, arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 500), 0));
-        // as in the reference: a line through the middle of the ink of every column, each column weighted by
-        // how much ink it has, measured once the dots are joined onto their letters
-        const { W, H, k, ox, oy } = f.g; let Wt = 0, sx = 0, sy = 0; const cols = [];
-        for (let i = 0; i < W; i++) { let n = 0, sm = 0; for (let r = 0; r < H; r++) if (f.f[r * W + i] > 0) { n++; sm += oy + (H - r - 0.5) / k; }
-          if (n) { const x = ox + (i + 0.5) / k; cols.push([x, sm / n, n]); Wt += n; sx += n * x; sy += sm; } }
-        const X = sx / Wt, Y = sy / Wt; let num = 0, den = 0;
-        for (const [x, m, n] of cols) { num += n * (x - X) * (m - Y); den += n * (x - X) * (x - X); }
-        const slope = den ? num / den : 0;
-        if (Math.abs(slope) < Math.tan(30 * D2R)) v += Math.tan(slantOf[p.tilt] * D2R) - slope;
-      }
-      const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
       // ---- the Arabic, unturned: one piece, at most ¾ as tall as wide ----
-      const gA = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 });
-      let A0 = pic || items.length ? arField(gA, v) : null;
-      if (A0 && !pic) {
-        // joined into one piece, then sized again so the joined name has the width asked for
-        A0 = attachPieces(S, A0);
+      // As in the reference, the name is drawn level, its loose pieces (dots, letters that don't join) are pulled
+      // onto it, and only then is it sheared so its line runs at the slope asked for (measured on the joined name).
+      // A name the font writes steeply (محمد in Ruqaa) stays as written. It is joined on a finer grid than the
+      // rest (the reference works finer still): on a coarse one the dots land a little off.
+      let v = -shear;
+      const gA = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 1500);
+      let A0 = pic ? arField(gA, v) : null;
+      if (items.length) {
+        let U = attachPieces(S, arField(gA, 0));
+        if (p.tilt !== 'N') { const s0 = lineSlope(U); if (Math.abs(s0) < Math.tan(30 * D2R)) v = Math.tan(slantOf[p.tilt] * D2R) - shear - s0; }
+        A0 = shearField(S, U, gA, v);
+        // sized again so the joined name has the width asked for
         for (let pass = 0; pass < 3; pass++) {
           const b = fieldBox(A0), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0));
           if (Math.abs(f - 1) < 0.01) break;
-          sc *= f; A0 = attachPieces(S, arField(gA, v));
+          sc *= f; U = attachPieces(S, arField(gA, 0)); A0 = shearField(S, U, gA, v);
         }
-        // second round (below): sized so the name is as wide as asked once it is turned to stand
-        if (p._k) { sc *= p._k; A0 = attachPieces(S, arField(gA, v)); }
+        if (p._k) { sc *= p._k; A0 = shearField(S, attachPieces(S, arField(gA, 0)), gA, v); }
       }
+      const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
       const ab = A0 ? fieldBox(A0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
       // ---- the English: as wide as «أكبر عرض للإنجليزي» of the Arabic, standing on the ground ----
       let E = null;
@@ -3630,9 +3654,11 @@ export const KITS = {
         return out; };
       // ---- stand at the steadiest angle ----
       let th = p.stand ? 0 : p.arRot * D2R;
-      if (p.stand) {
+      // as in the reference, a name is not turned to stand: its line stays at the slant asked for (6° for
+      // «مايل لليسار»); only a picture is turned to rest on its steadiest edge
+      if (p.stand && pic) {
         const f0 = fields(0), U = f0.A && f0.E ? S.union(f0.A, f0.E) : f0.A ?? f0.E;
-        th = steadiest(pts(U, 2), 4 * D2R)[0];   // as in the reference, it is turned at most 4° to stand
+        th = steadiest(pts(U, 2), 4 * D2R)[0];
       }
       // as in the reference, the width asked for is the width of the name as it stands (turned), and a
       // narrow tall name stays at most ¾ as tall as that width: one more round at the right scale
