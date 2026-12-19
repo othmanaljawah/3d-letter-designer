@@ -358,6 +358,20 @@ function cutPlan(t, ax, room, mode, best) {
   return out;
 }
 
+// a hand cut: the plane n·p = d (n a unit vector, in the model's own millimetres)
+function turnTris(t, q) {
+  const v = new THREE.Vector3(), out = new Float32Array(t.length);
+  for (let i = 0; i < t.length; i += 3) { v.set(t[i], t[i + 1], t[i + 2]).applyQuaternion(q); out[i] = v.x; out[i + 1] = v.y; out[i + 2] = v.z; }
+  return out;
+}
+function cutPlane(piece, n, d, pin) {
+  const N = new THREE.Vector3(...n).normalize(), q = new THREE.Quaternion().setFromUnitVectors(N, new THREE.Vector3(0, 0, 1)), back = q.clone().invert();
+  const t = turnTris(piece.t, q), b = boxOf(t);
+  if (!(b.lo[2] < d - 0.01 && b.hi[2] > d + 0.01)) return null;
+  const r = cutPiece({ t }, 2, d, pin);
+  return r && { lo: { t: turnTris(r.lo.t, back) }, hi: { t: turnTris(r.hi.t, back) }, dowels: r.dowels, area: r.area };
+}
+
 const PALETTE = [0xffe066, 0x4dabf7, 0x63e6be, 0xff8787, 0xda77f2, 0x69db7c, 0xffa94d, 0x74c0fc, 0xf783ac, 0xa9e34b];
 const numberSprite = n => {
   const c = el('canvas', { width: 64, height: 64 }), g = c.getContext('2d');
@@ -383,11 +397,11 @@ function openSplitter(app) {
       ui.chk('spAuto', L('قسّم تلقائياً على حسب سرير الطابعة', 'Split automatically to the printer bed'), true),
       ui.chk('spBest', L('أفضل مكان للقطع (يزحزح القطع لأقل مقطع)', 'Best place to cut (moves each cut to the smallest section)'), true),
       ui.chk('spNums', L('أرقام على القطع', 'Numbers on the parts'), true),
+      ui.chk('spGuide', L('أظهر مستوى القطع اليدوي (اسحب الكرة البرتقالية)', 'Show the hand cut planes (drag the orange ball)'), true),
       ui.sel('spMode', L('طريقة التقسيم التلقائي', 'Automatic split'), [['even', L('متساوي (قطع متقاربة الحجم)', 'Even (pieces of similar size)')], ['fill', L('تعبئة السرير (قطع كبيرة + باقي صغير)', 'Fill the bed (big pieces + a small rest)')]]),
       ui.chk('spX', L('قسّم على المحور X', 'Split along X'), true), ui.chk('spY', L('قسّم على المحور Y', 'Split along Y'), true), ui.chk('spZ', L('قسّم على المحور Z (الارتفاع)', 'Split along Z (height)'), true),
-      ui.chk('spMan', L('قطع يدوي إضافي', 'An extra cut by hand'), false),
-      ui.sel('spMax', L('محور القطع اليدوي', 'Hand cut axis'), [['0', 'X'], ['1', 'Y'], ['2', 'Z']], '2'),
-      ui.rng('spMpos', L('مكان القطع اليدوي (٪ من المجسم)', 'Hand cut position (% of the model)'), 1, 99, 50)),
+      el('div', { className: 'tcutbar' }, ui.btn('spDraw', L('✏ ارسم خط قطع على المجسم', '✏ Draw a cut line on the model')), ui.btn('spClr', L('مسح القطع اليدوية', 'Clear the hand cuts'))),
+      el('div', { id: 'spCuts', className: 'tcuts' })),
     ui.sec(L('وصلات التثبيت (دبابيس)', 'Locating pins'),
       ui.sel('spPin', L('شكل الدبوس', 'Pin shape'), [['round', L('دبوس دائري', 'Round pin')], ['square', L('دبوس مربع', 'Square pin')], ['tapered', L('دبوس مدبّب (مخروطي)', 'Tapered pin')], ['dowel', L('حفرتين + وصلة منفصلة (Dowel)', 'Two holes + a separate dowel')], ['none', L('بدون وصلات', 'No pins')]]),
       ui.sel('spCount', L('عدد الوصلات لكل سطح قطع', 'Pins per cut face'), [['a', L('تلقائي حسب المساحة', 'Automatic, by area')], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']]),
@@ -404,10 +418,27 @@ function openSplitter(app) {
   dlg.onShut = () => V.dispose();
   const empty = el('p', { className: 'tempty', textContent: L('ارفع ملف STL أو OBJ، وتطلع القطع هنا مرقّمة', 'Upload an STL or OBJ file; the numbered parts show here') });
   view.append(empty);
-  let src = null, parts = [], dowels = [], group = null, spread = 0, anim = 0;
+  let src = null, parts = [], dowels = [], group = null, spread = 0, anim = 0, cuts = [];
+  const PINS = [['', L('وصلة كالعامة', 'As the general pins')], ['round', L('دائري', 'Round')], ['square', L('مربع', 'Square')], ['tapered', L('مدبّب', 'Tapered')], ['dowel', 'Dowel'], ['none', L('بدون', 'None')]];
+  function listCuts() {
+    const box = $d('spCuts');
+    if (!cuts.length) { box.replaceChildren(el('p', { className: 'tnote', textContent: L('ما فيه قطع يدوية.', 'No hand cuts.') })); return; }
+    box.replaceChildren(...cuts.map((c, i) => {
+      const num = el('input', { type: 'number', step: 1, value: c.d.toFixed(1), title: L('موضع القطع (مم)', 'Cut position (mm)') });
+      num.setAttribute('aria-label', L(`موضع القطع اليدوي ${i + 1} (مم)`, `Hand cut ${i + 1} position (mm)`));
+      num.addEventListener('change', () => { if (Number.isFinite(+num.value)) { c.d = +num.value; later(); } });
+      const ps = el('select', {}); ps.append(...PINS.map(([v, t]) => new Option(t, v))); ps.value = c.pin || '';
+      ps.setAttribute('aria-label', L(`وصلات القطع اليدوي ${i + 1}`, `Hand cut ${i + 1} pins`));
+      ps.addEventListener('change', () => { c.pin = ps.value; later(); });
+      const del = el('button', { type: 'button', className: 'btn-s', textContent: L('× احذف', '× Delete') });
+      del.addEventListener('click', () => { cuts.splice(i, 1); listCuts(); later(); });
+      return el('div', { className: 'tcut' }, el('span', { textContent: L(`قطع يدوي ${i + 1}`, `Hand cut ${i + 1}`) }), num, ps, del);
+    }));
+  }
+  listCuts();
 
   const say = s => { status.textContent = s; };
-  function compute() {
+  function compute(reframe) {
     if (!src) return;
     say(L('جاري التقسيم…', 'Splitting…'));
     const t0 = place(src, val('spTurn'), +val('spScale') / 100);
@@ -426,14 +457,18 @@ function openSplitter(app) {
         pieces = next;
       }
     };
-    if (on('spMan')) { const ax = +val('spMax'), b = boxOf(t0); cutAll(ax, [b.lo[ax] + (b.hi[ax] - b.lo[ax]) * val('spMpos') / 100]); }
+    for (const c of cuts) {                         // the hand cuts first, each with its own pins if it has them
+      const pc = c.pin ? { ...pin, kind: c.pin } : pin, next = [];
+      for (const p of pieces) { const r = cutPlane(p, c.n, c.d, pc); if (r) { next.push(r.lo, r.hi); dowels.push(...r.dowels); } else next.push(p); }
+      pieces = next;
+    }
     if (on('spAuto')) for (const ax of [2, 0, 1]) if (on(['spX', 'spY', 'spZ'][ax])) cutAll(ax, cutPlan(t0, ax, bedV[ax], val('spMode'), on('spBest')));
     parts = pieces.filter(p => p.t.length).flatMap(p => bodies(p.t));
     const b = boxOf(t0), sz = b.hi.map((h, i) => h - b.lo[i]);
     const tooBig = parts.filter(p => { const q = boxOf(p.t); return q.hi.some((h, i) => h - q.lo[i] > bedV[i] + 4.01); }).length;
     say(L(`المجسم ${sz.map(x => x.toFixed(0)).join(' × ')} مم · عدد القطع: ${parts.length}${dowels.length ? ` · الوصلات المنفصلة: ${dowels.length}` : ''}${tooBig ? ` · قطع أكبر من السرير: ${tooBig}` : ''}`,
       `Model ${sz.map(x => x.toFixed(0)).join(' × ')} mm · ${parts.length} parts${dowels.length ? ` + ${dowels.length} dowels` : ''}${tooBig ? ` · ${tooBig} still bigger than the bed` : ''}`));
-    show(true);
+    show(reframe === true);
   }
   function show(reframe) {
     if (group) { V.scene.remove(group); group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); }
@@ -454,6 +489,17 @@ function openSplitter(app) {
       group.add(m);
       if (on('spNums')) { const s = numberSprite(i + 1), r = Math.max(6, Math.hypot(w, d) * 0.08); s.scale.set(r, r, 1); s.position.set(c[0] + m.position.x, c[1] + m.position.y, b.hi[2] + m.position.z + r * 0.6); group.add(s); }
     });
+    if (on('spGuide') && !printView) {
+      const S = Math.max(...all.hi.map((h, i) => h - all.lo[i])) * 1.3, ctr = new THREE.Vector3(...mid);
+      cuts.forEach((c, i) => {
+        const n = new THREE.Vector3(...c.n).normalize(), at = ctr.clone().addScaledVector(n, c.d - n.dot(ctr));
+        const pl = new THREE.Group(); pl.position.copy(at); pl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+        pl.add(new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshBasicMaterial({ color: 0xe0482b, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })));
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(Math.max(3, S * 0.025), 20, 14), new THREE.MeshBasicMaterial({ color: 0xff8a1f, depthTest: false }));
+        ball.renderOrder = 30;                            // seen and grabbed even inside the model
+        ball.userData.cut = i; pl.add(ball); group.add(pl);
+      });
+    }
     const bx = +val('spBx'), by = +val('spBy'), grid = new THREE.GridHelper(Math.max(bx, by), 16, 0x2f6f63, 0x1d3a36);
     const gc = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
     grid.rotation.x = Math.PI / 2; grid.position.set(printView ? gc.x : 0, printView ? gc.y : 0, -0.2); group.add(grid);
@@ -463,13 +509,63 @@ function openSplitter(app) {
   $d('spFile').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
     say(L('جاري قراءة الملف…', 'Reading the file…'));
-    try { src = await readModel(f); empty.remove(); spread = 1; compute(); }
+    try { src = await readModel(f); empty.remove(); spread = 1; compute(true); }
     catch (err) { say(L('ما قدرنا نقرأ الملف: ', 'Could not read the file: ') + err.message); }
   });
   let tm = 0;
-  const later = () => { clearTimeout(tm); tm = setTimeout(compute, 250); };
-  ['spTurn', 'spScale', 'spBx', 'spBy', 'spBz', 'spAuto', 'spBest', 'spMode', 'spX', 'spY', 'spZ', 'spMan', 'spMax', 'spMpos', 'spPin', 'spCount', 'spFlip', 'spSize', 'spFit'].forEach(id => $d(id).addEventListener('change', later));
-  ['spShow', 'spNums', 'spGap'].forEach(id => $d(id).addEventListener('input', () => show(id === 'spShow')));
+  const later = e => { clearTimeout(tm); const re = ['spTurn', 'spScale'].includes(e?.target?.id); tm = setTimeout(() => compute(re), 250); };
+  ['spTurn', 'spScale', 'spBx', 'spBy', 'spBz', 'spAuto', 'spBest', 'spMode', 'spX', 'spY', 'spZ', 'spPin', 'spCount', 'spFlip', 'spSize', 'spFit'].forEach(id => $d(id).addEventListener('change', later));
+  ['spShow', 'spNums', 'spGap', 'spGuide'].forEach(id => $d(id).addEventListener('input', () => show(id === 'spShow')));
+  // ---- as in the reference: drag a line across the model; the cut is the plane through that line, facing you ----
+  const cv = V.renderer.domElement, ray = new THREE.Raycaster();
+  const rayAt = e => { const r = cv.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), V.camera); return ray.ray.clone(); };
+  let drawing = false, a = null, line = null, drag = null;
+  const stopDraw = () => { drawing = false; a = null; cv.classList.remove('tdraw'); line?.remove(); line = null; V.controls.enabled = true; };
+  $d('spDraw').addEventListener('click', () => {
+    if (!src) { say(L('ارفع مجسم أول', 'Upload a model first')); return; }
+    // the cut is drawn on the model as it is: gathered, not laid out for printing
+    $d('spShow').value = 'asis'; spread = 0; show(false);
+    drawing = true; cv.classList.add('tdraw'); V.controls.enabled = false;
+    say(L('اسحب خطاً عبر المجسم (Esc للإلغاء)', 'Drag a line across the model (Esc to cancel)'));
+  });
+  $d('spClr').addEventListener('click', () => { cuts = []; listCuts(); later(); });
+  cv.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    if (drawing) {
+      a = e; cv.setPointerCapture(e.pointerId);
+      line = el('div', { className: 'tcutline' }); view.append(line);
+      return;
+    }
+    if (!group || !on('spGuide')) return;
+    const balls = []; group.traverse(o => { if (o.userData.cut !== undefined) balls.push(o); });
+    if (!balls.length) return;
+    ray.ray.copy(rayAt(e)); const hit = ray.intersectObjects(balls, false)[0];
+    if (!hit) return;
+    const c = cuts[hit.object.userData.cut];
+    drag = { c, n: new THREE.Vector3(...c.n).normalize(), p0: hit.object.getWorldPosition(new THREE.Vector3()), d0: c.d };
+    V.controls.enabled = false; cv.setPointerCapture(e.pointerId); e.stopPropagation();
+  }, true);
+  // where along the ball's line (through p0 along n) the pointer's ray passes closest
+  const alongN = (r, p0, n) => { const w = p0.clone().sub(r.origin), b = n.dot(r.direction), dd = 1 - b * b; if (dd < 1e-6) return null; return (b * w.dot(r.direction) - w.dot(n)) / dd; };
+  cv.addEventListener('pointermove', e => {
+    if (drawing && a && line) {
+      const r = view.getBoundingClientRect(), x1 = a.clientX - r.left, y1 = a.clientY - r.top, x2 = e.clientX - r.left, y2 = e.clientY - r.top;
+      Object.assign(line.style, { left: `${x1}px`, top: `${y1}px`, width: `${Math.hypot(x2 - x1, y2 - y1)}px`, transform: `rotate(${Math.atan2(y2 - y1, x2 - x1)}rad)` });
+    } else if (drag) {
+      const t = alongN(rayAt(e), drag.p0, drag.n);
+      if (t !== null) { drag.c.d = drag.d0 + t; show(false); listCuts(); }
+    }
+  });
+  cv.addEventListener('pointerup', e => {
+    if (drag) { drag = null; V.controls.enabled = true; later(); return; }
+    if (!drawing || !a) return;
+    const r1 = rayAt(a), r2 = rayAt(e), len = Math.hypot(e.clientX - a.clientX, e.clientY - a.clientY); stopDraw();
+    if (len < 8) { say(L('الخط قصير — اسحب خطاً أطول عبر المجسم', 'Too short — drag a longer line across the model')); return; }
+    const n = r1.direction.clone().cross(r2.direction).normalize();
+    if (!(n.lengthSq() > 0.5)) return;
+    cuts.push({ n: n.toArray(), d: n.dot(r1.origin), pin: '' }); listCuts(); compute();
+  });
+  dlg.addEventListener('keydown', e => { if (e.key === 'Escape' && drawing) { e.preventDefault(); stopDraw(); say(''); } });
   $d('spBoom').addEventListener('click', () => {
     const from = spread, to = spread > 0.5 ? 0 : 1, t0 = performance.now();
     cancelAnimationFrame(anim);
@@ -560,12 +656,75 @@ function bedTexture(kind) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-function openTimelapse(app) {
+// «التصميم الحالي»: the design is sliced here, like a slicer would: per layer and part, the outline as the
+// outer wall, then the fill (solid for the first and last layers of each part, sparse in between, ±45°)
+function sliceDesign(parts, opt = {}) {
+  const nd = opt.width ?? 0.45, tris = parts.map(p => { const g = p.geometry.index ? p.geometry.toNonIndexed() : p.geometry; return g.getAttribute('position').array; });
+  let z0 = Infinity, z1 = -Infinity;
+  for (const t of tris) for (let i = 2; i < t.length; i += 3) { if (t[i] < z0) z0 = t[i]; if (t[i] > z1) z1 = t[i]; }
+  if (!(z1 > z0)) return { segs: [], colors: [], layers: 0 };
+  const h = Math.max(opt.layer ?? 0.2, (z1 - z0) / 400), NL = Math.max(1, Math.round((z1 - z0) / h)), segs = [];
+  const colors = parts.map(p => p.color || '#22c37a');
+  const per = tris.map(t => {
+    const buckets = Array.from({ length: NL }, () => []);
+    let lo = NL, hi = -1;
+    for (let i = 0; i < t.length; i += 9) {
+      const a = Math.min(t[i + 2], t[i + 5], t[i + 8]) - z0, b = Math.max(t[i + 2], t[i + 5], t[i + 8]) - z0;
+      const L0 = Math.max(0, Math.ceil(a / h - 0.5)), L1 = Math.min(NL - 1, Math.floor(b / h - 0.5));
+      for (let L = L0; L <= L1; L++) buckets[L].push(i);
+      if (L0 <= L1) { lo = Math.min(lo, L0); hi = Math.max(hi, L1); }
+    }
+    return { t, buckets, lo, hi };
+  });
+  const fill = (sg, sp, ang, L, tool, z) => {
+    const c = Math.cos(ang), s = Math.sin(ang), rot = (x, y) => [x * c + y * s, -x * s + y * c], un = (u, v) => [u * c - v * s, u * s + v * c];
+    const R = sg.map(q => [...rot(q[0], q[1]), ...rot(q[2], q[3])]);
+    let v0 = Infinity, v1 = -Infinity; for (const q of R) { v0 = Math.min(v0, q[1], q[3]); v1 = Math.max(v1, q[1], q[3]); }
+    let k = 0;
+    for (let v = Math.ceil(v0 / sp) * sp + sp / 2; v < v1; v += sp, k++) {
+      const xs = [];
+      for (const q of R) if ((q[1] > v) !== (q[3] > v)) xs.push(q[0] + (q[2] - q[0]) * (v - q[1]) / (q[3] - q[1]));
+      xs.sort((a, b) => a - b);
+      if (k % 2) xs.reverse();                            // back and forth, as the nozzle goes
+      for (let j = 0; j + 1 < xs.length; j += 2) {
+        if (Math.abs(xs[j + 1] - xs[j]) < nd) continue;
+        const [x0, y0] = un(xs[j], v), [x1, y1] = un(xs[j + 1], v);
+        segs.push({ x0, y0, x1, y1, z, layer: L, tool, outer: false, w: nd, h });
+      }
+    }
+  };
+  for (let L = 0; L < NL; L++) {
+    const zc = z0 + (L + 0.5) * h + 1.37e-5, z = (L + 1) * h;          // off any vertex height
+    per.forEach((pp, tool) => {
+      if (!pp.buckets[L].length) return;
+      const t = pp.t, sg = [];
+      for (const i of pp.buckets[L]) {
+        const d = [t[i + 2] - zc, t[i + 5] - zc, t[i + 8] - zc], q = [];
+        for (let e = 0; e < 3; e++) {
+          const a = e, b = (e + 1) % 3;
+          if ((d[a] >= 0) !== (d[b] >= 0)) { const f = d[a] / (d[a] - d[b]); q.push(t[i + a * 3] + (t[i + b * 3] - t[i + a * 3]) * f, t[i + a * 3 + 1] + (t[i + b * 3 + 1] - t[i + a * 3 + 1]) * f); }
+        }
+        if (q.length === 4) sg.push(q);
+      }
+      if (!sg.length) return;
+      for (const lp of chain(sg)) for (let j = 0; j < lp.length; j++) {
+        const a = lp[j], b = lp[(j + 1) % lp.length];
+        segs.push({ x0: a[0], y0: a[1], x1: b[0], y1: b[1], z, layer: L, tool, outer: true, w: nd, h });
+      }
+      const solid = L - pp.lo < 3 || pp.hi - L < 3;
+      fill(sg, solid ? nd : 5, (L % 2 ? -1 : 1) * Math.PI / 4, L, tool, z);
+    });
+  }
+  return { segs, colors, layers: NL };
+}
+
+function openTimelapse(app, mode) {
   const { view, side } = openWindow(L('تايم لابس الطباعة', 'Print timelapse'),
     L('ارفع ملف الجي كود من السلايسر، وشوف المعاينة، وحمّل الفيديو جاهز للتيك توك والريلز', 'Upload the G-code from your slicer, watch the preview, and download a video ready for TikTok and Reels'));
   const status = el('p', { className: 'tmsg', role: 'status' });
   side.append(
-    ui.sec(L('الملف', 'File'), ui.file('tlFile', L('اختر ملف الجي كود (.gcode أو .gcode.3mf)', 'Choose the G-code file (.gcode or .gcode.3mf)'), '.gcode,.gco,.g,.3mf')),
+    ui.sec(L('الملف', 'File'), ui.file('tlFile', L('اختر ملف الجي كود (.gcode أو .gcode.3mf)', 'Choose the G-code file (.gcode or .gcode.3mf)'), '.gcode,.gco,.g,.3mf'),
+      ui.btn('tlCur', L('أو استخدم التصميم الحالي', 'Or use the current design'))),
     ui.sec(L('الطباعة', 'Printing'),
       ui.rng('tlSpw', L('سرعة الجدار الخارجي', 'Outer wall speed'), 10, 600, 50, L(' مم/ث', ' mm/s'), 10),
       ui.rng('tlSpd', L('سرعة التعبئة من الداخل', 'Infill speed'), 20, 600, 200, L(' مم/ث', ' mm/s'), 10),
@@ -739,6 +898,19 @@ function openTimelapse(app) {
       empty.remove(); tNow = 0; prepare();
     } catch (err) { say(L('ما قدرنا نقرأ الملف: ', 'Could not read the file: ') + err.message); }
   });
+  const loadCurrent = async () => {
+    say(L('جاري تقطيع المجسم طبقات…', 'Slicing the model into layers…'));
+    try {
+      const r = await app.exportDesign('parts');
+      await new Promise(res => setTimeout(res, 0));
+      data = sliceDesign(r.parts);
+      if (!data.segs.length) throw new Error(L('التصميم فاضي', 'the design is empty'));
+      $d('tlTt').value = app.designTitle(app.getDesign()) || r.filename;
+      empty.remove(); tNow = 0; prepare();
+    } catch (err) { say(L('ما قدرنا نجهّز التصميم: ', 'Could not prepare the design: ') + err.message); }
+  };
+  $d('tlCur').addEventListener('click', loadCurrent);
+  if (mode === 'cur') loadCurrent();
   let tm = 0;
   ['tlSpw', 'tlSpd', 'tlRest', 'tlCm', 'tlCol', 'tlBed'].forEach(id => $d(id).addEventListener('change', () => { clearTimeout(tm); tm = setTimeout(prepare, 200); }));
   ['tlAsp', 'tlQ'].forEach(id => $d(id).addEventListener('change', () => { size(); draw(tNow); }));
@@ -748,6 +920,7 @@ function openTimelapse(app) {
 
 // ---------- the «الأدوات» list beside «النماذج» ----------
 export function initTools(app) {
+  document.getElementById('tlbtn')?.addEventListener('click', () => openTimelapse(app, 'cur'));
   const mods = document.getElementById('mods');
   const tabM = el('button', { type: 'button', className: 'mtab on', textContent: L('النماذج', 'Models') });
   const tabT = el('button', { type: 'button', className: 'mtab', textContent: L('الأدوات', 'Tools') });
@@ -773,4 +946,4 @@ export function initTools(app) {
 }
 
 // for the regression tests
-export const toolParts = { parseGcode, cutPiece, cutPlan, boxOf, place, readOBJ, bodies };
+export const toolParts = { cutPlane, sliceDesign, parseGcode, cutPiece, cutPlan, boxOf, place, readOBJ, bodies };

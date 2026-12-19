@@ -734,6 +734,10 @@ window.runSuite = async function runSuite() {
       const r = P.cutPiece({ t }, 0, 10, { kind, count: 'a', flip: false, size: 'm', fit: 's' });
       if (open(r.lo.t) || open(r.hi.t)) bad.push(kind);
     }
+    for (const kind of ['none', 'round', 'dowel']) {            // a slanted hand cut, drawn on the model
+      const r = P.cutPlane({ t }, [0.9, 0.3, 0.2], 15, { kind, count: 'a', flip: false, size: 'm', fit: 's' });
+      if (!r || open(r.lo.t) || open(r.hi.t)) bad.push('slanted ' + kind);
+    }
     const plan = P.cutPlan(t, 0, 250, 'even', true);
     return ((cards === 'تقسيم المجسم|تايم لابس الطباعة' || cards === 'Split a model|Print timelapse') && !bad.length && plan.length === 1) || `cards ${cards}, open ${bad}, plan ${plan}`;
   });
@@ -741,6 +745,12 @@ window.runSuite = async function runSuite() {
     const { toolParts: P } = await import('/tools.js');
     const g = '; filament_colour = #E03131;#1C7ED6\nG90\nM83\nG1 Z0.2\n;TYPE:Outer wall\nG1 X10 Y0 E1\nG1 X10 Y10 E1\nG1 Z0.4\nT1\n;TYPE:Sparse infill\nG1 X0 Y10 E1\nG0 X5 Y5\n';
     const d = P.parseGcode(g);
+    // «التصميم الحالي»: a 20 × 10 × 2 mm block slices into 10 layers, each with its outline and its fill
+    const THREE = await import('three'), blk = new THREE.BoxGeometry(20, 10, 2).translate(0, 0, 1);
+    const sd = P.sliceDesign([{ geometry: blk, color: '#ff0000' }]);
+    const per = Array.from({ length: sd.layers }, (_, L) => sd.segs.filter(q => q.layer === L));
+    const sliced = sd.layers === 10 && per.every(q => q.filter(x => x.outer).length >= 4 && q.some(x => !x.outer)) && sd.colors[0] === '#ff0000';
+    if (!sliced) return `slicer: ${sd.layers} layers, ${sd.segs.length} moves`;
     return (d.segs.length === 3 && d.layers === 2 && d.colors.join() === '#E03131,#1C7ED6' && d.segs[0].outer && !d.segs[2].outer && d.segs[2].tool === 1) || JSON.stringify(d);
   });
   await T('C01', '⤢ widens and restores the model list', async () => {

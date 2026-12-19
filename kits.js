@@ -802,13 +802,12 @@ const PLATE_KITS = {
       tab('الشكل', 'Shape',
         rng('lean', 'ميلان الكتابة للخلف (درجة) — حتى ما تحتاج دعامات', 'Lean back (degrees) — so it needs no supports', 14, 0, 30),
         rng('bend', 'زاوية الانحناء للخلف (درجة) — أقل = أسهل طباعة', 'Bend back angle (degrees) — lower is easier to print', 88, 30, 88),
-        rng('st', 'سماكة أسفل الكتابة (مم)', 'Thickness at the bottom of the writing (mm)', 4, 2.4, 8, 0.2),
         sel('backing', 'خلفية تمسك الحروف والنقاط والسطرين', 'Backing that holds the letters, dots and both lines', 'auto', [['auto', 'تلقائي (فقط لو في قطعة ما توصل للقاعدة)', 'Automatic (only if a piece would not reach the base)'], ['always', 'دائماً', 'Always'], ['none', 'بدون (الحروف نفسها هي اللوحة)', 'None (the letters are the sign)']]),
         { ...rng('margin', 'هامش الخلفية حول الحروف (مم)', 'Backing margin round the letters (mm)', 0.4, 0, 4, 0.2), when: p => p.backing !== 'none' },
         { ...rng('smooth', 'نعومة الخلفية (مم)', 'Backing smoothing (mm)', 2.5, 2, 10, 0.5), when: p => p.backing !== 'none' },
         sel('baseShape', 'شكل القاعدة', 'Base shape', 'rect', [['rect', 'مستطيل ناعم', 'Rounded rectangle'], ['pill', 'كبسولة', 'Pill']]),
         rng('bt', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 2.4, 1.6, 5, 0.2),
-        rng('bm', 'هامش القاعدة (مم)', 'Base margin (mm)', 4, 1, 12, 0.5)),
+        rng('bm', 'حافة القاعدة (مم)', 'Base edge (mm)', 4, 1, 12, 0.5)),
       tab('الألوان', 'Colours', col('c1', 'الخلفية', 'Backing', '#f4f1ea'), col('c2', 'الحروف', 'Letters', '#2f6fd6'), col('c3', 'الأيقونة', 'Icon', '#f5c518'), col('c4', 'القاعدة', 'Base', '#1b2a41')),
     ],
     async build(p, S) {
@@ -835,10 +834,10 @@ const PLATE_KITS = {
         back = S.intersect(back, S.draw(g, c => c.fillRect(xmin - pad, yb, xmax - xmin + 2 * pad, top + pad - yb)));
         back = S.subtract(back, ink);                   // the letters and icon go right through it, in their own colours
       }
-      // the writing is bent back round the line under its bottom edge: the front leans back by «lean»,
-      // the back lies at the bend angle; the bottom is «st» thick and it thickens towards the top
-      const lean = p.lean * Math.PI / 180, t1 = Math.max(p.bend, p.lean + 4) * Math.PI / 180;
-      const r0 = p.st / (t1 - lean), yAx = (none ? bot - p.bold : yb) - r0;
+      // as in the reference, the writing is bent back round a line 1.6 mm under its bottom edge: the front
+      // leans back by «lean», the back lies at the bend angle
+      const lean = Math.min(p.lean, p.bend - 10) * Math.PI / 180, t1 = p.bend * Math.PI / 180;
+      const r0 = 1.6, yAx = (none ? bot - p.bold : yb) - r0;
       const bendG = f => f && S.sweep(f, yAx, lean, t1, Math.max(6, Math.round((t1 - lean) * 16)));
       const backG = bendG(back), textG = bendG(text), iconG = bendG(iconF);
       const all = [backG, textG, iconG].filter(Boolean);
@@ -847,10 +846,10 @@ const PLATE_KITS = {
         for (const x of all) { x.computeBoundingBox(); for (const k of 'xyz') { b.min[k] = Math.min(b.min[k], x.boundingBox.min[k]); b.max[k] = Math.max(b.max[k], x.boundingBox.max[k]); } }
         return b;
       };
-      const lift = p.bt - 0.6 - box().min.z;          // sink the writing 0.6 mm into the base
+      const lift = p.bt - r0 + r0 * Math.cos(t1) - box().min.z;     // the bend's axis sits r0 under the top of the base
       all.forEach(x => x.translate(0, 0, lift));
       const b2 = box(), bm = p.bm;
-      const x0 = b2.min.x - bm, x1 = b2.max.x + bm, y0 = b2.min.y - bm, y1 = Math.max(b2.max.y + bm, y0 + Math.max(25, (b2.max.z - b2.min.z) * 0.5));
+      const x0 = b2.min.x - bm, x1 = b2.max.x + bm, y0 = b2.min.y - bm * 0.7, y1 = b2.max.y + bm * 0.5;
       const g2 = S.grid({ x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2 }, 900);
       const base = S.plate(g2, p.baseShape, (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0);
       return [
@@ -3552,10 +3551,12 @@ export const KITS = {
       if (en) {
         const adv1 = S.textItem(en, enFont, { k: 1 }).adv;
         E = A0 ? S.textItem(en, enFont, { k: (ab.x1 - ab.x0) * p.enMax / 100 / adv1 }) : S.textItem(en, enFont, { height: p.enH });
+        // as in the reference, never taller than about 0.83 of the Arabic
+        if (A0 && E.h > 0.83 * (ab.y1 - ab.y0)) E = S.textItem(en, enFont, { k: E.k * 0.83 * (ab.y1 - ab.y0) / E.h });
       }
-      // as in the reference, the English slants with the Arabic (sheared by the same v), standing on the ground
-      const drawE = (c, x, y) => { c.save(); c.translate(x, y); c.transform(1, v, 0, 1, 0, 0); E.draw(c, 0, 0); c.restore(); };
-      let ey = (E ? ab.y0 + E.h / 2 + Math.abs(v) * E.w / 2 : 0) + p.enY;
+      // as in the reference, only the Arabic is slanted and turned: the English stays upright, standing on the ground
+      const drawE = (c, x, y) => E.draw(c, x, y);
+      let ey = (E ? ab.y0 + E.h / 2 : 0) + p.enY;
       // the steadiest way it rests (on a bottom edge of the outline's convex hull) and how steady: [turn, score]
       const steadiest = P => {
         const com = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]), hull = convexHull(P);
@@ -3606,7 +3607,7 @@ export const KITS = {
       // one square grid round everything, so turning the whole piece never leaves it
       const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2 + Math.abs(v) * E.bw / 2) : 0) + 4;
       const g = S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg });
-      const fields = th => ({ A: A0 && turnField(S, A0, g, th), E: E && S.draw(g, c => { c.rotate(th); drawE(c, ex, ey); }) });
+      const fields = th => ({ A: A0 && turnField(S, A0, g, th), E: E && S.draw(g, c => drawE(c, ex * Math.cos(th) - ey * Math.sin(th), ex * Math.sin(th) + ey * Math.cos(th))) });
       // pixel samples of a field: [x, y]
       const pts = (f, step = 1) => { const { W, H, k, ox, oy } = g, out = [];
         for (let r = 0; r < H; r += step) for (let i = 0; i < W; i += step) if (f.f[r * W + i] > 0) out.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);

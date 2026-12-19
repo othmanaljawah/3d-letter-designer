@@ -1215,6 +1215,7 @@ if (!THREE) {
   // eslint-disable-next-line no-control-regex
   const safe = s => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').replace(/\s+/g, '-').slice(0, 40);
   function pack(format, parts, base, note) {
+    if (format === 'parts') return { parts, filename: base, note };          // the geometry itself (the print timelapse)
     if (format === '3mf') return { blob: EXP.build3MF(parts, base), filename: `${base}.3mf`, note };
     if (format === 'stl') return { blob: EXP.buildSTL(parts), filename: `${base}.stl`, note };
     if (format === 'zip') return { blob: EXP.buildSTLZip(parts), filename: `${base}-${getLang() === 'en' ? 'colours' : 'ألوان'}.zip`, note };
