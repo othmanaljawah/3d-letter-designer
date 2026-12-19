@@ -132,7 +132,8 @@ async function letterTag(S, o) {
     if (hole) rim = S.subtract(rim, hole);
     letterGeo.push(S.extrude(rim, T - SEAM, T + rimH));
   }
-  const dy = two ? -(L.h / 2 - ny + N.bh / 2 + o.sw + 8) : 0, grp = two ? 'Name' : undefined;
+  // printed apart, the name piece lies `apart` mm below the letter
+  const dy = two ? -(L.h / 2 + ny + N.bh / 2 + o.sw + (o.apart ?? 8)) : 0, grp = two ? 'Name' : undefined;
   return [
     part(o.labels[0], 'letter', o.c1, S.merge(letterGeo), two ? 'Letter' : undefined),
     B && part(o.labels[1], 'backing', o.c2, S.extrude(S.subtract(B, Nf), 0, T + o.sh - floor, o.foot)?.translate(0, dy, 0), grp),
@@ -538,7 +539,9 @@ const PLATE_KITS = {
       return [
         part('القرص', 'disc', p.c1, body),
         part('الحافة', 'rim', p.c2, S.extrude(S.subtract(disc, S.offset(disc, -1.6)), p.T - SEAM, p.T + 0.8)),
-        name && part('الاسم', 'name', p.c3, S.extrude(name, p.T - SEAM, p.T + 0.8)),
+        // as in the reference, the name stands 3 mm proud, edged in the rim colour
+        name && part('حافة الاسم', 'name-edge', p.c2, S.extrude(S.subtract(S.offset(name, 0.9), name), p.T - SEAM, p.T + 2.6)),
+        name && part('الاسم', 'name', p.c3, S.extrude(name, p.T - SEAM, p.T + 3)),
       ].filter(Boolean);
     },
   },
@@ -776,7 +779,7 @@ const PLATE_KITS = {
         decoF && part('الزخرفة', 'decoration', p.c3, S.extrude(decoF, T - SEAM, T + p.dH), 'Plaque'),
       ];
       // the slot is wider when raised decoration reaches into it
-      if (p.base) out.push(slotStand(S, { W, H, slotW: T + 2 * p.clr + (fi < p.sd + 1 ? Math.max(p.tH, p.dH) : 0), bx: p.bx, bw: p.bw, bh: p.bh, sd: p.sd, clr: p.clr }, p.c4));
+      if (p.base) out.push(slotStand(S, { W, H, slotW: T + 2 * p.clr + (fi < p.sd + 1 ? Math.max(p.tH, p.dH) : 0), bx: p.bx, bw: p.bw, bh: p.bh, sd: p.sd, clr: p.clr, extra: 0, apart: 17 }, p.c4));   // as wide as the board, as in the reference
       return out.filter(Boolean);
     },
   },
@@ -812,7 +815,7 @@ const PLATE_KITS = {
       await S.loadFont(p.font, (p.l1 + p.l2).trim() || 'A');
       const it = [fit(S, p.l1, p.font, p.h1, 0, { spacing: p.spacing }), fit(S, p.l2, p.font, p.h2, 0, { spacing: p.spacing })];
       if (!it[0] && !it[1]) return [];
-      const ys = stack(it, 3 + p.lg), tw = Math.max(...it.map(x => x?.bw ?? 0)), iS = p.isz, icon = p.icon !== 'none';
+      const ys = stack(it, p.lg), tw = Math.max(...it.map(x => x?.bw ?? 0)), iS = p.isz, icon = p.icon !== 'none';
       const places = !icon ? [] : (p.ipos === 'both' ? [-1, 1] : [p.ipos === 'left' ? -1 : 1]).map(s => [s * (tw / 2 + 3 + iS / 2), 0]);
       const xmin = Math.min(-tw / 2, ...places.map(([x]) => x - iS / 2)), xmax = Math.max(tw / 2, ...places.map(([x]) => x + iS / 2));
       const top = Math.max(...it.map((x, i) => (x ? ys[i] + x.bh / 2 : -Infinity)), icon ? iS / 2 : -Infinity);
@@ -1118,8 +1121,8 @@ const withHarakat = name => name.trim().split(/\s+/).map(w => (/[\u064B-\u0652]/
 
 // ===== Group C: plates with special content (QR code, car plate) =====
 // A block with a slot for a plaque to stand in, printed below the plaque on the bed.
-function slotStand(S, { W, H, slotW, bx = 0, bw, bh, sd, clr }, color) {
-  const Lb = W + 10 + bx, by = -H / 2 - 10 - bw / 2;
+function slotStand(S, { W, H, slotW, bx = 0, bw, bh, sd, clr, extra = 10, apart = 10 }, color) {
+  const Lb = W + extra + bx, by = -H / 2 - apart - bw / 2;
   const g = S.grid({ x0: -Lb / 2 - 2, y0: by - bw / 2 - 2, x1: Lb / 2 + 2, y1: by + bw / 2 + 2 });
   const blk = S.draw(g, c => { c.beginPath(); c.roundRect(-Lb / 2, by - bw / 2, Lb, bw, 4); c.fill(); });
   return part('القاعدة', 'stand', color, S.merge([S.extrude(blk, 0, bh - sd),
@@ -1479,7 +1482,9 @@ const SPECIAL_KITS = {
       PRINT_TAB,
     ],
     async build(p, S) {
-      const W = p.W, H = W * p.hp / 100, num = toLatinDigits(p.num), sa = p.country === 'sa', sport = p.country === 'sport';
+      const sa = p.country === 'sa', sport = p.country === 'sport', num = toLatinDigits(p.num), H = p.W * p.hp / 100;
+      // as in the reference, the width is that of the numbers and letters; the Saudi strip is added beside them
+      const W = sa ? p.W + H * 0.34 : p.W;
       const free = sa && p.lmode === 'free';
       await Promise.all([S.loadFont(p.latin, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789' + (free ? p.freeEn.toUpperCase() : '')),
         S.loadFont(p.arabic, 'السعودية الكويت قطر ٠١٢٣٤٥٦٧٨٩' + (free ? p.freeAr : '') + (p.qaTop ?? '') + (p.kwTop ?? ''))]);
@@ -3548,7 +3553,9 @@ export const KITS = {
         const adv1 = S.textItem(en, enFont, { k: 1 }).adv;
         E = A0 ? S.textItem(en, enFont, { k: (ab.x1 - ab.x0) * p.enMax / 100 / adv1 }) : S.textItem(en, enFont, { height: p.enH });
       }
-      let ey = (E ? ab.y0 + E.h / 2 : 0) + p.enY;
+      // as in the reference, the English slants with the Arabic (sheared by the same v), standing on the ground
+      const drawE = (c, x, y) => { c.save(); c.translate(x, y); c.transform(1, v, 0, 1, 0, 0); E.draw(c, 0, 0); c.restore(); };
+      let ey = (E ? ab.y0 + E.h / 2 + Math.abs(v) * E.w / 2 : 0) + p.enY;
       // the steadiest way it rests (on a bottom edge of the outline's convex hull) and how steady: [turn, score]
       const steadiest = P => {
         const com = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]), hull = convexHull(P);
@@ -3567,7 +3574,7 @@ export const KITS = {
       // the Arabic just enough to join it
       let ex = (ab.x0 + ab.x1) / 2;
       if (p.auto && A0 && E) {
-        const { W, H, k, ox, oy } = gA, Ec = covOf(S.draw(gA, c => E.draw(c, 0, ey))), Ac = covOf(A0), Ep = [];
+        const { W, H, k, ox, oy } = gA, Ec = covOf(S.draw(gA, c => drawE(c, 0, ey))), Ac = covOf(A0), Ep = [];
         for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (Ec[r * W + i] >= 0.5) Ep.push(i, r);
         const need = Math.max(40 * k * k, Ep.length / 2 * 0.06);
         const overlap = (dx, dr) => { let s = 0; for (let j = 0; j < Ep.length; j += 2) { const i = Ep[j] + dx, r = Ep[j + 1] - dr; if (i >= 0 && i < W && r >= 0 && r < H && Ac[r * W + i] >= 0.5) s++; } return s; };
@@ -3595,9 +3602,9 @@ export const KITS = {
       }
       ex += p.enX;
       // one square grid round everything, so turning the whole piece never leaves it
-      const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2) : 0) + 4;
+      const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2 + Math.abs(v) * E.bw / 2) : 0) + 4;
       const g = S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg });
-      const fields = th => ({ A: A0 && turnField(S, A0, g, th), E: E && S.draw(g, c => { c.rotate(th); E.draw(c, ex, ey); }) });
+      const fields = th => ({ A: A0 && turnField(S, A0, g, th), E: E && S.draw(g, c => { c.rotate(th); drawE(c, ex, ey); }) });
       // pixel samples of a field: [x, y]
       const pts = (f, step = 1) => { const { W, H, k, ox, oy } = g, out = [];
         for (let r = 0; r < H; r += step) for (let i = 0; i < W; i += step) if (f.f[r * W + i] > 0) out.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
@@ -3803,7 +3810,7 @@ export const KITS = {
       if (p.style === 'ln') {
         return letterTag(S, { letter: p.letter, lfont: p.lf1, H: p.H, sx: p.sx1, lbold: 0, rc: 1, name: p.name, nfont: p.nf1,
           nw: p.nw1, ny: p.ny1, rot: p.rot1, nb: 0.6, T: p.T1, rimH: p.edge1 ? p.rimH1 : 0, rimW: 3, sw: p.sw1, sh: p.nh1, nameH: 1.2,
-          pmode: p.pm1, gap: 0.2, ring: false, hr: 2, foot: 0, c1: p.c1, c2: p.c2, c3: p.c3, labels: ['الحرف', 'خلفية الاسم', 'الاسم'] });
+          pmode: p.pm1, gap: 0.2, apart: 22, ring: false, hr: 2, foot: 0, c1: p.c1, c2: p.c2, c3: p.c3, labels: ['الحرف', 'خلفية الاسم', 'الاسم'] });
       }
       await Promise.all([S.loadFont(p.lfont, p.letter), S.loadFont(p.nfont, p.name || 'A')]);
       const L = S.textItem(p.letter, p.lfont, { height: p.H, sx: p.sx });

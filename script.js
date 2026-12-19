@@ -481,7 +481,7 @@ const printerSel = $('#printer'), makerSel = $('#maker');
 const MAKERS = [...new Set(PRINTERS.map(p => p.maker))];
 function renderPrinters() {
   const maker = makerSel.value || 'all';
-  makerSel.replaceChildren(new Option(t('tb.maker.all'), 'all'), ...MAKERS.map(m => new Option(m, m)));
+  makerSel.replaceChildren(new Option(t('tb.maker.all'), 'all'), ...MAKERS.map(m => new Option(m === 'Other' ? ['أخرى (مقاس السرير)', 'Other (bed size)'][langIdx()] : m, m)));
   makerSel.value = MAKERS.includes(maker) ? maker : 'all';
   const list = PRINTERS.filter(p => makerSel.value === 'all' || p.maker === makerSel.value);
   printerSel.replaceChildren(...list.map(p => new Option(p.name, p.name)));

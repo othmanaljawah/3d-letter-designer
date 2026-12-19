@@ -398,7 +398,7 @@ window.runSuite = async function runSuite() {
     };
     const bad = [];
     // [row, parts]: letter-and-name group, flat plates, QR plaque and car plate, then group D
-    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 3], [4, 3], [7, 2], [8, 3], [10, 2], [11, 4], [13, 4], [20, 4], [26, 3], [27, 2], [28, 3], [31, 3], [6, 2], [9, 4],
+    for (const [i, n] of [[0, 2], [3, 3], [14, 3], [17, 3], [4, 4], [7, 2], [8, 3], [10, 2], [11, 4], [13, 4], [20, 4], [26, 3], [27, 2], [28, 3], [31, 3], [6, 2], [9, 4],
       [1, 4], [2, 3], [12, 4], [15, 4], [16, 4], [18, 3], [19, 5], [21, 3], [22, 2], [23, 1], [24, 2], [25, 1], [29, 4], [30, 62], [32, 2]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
