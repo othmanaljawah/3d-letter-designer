@@ -56,11 +56,25 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
     draw(c, cx, cy, pen = 0, boxed = false) {
       c.save();
       c.translate(cx, cy); c.rotate(a); c.scale(k * sx, -k);       // the grid is y-up; text is drawn y-down
+      // with a pen, drawn as the reference draws it: at the exact size (no rounding of small text to whole pixels),
+      // and in black (the browser smooths light text's edges differently, a pixel wider)
+      if (pen) { c.textRendering = 'geometricPrecision'; c.fillStyle = '#000'; }
       c.font = spec(fontKey, 100); c.direction = dir; c.textAlign = boxed ? 'center' : 'left'; c.textBaseline = boxed ? 'middle' : 'alphabetic';
       c.letterSpacing = ls;
       const tx = boxed ? 0 : -(R - L) / 2, ty = boxed ? 0 : (A - D) / 2;
       if (pen) { c.lineJoin = 'round'; c.lineWidth = pen / k; c.strokeStyle = c.fillStyle; c.strokeText(text, tx, ty); }
       c.fillText(text, tx, ty);
+      c.restore();
+    },
+    // drawn as the reference draws text on its canvas: at its real pixel size (px per mm: kpx), centred as canvas
+    // text centres it at canvas pixel (px, py), with a pen `pen` mm wide; no scaling, so its edges fall as there
+    drawPx(c, px, py, kpx, pen = 0) {
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0); c.textRendering = 'geometricPrecision'; c.fillStyle = '#000';
+      c.font = spec(fontKey, 100 * k * kpx); c.direction = dir; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.letterSpacing = `${spacing * 100 * k * kpx}px`;
+      if (pen) { c.lineJoin = 'round'; c.lineWidth = pen * kpx; c.strokeStyle = c.fillStyle; c.strokeText(text, px, py); }
+      c.fillText(text, px, py);
       c.restore();
     },
   };

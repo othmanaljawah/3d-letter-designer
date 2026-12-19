@@ -3609,7 +3609,7 @@ export const KITS = {
       const snapOver = a => Math.max(0.9, Math.min(2.6, 0.45 * Math.sqrt(a)));
       const enAt = (h, k, join) => {
         const it = S.textItem(en, enFont, { k: h / 100 }), Cm = Math.max(Math.max(it.adv, 0.6 * h) + 30, h * 2.2 + 30, 80), C = Math.round(Cm * k);
-        const F = S.draw({ k, W: C, H: C, ox: -C / 2 / k, oy: -C / 2 / k }, c => it.draw(c, 0, 0, 1, true));
+        const F = S.draw({ k, W: C, H: C, ox: -C / 2 / k, oy: -C / 2 / k }, c => it.drawPx(c, C / 2, C / 2, k, 1));
         return { it, F: join ? attachPieces(S, F, snapOver) : F };
       };
       const inkBox = F => { const { W, H, k, ox, oy } = F.g; let i0 = W, i1 = -1, r0 = H, r1 = -1;
@@ -3651,11 +3651,22 @@ export const KITS = {
       //    «زاوية الثبات», less for moving far, and less again for covering much of the Arabic letters.
       let ex = (ab.x0 + ab.x1) / 2;
       if (p.auto && A0 && E1) {
-        const aw = ab.x1 - ab.x0, acx = ex, ebx = { x0: eb.cx - eb.w / 2, x1: eb.cx + eb.w / 2, y0: eb.cy - eb.h / 2, y1: eb.cy + eb.h / 2 };
-        const on = (F, x, y) => { const { W, H, k, ox, oy } = F.g, i = Math.floor((x - ox) * k), r = Math.floor(H - (y - oy) * k); return i >= 0 && r >= 0 && i < W && r < H && F.f[r * W + i] > 0; };
-        // a field resampled at R px/mm over its box, as the reference shrinks its masks
-        const mask = (F, b, R) => { const w = b.x1 - b.x0, h = b.y1 - b.y0, W = Math.max(2, Math.round(w * R)), H = Math.max(2, Math.round(h * R)), m = new Uint8Array(W * H);
-          for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) m[r * W + c] = on(F, b.x0 + (c + 0.5) * w / W, b.y1 - (r + 0.5) * h / H) ? 1 : 0;
+        const acx = ex, ebx = { x0: eb.cx - eb.w / 2, x1: eb.cx + eb.w / 2, y0: eb.cy - eb.h / 2, y1: eb.cy + eb.h / 2 };
+        // a field shrunk to R px/mm over its ink's whole box (pixel edges, as the reference crops it), as an image
+        // is drawn small: each cell weighs the pixels round it by distance (a triangle as wide as two cells), and
+        // is in when more than half of that weight is ink
+        const mask = (F, Wm, Hm) => { const { W: FW, H: FH, k, ox, oy } = F.g, fb = fieldBox(F), b = { x0: fb.x0 - 0.5 / k, x1: fb.x1 + 0.5 / k, y0: fb.y0 - 0.5 / k, y1: fb.y1 + 0.5 / k };
+          const w = b.x1 - b.x0, h = b.y1 - b.y0, W = Math.max(2, Wm), H = Math.max(2, Hm), m = new Uint8Array(W * H);
+          // the cells (and weights) a pixel at u (mm from the box's start) counts towards, cell size cs
+          const taps = (u, n, cs) => { const out = [], c0 = Math.floor(u / cs - 0.5); for (let c = c0 - 1; c <= c0 + 2; c++) { if (c < 0 || c >= n) continue; const t = 1 - Math.abs(u - (c + 0.5) * cs) / cs; if (t > 0) out.push(c, t); } return out; };
+          const i0 = Math.max(0, Math.floor((b.x0 - ox) * k)), i1 = Math.min(FW - 1, Math.ceil((b.x1 - ox) * k)), r0 = Math.max(0, Math.floor(FH - (b.y1 - oy) * k)), r1 = Math.min(FH - 1, Math.ceil(FH - (b.y0 - oy) * k));
+          const tx = []; for (let i = i0; i <= i1; i++) { const x = ox + (i + 0.5) / k; tx.push(x >= b.x0 && x <= b.x1 ? taps(x - b.x0, W, w / W) : []); }
+          const ink = new Float32Array(W * H), all = new Float32Array(W * H), rowI = new Float32Array(W), rowA = new Float32Array(W);
+          for (let r = r0; r <= r1; r++) { const y = oy + (FH - r - 0.5) / k; if (y < b.y0 || y > b.y1) continue;
+            const ty = taps(b.y1 - y, H, h / H); if (!ty.length) continue; rowI.fill(0); rowA.fill(0);
+            for (let i = i0; i <= i1; i++) { const t = tx[i - i0], on = F.f[r * FW + i] > 0; for (let q = 0; q < t.length; q += 2) { rowA[t[q]] += t[q + 1]; if (on) rowI[t[q]] += t[q + 1]; } }
+            for (let q = 0; q < ty.length; q += 2) { const o = ty[q] * W, wy = ty[q + 1]; for (let c = 0; c < W; c++) { all[o + c] += wy * rowA[c]; ink[o + c] += wy * rowI[c]; } } }
+          for (let q = 0; q < W * H; q++) m[q] = all[q] && ink[q] / all[q] > 0.5 ? 1 : 0;
           return { m, W, H }; };
         // the English's letters over the Arabic's, its box's middle x from the Arabic's, both on the ground
         const overlap = (GA, GE, x, R) => { let n = 0; const o = Math.round(GA.W / 2 + x * R - GE.W / 2);
@@ -3663,9 +3674,24 @@ export const KITS = {
             for (let c = 0; c < GE.W; c++) { const ca = o + c; if (ca >= 0 && ca < GA.W && GE.m[r * GE.W + c] && GA.m[ra * GA.W + ca]) n++; } }
           return n; };
         // 1.
-        const GA1 = mask(A0, ab, 1.5), GE1 = mask(E1, ebx, 1.5), dx0 = -0.22 * aw, ea = GE1.m.reduce((a, q) => a + q, 0);
+        // the shapes as the reference has them, at 8 px/mm (read between our pixels: the field is a distance)
+        const fine = (F, kf = 8) => { const { W: FW, H: FH, k, ox, oy } = F.g, fb = fieldBox(F), x0 = fb.x0 - 1 / k, y0 = fb.y0 - 1 / k;
+          const W = Math.ceil((fb.x1 - fb.x0 + 2 / k) * kf), H = Math.ceil((fb.y1 - fb.y0 + 2 / k) * kf), f = new Float32Array(W * H);
+          const at = (i, r) => (i < 0 || r < 0 || i >= FW || r >= FH ? -1 : F.f[r * FW + i]);
+          for (let r = 0; r < H; r++) { const y = y0 + (H - r - 0.5) / kf, v = FH - (y - oy) * k - 0.5, r0 = Math.floor(v), ty = v - r0;
+            for (let i = 0; i < W; i++) { const u = (x0 + (i + 0.5) / kf - ox) * k - 0.5, i0 = Math.floor(u), tx = u - i0;
+              f[r * W + i] = (at(i0, r0) * (1 - tx) + at(i0 + 1, r0) * tx) * (1 - ty) + (at(i0, r0 + 1) * (1 - tx) + at(i0 + 1, r0 + 1) * tx) * ty; } }
+          return { g: { W, H, k: kf, ox: x0, oy: y0 }, f }; };
+        const A8 = fine(A0), E8 = E1.g.k >= 8 ? E1 : fine(E1);
+        // sizes as the reference takes them: the width from the first to the last ink pixel (one pixel short),
+        // the height whole
+        const dims = F => { const b = fieldBox(F); return { w: b.x1 - b.x0, h: b.y1 - b.y0 + 1 / F.g.k }; }, dA = dims(A8), dE = dims(E8), aw = dA.w, ew = dE.w;
+        // in step 1 the English is drawn as wide as «أكبر عرض» of the Arabic (narrower if that would make it too tall)
+        const f1 = Math.min(p.enMax / 100, 0.85 * dA.h * dE.w / (dE.h * dA.w) * 0.98), W0 = Math.round(dA.w * 1.5), H0 = Math.round(dA.h * 1.5);
+        const ew1 = Math.max(4, Math.round(f1 * dA.w * 1.5)), eh1 = Math.round(dE.h * (f1 * dA.w / dE.w) * 1.5);
+        const GA1 = mask(A8, W0, H0), GE1 = mask(E8, ew1, eh1), dx0 = -0.22 * aw, ea = GE1.m.reduce((a, q) => a + q, 0);
         let fx = dx0;
-        if (GE1.H <= GA1.H && GE1.W < GA1.W) {
+        if (eh1 <= H0 && ew1 < W0) {
           let bc = Infinity;
           for (let o = 0; o <= GA1.W - GE1.W; o += 2) {
             const dx = (o + GE1.W / 2 - GA1.W / 2) / 1.5, fr = ea ? overlap(GA1, GE1, dx, 1.5) / ea : 0;
@@ -3675,7 +3701,7 @@ export const KITS = {
         }
         fx += p.enX;
         // 2.
-        const GA = mask(A0, ab, 1), GE = mask(E1, ebx, 1), need = Math.min(60, 0.04 * eb.w * eb.h);
+        const GA = mask(A8, Math.round(dA.w), Math.round(dA.h)), GE = mask(E8, Math.round(dE.w), Math.round(dE.h)), need = Math.min(60, 0.04 * dE.w * dE.h);
         if (overlap(GA, GE, fx, 1) < need) {
           let b = null;
           for (let d = 0; d <= aw && b === null; d += 3) for (const sg of [-1, 1]) { const x = fx + sg * d; if (b === null && Math.abs(x) <= aw / 2 && overlap(GA, GE, x, 1) >= need) b = x; }
@@ -3691,7 +3717,7 @@ export const KITS = {
               if (y < b.y0 + 0.4) { cl = Math.min(cl, x - 0.5 / k); cr = Math.max(cr, x + 0.5 / k); }
             }
             return { area: n / k / k, cx: sx / n - mx, cz: sy / n - b.y0, cL: cl - mx, cR: cr - mx }; };
-          const sA = stats(A0, ab), sE = stats(E1, ebx), DA = p.d1, gp = p.lift;
+          const sA = stats(A8, ab), sE = stats(E8, ebx), DA = p.d1, gp = p.lift;
           const tipAt = x => {
             const DE = p.mode === 'thru' ? DA + gp : Math.max(1.2, gp), yE = -(DA / 2 + gp) + DE / 2;
             const P = [{ m: sA.area * DA, x: sA.cx, y: 0, z: sA.cz, r: [sA.cL, sA.cR, -DA / 2, DA / 2] },
@@ -3711,7 +3737,7 @@ export const KITS = {
           const nd = Math.max(5, p.stAng), EA = Math.max(1, GE.m.reduce((a, q) => a + q, 0)), f0 = fx;
           const score = q => Math.min(q.tip, nd) + 0.25 * Math.max(0, q.tip - nd) - 0.004 * Math.abs(q.x - f0) - 12 * Math.max(0, q.ov / EA - 0.14);
           let bb = { x: fx, ov: overlap(GA, GE, fx, 1), tip: tipAt(fx) }; bb.s = score(bb);
-          for (let x = -aw / 2 + eb.w * 0.3; x <= aw / 2 - eb.w * 0.3 + 0.01; x += 4) {
+          for (let x = -aw / 2 + ew * 0.3; x <= aw / 2 - ew * 0.3 + 0.01; x += 4) {
             const ov = overlap(GA, GE, x, 1); if (ov < need) continue;
             const q = { x, ov, tip: tipAt(x) }; q.s = score(q); if (q.s > bb.s + 0.3) bb = q;
           }
