@@ -3595,7 +3595,9 @@ export const KITS = {
           if (x === null) continue;
           up -= 3;
           const P = P0.slice(); for (let j = 0; j < Ep.length; j += 6) P.push([ox + (Ep[j] + 0.5) / k + x, oy + (H - Ep[j + 1] - 0.5) / k + up]);
-          const s = steadiest(P)[1] - up * 0.004;           // on the ground is better
+          // as in the reference: on the left of the name; the right end only when the left cannot stand the
+          // tilt asked for and the right can
+          const tip = steadiest(P)[1] / D2R - up * 0.2, s = Math.min(tip, p.stAng) + (side < 0 ? 0.5 : 0);
           if (s > best) { best = s; ex = x; lift = up; }
         }
         ey += lift;
@@ -3674,12 +3676,14 @@ export const KITS = {
       // ---- parts: the white is joined into the red and printed as one piece ----
       const top = d1 + p.lift, mode = p.mode;
       const red = Af && (over && mode === 'thru' ? S.subtract(Af, over) : Af);
-      const capH = Math.min(p.lift, p.d2 - 1);
-      const white = Ef && S.merge([
+      // «يكمل بالأحمر للأخير»: as in the reference, the whole English gets a red body as deep as the Arabic,
+      // and only its raised face (the «بروز» in front) is white
+      const cap = mode === 'cap' && Af && Ef;
+      const white = cap ? S.extrude(Ef, d1, top, 0) : Ef && S.merge([
         over ? S.extrude(S.offset(over, SEAM), mode === 'thru' ? 0 : d1, top, p.foot) : null,
-        enOut ? S.extrude(enOut, Af && mode === 'cap' ? p.d2 - capH : 0, Af ? p.d2 : top, Af && mode === 'cap' ? 0 : p.foot) : null,
+        enOut ? S.extrude(enOut, 0, Af ? p.d2 : top, p.foot) : null,
       ].filter(Boolean));
-      const redGeo = red && S.merge([S.extrude(red, 0, d1, p.foot), Af && enOut && mode === 'cap' ? S.extrude(enOut, 0, p.d2 - capH + SEAM, p.foot) : null].filter(Boolean));
+      const redGeo = red && S.extrude(cap ? S.union(Af, Ef) : red, 0, d1, p.foot);
       return [
         redGeo && part('الاسم العربي', 'arabic', p.c1, redGeo),
         white && part('الاسم الإنجليزي', 'english', p.c2, white),
