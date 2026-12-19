@@ -3548,8 +3548,9 @@ export const KITS = {
       else if (ar) {
         const parts = p.mada && [...ar].length > 1 ? (() => { const L = ar.match(/.[\u064B-\u065F\u0670]*/gu); return [L[0] + '\u200D', '\u200D' + L.slice(1).join('')]; })() : [ar];
         const Lm = parts.length > 1 ? p.arW * p.madaL / 100 : 0;
-        // sized by the width, in the font's own proportions (all pieces share one scale)
-        const one = parts.map(t => S.textItem(t, p.arFont, { k: 1 })), k0 = (p.arW - Lm) / one.reduce((a, it) => a + it.w, 0);
+        // sized by the width, in the font's own proportions (all pieces share one scale). As in the reference, a
+        // name in one piece starts with the font's advance (the width the font gives it) at the width asked for
+        const one = parts.map(t => S.textItem(t, p.arFont, { k: 1 })), k0 = (p.arW - Lm) / one.reduce((a, it) => a + (parts.length > 1 ? it.w : it.adv), 0);
         const its = parts.map(t => S.textItem(t, p.arFont, { k: k0 }));
         // right to left: the first letter at the right end, the stretch, then the rest
         let x = p.arW / 2;
@@ -3588,10 +3589,10 @@ export const KITS = {
           for (let i = 0; level && i < 3; i++) { const e = want - lineSlope(F); if (Math.abs(e) < 0.001) break; v += e; F = shearField(S, U, gA, v); }
           return F; };
         A0 = slanted(U);
-        // sized again so the joined name has the width asked for
+        // sized again so the joined name has the width asked for; as in the reference, a name within 1.5% of it is kept
         for (let pass = 0; pass < 3; pass++) {
           const b = fieldBox(A0), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0));
-          if (Math.abs(f - 1) < 0.01) break;
+          if (Math.abs(f - 1) < 0.015) break;
           sc *= f; U = attachPieces(S, arField(gA, 0)); A0 = slanted(U);
         }
         if (p._k) { sc *= p._k; A0 = slanted(attachPieces(S, arField(gA, 0))); }
