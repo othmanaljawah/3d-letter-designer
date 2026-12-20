@@ -294,7 +294,7 @@ export function cablePieces(S, o, g, Tf, outline) {
   const nameF = S.intersect(Tf, S.offset(outline, -0.5)), up = o.style === 'sticker' ? 0.6 : o.relief * (o.style === 'puffy' ? 1.6 : 1);
   const nameG0 = S.extrude(nameF, zt - SEAM, zt + up);
   // laid out for printing: the cap beside the base, slot down on the bed; or lifted over the base to show the fit
-  const [dy, dz] = o.explode ? [0, 12] : [-(ob.y1 - ob.y0 + 8), -(tb + fit)];
+  const [dy, dz] = o.explode ? [0, 12] : [2 * ob.y0 - 4, -(tb + fit)];      // as the reference: 4 mm apart
   return assembled([
     part(o.labels[0], 'base', o.c1, baseG, 'Base'),
     part(o.labels[1], 'cap', o.c1, capG0?.translate(0, dy, dz), 'Cap'),

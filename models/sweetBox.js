@@ -49,10 +49,11 @@ export const sweetBox = {
     if (text && p.place !== 'none') {
       await S.loadFont(p.font, text);
       const W = side ? Math.min(p.tagW, 2 * Lb - 14) : p.tagW, Hh = side ? Math.min(W * 0.42, a * 1.05) : W * 0.42;
-      // the letters fill 95 % of that box, their 0.5 mm outline included
-      const t1 = S.textItem(text, p.font, { height: 10 }), NT = S.textItem(text, p.font, { height: Math.min(Hh, W * t1.h / t1.w) * 0.95 - 0.5 });
-      const g = S.grid({ x0: -W / 2 - 14, y0: -Hh / 2 - 12, x1: W / 2 + 22, y1: Hh / 2 + 12 }, 1100, 10);
-      const N = S.draw(g, c => NT.draw(c, 0, 0, 0.5));
+      // as the reference: the font size is the box's height, or less to keep within its width; a 0.5 mm pen;
+      // drawn 0.3 of the height below the middle
+      const t1 = S.textItem(text, p.font, { k: 1 }), NT = S.textItem(text, p.font, { k: Math.min(Hh / 100, W / Math.max(t1.adv, 1e-3)) });
+      const g = S.grid({ x0: -W / 2 - 14, y0: -Hh - 12, x1: W / 2 + 22, y1: Hh / 2 + 12 }, 1100, 10);
+      const N = S.draw(g, c => NT.draw(c, 0, -0.3 * Hh, 0.5, true));
       let B = S.close(S.offset(N, 3.4), 5);
       const bx = fieldBox(B);
       if (!side) {                                    // a loop past its right end, for a ribbon
@@ -62,7 +63,7 @@ export const sweetBox = {
         B = S.subtract(S.union(B, S.circle(g, cx, cy, 6.5)), S.circle(g, cx, cy, 3.2));
       }
       NB = { f: S.offset(B, PC), cx: (bx.x0 + bx.x1) / 2, cy: (bx.y0 + bx.y1) / 2 };
-      piece = { plate: S.extrude(B, 0, 3, p.foot), letters: S.extrude(N, 3 - SEAM, 4.6), box: fieldBox(B) };
+      piece = { plate: S.extrude(B, 0, 3, p.foot), letters: S.extrude(N, 3 - SEAM, 4.6), box: fieldBox(B), Hh };
     }
     const zc = z0 + a * 0.12;                        // the recess's middle, on the front wall
 
@@ -125,10 +126,9 @@ export const sweetBox = {
     const body = S.merge([shell]);
     out.push(part('الحلاوة', 'body', p.c1, body));
     if (piece) {
-      // the name piece lies flat in front of the sweet
-      body.computeBoundingBox();
-      const dy = body.boundingBox.min.y - 25 - piece.box.y1, dx = -(piece.box.x0 + piece.box.x1) / 2;
-      for (const g of [piece.plate, piece.letters]) g.translate(dx, dy, 0);
+      // the name piece lies flat in front of the sweet, as far off as the reference puts it
+      const dy = -(b + piece.Hh * 0.8 + 18);
+      for (const g of [piece.plate, piece.letters]) g.translate(0, dy, 0);
       out.push(part(side ? 'قطعة الاسم' : 'ميدالية الاسم', 'tag', p.c3, piece.plate), part('الاسم', 'name', p.c2, piece.letters));
     }
     return out;

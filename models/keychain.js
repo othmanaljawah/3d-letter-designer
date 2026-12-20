@@ -41,10 +41,17 @@ export const keychain = {
   async build(p, S) {
     const name = p.name.trim() || 'Name';
     await Promise.all([S.loadFont(p.lfont, p.letter), S.loadFont(p.nfont, name)]);
-    const H = p.H, Lt = S.textItem(p.letter, p.lfont, { height: H, sx: p.sx });
+    // Q, as in the reference: an O with a classic slanted tail across its lower right in place of the font's own
+    // tail (the fonts whose Q is already like that keep it)
+    const QQ = p.letter === 'Q' && !['rakkas', 'cairo', 'lalezar'].includes(p.lfont);
+    if (QQ) await S.loadFont(p.lfont, 'O');
+    const H = p.H, Lt = S.textItem(QQ ? 'O' : p.letter, p.lfont, { height: H, sx: p.sx });
     const one = S.textItem(name, p.nfont, { k: 1 });
     const m = Math.max(Lt.w, H) / 2 + 20, g = S.grid({ x0: -m, y0: -m, x1: m, y1: m });
-    let LT = S.draw(g, c => Lt.draw(c, 0, 0));
+    let LT = S.draw(g, c => {
+      Lt.draw(c, 0, 0);
+      if (QQ) { c.lineCap = 'butt'; c.lineWidth = H * 0.085; c.beginPath(); c.moveTo(Lt.w * 0.12, H * -0.2); c.lineTo(Lt.w * 0.46, H * -0.6); c.stroke(); }
+    });
     if (p.lbold) LT = S.redist(S.offset(LT, p.lbold / 2));
     LT = smoothField(S, strokeBold(S, LT, p.up ?? 0, p.slant ?? 0), p.cs);
     if (p.rc > 0) LT = S.offset(S.redist(S.offset(S.redist(S.offset(S.redist(S.offset(LT, -p.rc)), p.rc)), Math.max(0.6, p.rc))), -Math.max(0.6, p.rc));

@@ -39,21 +39,34 @@ export const twoWay = {
     const AA = pad(A), BB = pad(B), H = p.H, v = { normal: 0.5, high: 0.38, vhigh: 0.3 }[p.res] ?? 0.38;
     // each letter (or the filler) as a field: its ink exactly H tall from 0, centred on 0 across
     const cache = new Map();
+    // As the reference sizes them: each letter drawn at 420 px, its ink box found on every other pixel and
+    // given a pixel's margin all round, then scaled so that box is H tall; the box's width is the letter's.
     const glyph = ch => {
       if (cache.has(ch)) return cache.get(ch);
       let f, w;
       if (ch === FILL) {
-        const g0 = S.grid({ x0: -H, y0: -H, x1: H, y1: H }, 500, 10);
-        const draw = (gg, s, x, y) => (p.filler === 'dot' ? S.circle(gg, x, y, s * 0.4) : S.symbol(gg, p.filler, [[x, y]], s));
+        // our own shapes; the heart as wide for its height as the reference's (32.4 for 30)
+        const sxh = p.filler === 'heart' ? 1.05 : 1, g0 = S.grid({ x0: -H, y0: -H, x1: H, y1: H }, 500, 10);
+        const draw = (gg, s, x, y) => (p.filler === 'dot' ? S.circle(gg, x, y, s * 0.4) : S.symbol(gg, p.filler, [[x, y]], s, 0, sxh));
         const b = fieldBox(draw(g0, H, 0, 0)), sc = H / (b.y1 - b.y0);
         w = (b.x1 - b.x0) * sc;
         const g = S.grid({ x0: -w / 2 - 2, y0: -2, x1: w / 2 + 2, y1: H + 2 }, 800, 14);
         f = draw(g, H * sc, -(b.x0 + b.x1) / 2 * sc, H / 2 - (b.y0 + b.y1) / 2 * sc);
       } else {
-        const it = S.textItem(ch, p.font, { height: H });
-        w = Math.max(H * 0.2, it.w);
+        const PX = 420, it0 = S.textItem(ch, p.font, { k: PX / 100 }), cv = document.createElement('canvas');
+        cv.width = 2 * PX; cv.height = 1.6 * PX;
+        const c = cv.getContext('2d', { willReadFrequently: true });
+        c.translate(PX, 0.8 * PX); c.scale(1, -1); it0.draw(c, 0, 0, 0, true);
+        const d = c.getImageData(0, 0, cv.width, cv.height).data;
+        let x0 = cv.width, x1 = -1, y0 = cv.height, y1 = -1;
+        for (let j = 0; j < cv.height; j += 2) for (let i = 0; i < cv.width; i += 2) {
+          if (d[(j * cv.width + i) * 4 + 3] > 100) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, j); y1 = Math.max(y1, j); }
+        }
+        if (x1 < 0) { x0 = 0; x1 = 10; y0 = 0; y1 = 10; }
+        const sc = H / (y1 - y0 + 2), it = S.textItem(ch, p.font, { k: PX * sc / 100 });
+        w = Math.max(H * 0.2, (x1 - x0 + 2) * sc);
         const g = S.grid({ x0: -w / 2 - 2, y0: -2, x1: w / 2 + 2, y1: H + 2 }, 800, 14);
-        f = S.draw(g, c => it.draw(c, 0, H / 2));
+        f = S.draw(g, c2 => it.draw(c2, -((x0 + x1) / 2 - PX) * sc, H / 2 + ((y0 + y1) / 2 - 0.8 * PX) * sc, 0, true));
       }
       const r = { f, w }; cache.set(ch, r); return r;
     };

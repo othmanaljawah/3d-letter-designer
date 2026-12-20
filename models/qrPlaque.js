@@ -146,7 +146,7 @@ export const qrPlaque = {
       { ...rng('bh', 'ارتفاع القاعدة (مم)', 'Stand height (mm)', 14, 10, 30), when: p => p.base },
       { ...rng('sd', 'عمق الفتحة (مم)', 'Slot depth (mm)', 9, 5, 20), when: p => p.base },
       { ...rng('clr', 'خلوص التركيب (مم)', 'Fit clearance (mm)', 0.1, 0.05, 0.6, 0.05), when: p => p.base }),
-    tab('الألوان', 'Colours', col('c1', 'اللوحة', 'Plate', '#f7f3e8'), col('c2', 'الرمز', 'Code', '#1b2a41'), col('c3', 'الإطار', 'Border', '#1b2a41'),
+    tab('الألوان', 'Colours', col('c1', 'اللوحة', 'Plate', '#f7f3e8'), col('c2', 'الرمز', 'Code', '#1b2a41'), col('c7', 'العيون (الزوايا الثلاث)', 'Eyes (the three corners)', '#1b2a41'), col('c3', 'الإطار', 'Border', '#1b2a41'),
       col('c4', 'الكتابة', 'Text', '#1b2a41'), col('c5', 'الشعار', 'Logo', '#e0b84c'), col('c6', 'الستاند', 'Stand', '#1b2a41')),
     PRINT_TAB,
   ],
@@ -193,8 +193,9 @@ export const qrPlaque = {
         shape(1.5 * m, 0.7 * m);
       }
     });
-    let code = S.union(mods, eyes);
-    if (zone) code = S.subtract(code, S.offset(zone, m * 0.5));
+    // as the reference, the eyes are a part of their own, so they can take their own colour
+    let code = mods, eyeF = eyes;
+    if (zone) { code = S.subtract(code, S.offset(zone, m * 0.5)); eyeF = S.subtract(eyeF, S.offset(zone, m * 0.5)); }
     // holes in the top strip
     const holes = p.hole === 'none' ? [] : { top: [[0]], corner: [[-W / 2 + 7]], two: [[-W / 2 + 7], [W / 2 - 7]] }[p.hole]
       .map(([hx]) => [hx, top + quiet + edge + up - 4.5]);          // up includes the 8 mm hole strip
@@ -219,8 +220,9 @@ export const qrPlaque = {
     }
     const { T, h } = p, flush = p.inlay === 'flush';
     const out = [
-      part('اللوحة', 'plate', p.c1, S.extrude(flush ? S.subtract(plateF, code) : plateF, 0, T, p.foot), 'Plaque'),
+      part('اللوحة', 'plate', p.c1, S.extrude(flush ? S.subtract(plateF, S.union(code, eyeF)) : plateF, 0, T, p.foot), 'Plaque'),
       part('الكود', 'code', p.c2, flush ? S.extrude(code, 0, T, p.foot) : S.extrude(code, T - SEAM, T + h), 'Plaque'),
+      part('العيون', 'eyes', p.c7, flush ? S.extrude(eyeF, 0, T, p.foot) : S.extrude(eyeF, T - SEAM, T + h), 'Plaque'),
       border && part('الإطار', 'border', p.c3, S.extrude(border, T - SEAM, T + h), 'Plaque'),
       text && part('الكتابة', 'text', p.c4, S.extrude(text, T - SEAM, T + h), 'Plaque'),
       logoF && part('الشعار', 'logo', p.c5, S.extrude(logoF, T - SEAM, T + h), 'Plaque'),

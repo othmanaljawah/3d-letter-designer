@@ -38,7 +38,7 @@ Shared: 21 plate outlines and 32 symbols (the original offers 26 symbols; ours, 
 | 26 | Game-style badge | — |
 | 27 | Block-letter keychain | — (our own 5×7 block alphabet; cracks are random grooves seeded by the name) |
 | 28 | Charger cable tag | — (built as the original: two pieces that slide together round the cable with a 30° dovetail and a round channel, printed without supports; gap between the pieces, extra cap thickness, exploded view. Also: level a sloping Arabic name, lower the last Arabic letter) |
-| 31 | Eid card | The five "Eid Mubarak" styles are five fonts. Built: automatic diacritics for about 80 common names (a name typed with its own marks is kept) |
+| 31 | Eid card | Styles 1–3 are drawn with fonts; styles 4–5 (the card turned on its side, with a crescent and star band or star roses in the corners) use our own drawn patterns, not the original's pictures. Built: automatic diacritics for about 80 common names (a name typed with its own marks is kept) |
 
 ### Group C: QR plaque and car-plate keychain
 
@@ -266,7 +266,7 @@ Trademark note: four models are named after brands (a game, a phone grip, keyboa
 
 ## 31 · Eid gift card with name (B)
 - **Name:** name «دلال»; font (17 Arabic calligraphy fonts); auto diacritics (common names / none); decoration around the name (full / light / none); size 100% (60–130)
-- **Eid Mubarak:** style (5); length 86% (70–100)
+- **Eid Mubarak:** style (7: three stacked or in one line, two in other fonts, and the two across styles); length 86% (70–100)
 - **Size:** width 60.5 (55–75); length 100 (90–120)
 - **Colours:** 4
 

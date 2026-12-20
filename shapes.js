@@ -200,8 +200,8 @@ const SYMBOL_PATHS = {
 };
 export const SYMBOL_KEYS = Object.keys(SYMBOL_PATHS);
 // Symbol of size s mm at each [cx, cy] (several at once, all in one field).
-export function symbol(g, kind, places, s, rot = 0) {
-  return draw(g, c => { for (const [cx, cy] of places) { c.save(); c.translate(cx, cy); c.rotate(rot); c.scale(s, s); (SYMBOL_PATHS[kind] ?? SYMBOL_PATHS.star)(c); c.restore(); } });
+export function symbol(g, kind, places, s, rot = 0, sx = 1) {
+  return draw(g, c => { for (const [cx, cy] of places) { c.save(); c.translate(cx, cy); c.rotate(rot); c.scale(s * sx, s); (SYMBOL_PATHS[kind] ?? SYMBOL_PATHS.star)(c); c.restore(); } });
 }
 
 // Tabler icons as symbols «t-name»: drawn on their 24-unit grid, scaled to one unit and turned y-up
