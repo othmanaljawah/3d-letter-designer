@@ -411,7 +411,7 @@ window.runSuite = async function runSuite() {
     for (const [i, n] of [['bilingual', 2], ['frame', 3], ['keychain', 3], ['bigLetter', 3], ['grip', 4], ['medallion', 2], ['plaque', 3], ['markers', 2],
       ['calligraphy', 4], ['standSign', 4], ['ornament', 4], ['gameBadge', 3], ['blockKeychain', 2], ['cableTag', 3], ['eidCard', 2], ['qrPlaque', 2],
       ['carPlate', 3], ['keyName', 4], ['deskOrganiser', 2], ['newborn', 4], ['clicker', 5], ['spiderWeb', 4], ['nfcStand', 12], ['letterLegs', 4],
-      ['blockName', 3], ['twoWay', 2], ['vase', 1], ['twoLetters', 2], ['espressoTray', 1], ['sweetBox', 3], ['ramadan', 31], ['hingeName', 2]]) {
+      ['blockName', 3], ['twoWay', 2], ['vase', 1], ['twoLetters', 2], ['espressoTray', 2], ['sweetBox', 3], ['ramadan', 31], ['hingeName', 2]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
       const ms = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && ms.push(o));

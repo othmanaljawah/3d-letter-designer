@@ -12,7 +12,8 @@ export const espressoTray = {
       { ...rng('Wd', 'العرض (مم)', 'Width (mm)', 150, 60, 250), when: p => !p.auto },
       rng('cups', 'عدد الفناجين', 'Cups', 4, 1, 12), rng('perRow', 'عدد الفناجين في الصف', 'Cups per row', 2, 1, 6),
       rng('cupD', 'قطر الفنجان أو صحنه (مم)', 'Cup or saucer diameter (mm)', 62, 40, 120), rng('gap', 'المسافة بين الفناجين (مم)', 'Gap between cups (mm)', 8, 4, 20),
-      rng('rad', 'استدارة / قطع الزوايا (مم)', 'Corner rounding / cut (mm)', 8, 0, 30)),
+      rng('rad', 'استدارة / قطع الزوايا (مم)', 'Corner rounding / cut (mm)', 8, 0, 30),
+      chk('seats', 'أماكن الفناجين (حفر 1 مم في القاعدة)', 'Cup seats (1 mm hollows in the floor)', false)),
     tab('الحافة والسماكة', 'Rim & thickness',
       rng('rimH', 'ارتفاع الحافة (مم)', 'Rim height (mm)', 10, 4, 25), rng('base', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 3, 2, 6, 0.5), rng('rimW', 'سماكة الحافة (مم)', 'Rim wall (mm)', 2.4, 1.6, 5, 0.2)),
     tab('الكتابة', 'Writing',
@@ -31,14 +32,16 @@ export const espressoTray = {
       { ...rng('lsize', 'حجم الشعار (مم)', 'Logo size (mm)', 40, 14, 120), when: p => p.useLogo && !!p.logo },
       { ...rng('lx', 'مكانه يمين/يسار (مم)', 'Its position right/left (mm)', 0, -160, 160, 0.5), when: p => p.useLogo && !!p.logo },
       { ...rng('ly', 'مكانه فوق/تحت (مم)', 'Its position up/down (mm)', 0, -120, 120, 0.5), when: p => p.useLogo && !!p.logo }),
-    tab('الألوان', 'Colours', col('c1', 'الصينية', 'Tray', '#8c8576'), col('c2', 'الكتابة والشعار', 'Writing and logo', '#c9a24a')),
+    tab('الألوان', 'Colours', col('c1', 'الصينية', 'Tray', '#8c8576'), col('c2', 'حافة الصينية', 'Tray rim', '#c9a24a'), col('c3', 'الكتابة والشعار', 'Writing and logo', '#2b2118')),
     PRINT_TAB,
   ],
   async build(p, S) {
     const rows = Math.ceil(p.cups / p.perRow), per = Math.min(p.perRow, p.cups), d = p.cupD, gp = p.gap;
-    const L = p.auto ? per * d + (per - 1) * gp + 2 * (gp + p.rimW) : p.L, W = p.auto ? rows * d + (rows - 1) * gp + 2 * (gp + p.rimW) : p.Wd;
+    // the size from the cups, as the reference works it out: a cup and a gap each, 28 mm more, and a band for the writing
+    const band = p.text.trim() ? p.tsize + 8 : 0;
+    const L = p.auto ? per * (d + gp) + 28 : p.L, W = p.auto ? rows * (d + gp) + 28 + band : p.Wd;
     const g = S.grid({ x0: -L / 2 - 2, y0: -W / 2 - 2, x1: L / 2 + 2, y1: W / 2 + 2 });
-    const r = Math.min(p.rad, W / 2, L / 2), k = Math.max(r, 8);
+    const r = Math.min(p.rad, W / 2, L / 2), k = p.shape === 'scoop' ? Math.max(r, 3) : r;
     const B = S.draw(g, c => {
       c.beginPath();
       if (p.shape === 'pill') c.roundRect(-L / 2, -W / 2, L, W, W / 2);
@@ -49,7 +52,7 @@ export const espressoTray = {
       if (p.shape === 'scoop') { c.globalCompositeOperation = 'destination-out'; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { c.beginPath(); c.arc(sx * L / 2, sy * W / 2, k, 0, Math.PI * 2); c.fill(); }); }
     });
     const inner = S.offset(B, -p.rimW - 1);
-    const seats = S.intersect(S.draw(g, c => {
+    const seats = p.seats && S.intersect(S.draw(g, c => {
       for (let i = 0; i < p.cups; i++) {
         const row = Math.floor(i / per), inRow = row === rows - 1 ? p.cups - row * per : per, ci = i - row * per;
         c.beginPath(); c.arc((ci - (inRow - 1) / 2) * (d + gp), ((rows - 1) / 2 - row) * (d + gp), d / 2, 0, Math.PI * 2); c.fill();
@@ -58,7 +61,8 @@ export const espressoTray = {
     const text = p.text.trim();
     if (text) await S.loadFont(p.font, text);
     const it = text ? fit(S, text, p.font, p.tsize, L - 2 * p.rimW - 6, { rot: p.trot }) : null;
-    const T = it ? S.intersect(S.draw(g, c => it.draw(c, p.tx, p.ty)), inner) : null;
+    // the writing near the front edge (ty moves it up), drawn with a 0.4 mm pen as there
+    const T = it ? S.intersect(S.draw(g, c => it.draw(c, p.tx, -W / 2 + 13 + band / 2 + p.ty, 0.4)), inner) : null;
     const pic = p.useLogo && p.logo && KIT_IMAGES.get('espressoTray.logo');
     let logo = pic ? picField(S, g, pic, p.lx, p.ly, p.lsize, p.logoMode) : null;
     // keeping the background: the whole picture is a raised tile, and its traced parts are cut through it
@@ -77,14 +81,15 @@ export const espressoTray = {
       const f = gone.length ? S.subtract(B, gone.reduce((a, b) => S.union(a, b))) : B;
       const e = S.extrude(f, i ? prev - SEAM : 0, zt, i ? 0 : p.foot); prev = zt; return e;
     });
-    geo.push(S.extrude(S.subtract(B, S.offset(B, -p.rimW)), p.base - SEAM, p.base + p.rimH));
-    const deco = [];
-    if (T && p.mode === 'raised') deco.push(S.extrude(T, p.base - SEAM, p.base + p.relief));
-    if (T && p.mode === 'filled') deco.push(S.extrude(T, p.base - engr, p.base));
-    if (logo) deco.push(S.extrude(logo, p.base - SEAM, p.base + p.relief));
+    // the rim's top 1.4 mm (half the rim if it is lower than 2.8) is a piece of its own colour
+    const rimF = S.subtract(B, S.offset(B, -p.rimW)), dt = Math.min(1.4, p.rimH / 2);
+    geo.push(S.extrude(rimF, p.base - SEAM, p.base + p.rimH - dt));
+    const textG = T && (p.mode === 'raised' ? S.extrude(T, p.base - SEAM, p.base + p.relief) : p.mode === 'filled' ? S.extrude(T, p.base - engr, p.base) : null);
     return [
       part('الصينية', 'tray', p.c1, S.merge(geo)),
-      deco.length && part('الكتابة والشعار', 'deco', p.c2, S.merge(deco)),
+      part('حافة الصينية', 'rim', p.c2, S.extrude(rimF, p.base + p.rimH - dt - SEAM, p.base + p.rimH)),
+      textG && part('الكتابة', 'text', p.c3, textG),
+      logo && part('الشعار', 'logo', p.c3, S.extrude(logo, p.base - SEAM, p.base + p.relief)),
     ].filter(Boolean);
   },
 };
