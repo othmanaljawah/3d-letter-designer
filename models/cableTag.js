@@ -25,5 +25,6 @@ export const cableTag = {
     tab('الألوان', 'Colours', col('c1', 'القاعدة والغطاء', 'Base and cap', '#1f6f8b'), col('c2', 'الاسم', 'Name', '#f2c14e')),
     tab('العرض', 'View', chk('explode', 'عرض مفكك (يرفع الغطاء فوق القاعدة للتوضيح)', 'Exploded view (lifts the cap over the base to show the fit)', false)),
   ],
-  build: (p, S) => nameTag(S, { ...p, spacing: 0, foot: 0, clip: { d: p.d, fit: p.fit, cap: p.cap }, labels: ['القاعدة', 'الغطاء', 'الاسم'] }),
+  // the letters are drawn at 1.1 × the size, as the reference draws them
+  build: (p, S) => nameTag(S, { ...p, size: p.size * 1.1, spacing: 0, foot: 0, clip: { d: p.d, fit: p.fit, cap: p.cap }, labels: ['القاعدة', 'الغطاء', 'الاسم'] }),
 };
