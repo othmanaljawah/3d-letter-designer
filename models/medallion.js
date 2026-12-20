@@ -37,5 +37,5 @@ export const medallion = {
     PRINT_TAB,
   ],
   // puffy and sticker use their own font list, no symbol, and a base following the letters
-  build: (p, S) => nameTag(S, { ...p, labels: ['القاعدة', 'الاسم'], ...(isClassic(p) ? { caps: false } : { font: p.bfont, sym: 'none', body: 'base' }) }),
+  build: (p, S) => nameTag(S, { ...p, labels: ['القاعدة', 'الاسم'], ...(isClassic(p) ? { caps: false, ref: true } : { font: p.bfont, sym: 'none', body: 'base' }) }),
 };

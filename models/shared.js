@@ -69,7 +69,9 @@ export function smoothField(S, a, mm) {
   return S.redist({ g: a.g, f });
 }
 // Thickens (+) or thins (−) strokes by their direction: upright strokes by `up` mm and slanted ones by
-// `slant` mm on each side (horizontal strokes keep their width).
+// `slant` mm on each side (horizontal strokes keep their width). The weights change smoothly with the
+// edge's direction as the reference's do: upright fully below 8°, none past 20°; slanted fully from 28°
+// to 62°, none below 12° or past 78°.
 export function strokeBold(S, a, up, slant) {
   if (!up && !slant) return a;
   const { W, H } = a.g, f = new Float32Array(a.f.length);
@@ -77,7 +79,8 @@ export function strokeBold(S, a, up, slant) {
     const i = y * W + x;
     const gx = a.f[x < W - 1 ? i + 1 : i] - a.f[x > 0 ? i - 1 : i], gy = a.f[y < H - 1 ? i + W : i] - a.f[y > 0 ? i - W : i];
     const deg = Math.atan2(Math.abs(gy), Math.abs(gx)) * 180 / Math.PI;   // 0 = an upright stroke's side, 90 = a flat one's
-    f[i] = a.f[i] + up * Math.max(0, 1 - deg / 22.5) + slant * Math.max(0, 1 - Math.abs(deg - 45) / 22.5);
+    const ss = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+    f[i] = a.f[i] + up * (1 - ss(8, 20, deg)) + slant * ss(12, 28, deg) * (1 - ss(62, 78, deg));
   }
   return S.redist({ g: a.g, f });
 }
@@ -212,7 +215,8 @@ export async function nameTag(S, o) {
   const name = (o.caps ? o.name.toUpperCase() : o.name).trim();
   if (!name) return [];
   await S.loadFont(o.font, name);
-  const puff = o.style === 'puffy' ? o.puff : 0, grow = o.bold + puff;
+  // o.ref (the classic medallion): the name drawn with a pen at least 0.7 mm wide, half of it outside, as the reference
+  const puff = o.style === 'puffy' ? o.puff : 0, grow = o.ref ? Math.max(o.bold, 0.7) / 2 : o.bold + puff;
   // the size is the font size, as in the reference (the letters' own height is a little less)
   const N = S.textItem(name, o.font, { k: o.size / 100, spacing: o.spacing });
   const drop = /[\u0600-\u06FF]/.test(name) && name.length > 1 ? o.drop ?? 0 : 0;
@@ -255,11 +259,25 @@ export async function nameTag(S, o) {
   let Tf = S.draw(g, drawName);
   if (grow) Tf = S.offset(Tf, grow);
   if (symS) Tf = S.union(Tf, S.symbol(g, o.sym, sides.map(s => [s * (N.w / 2 + gap + symS / 2), 0]), symS));
-  let base = S.close(S.offset(Tf, margin), 1.5);
+  let base = o.ref ? S.offset(Tf, margin) : S.close(S.offset(Tf, margin), 1.5);
   // a bar along the middle of the name keeps separate letters and dots joined
   if (lettersOnly && o.bar) base = S.union(base, sq(S, g, 0, 0, N.w, Math.max(1.4, o.size * 0.12)));
   if (clip) return cablePieces(S, o, g, Tf, base);
-  if (rc) {
+  if (rc && o.ref && where !== 'top') {
+    // as the reference: the ring's hole 1.5 mm past the ink's end (its wall 1 mm into the name without a
+    // base), level with the ink's middle, and a line from its centre to the nearest ink holds it on
+    const ib = fieldBox(Tf), sd = where === 'right' ? 1 : -1, off = lettersOnly ? R - 1 : hole + 1.5;
+    const rx = sd > 0 ? ib.x1 + off : ib.x0 - off, ry = (ib.y0 + ib.y1) / 2;
+    let nx = rx, ny = ry, bd = Infinity;
+    const { W, H, k, ox, oy } = Tf.g;
+    for (let r = 0; r < H; r += 2) for (let i = 0; i < W; i += 2) {
+      if (Tf.f[r * W + i] <= 0) continue;
+      const x = ox + (i + 0.5) / k, y = oy + (H - r - 0.5) / k, e = (x - rx) ** 2 + (y - ry) ** 2;
+      if (e < bd) { bd = e; nx = x; ny = y; }
+    }
+    const link = S.draw(g, c => { c.strokeStyle = '#000'; c.lineCap = 'round'; c.lineWidth = Math.max(1.6, o.wall + 0.5); c.beginPath(); c.moveTo(rx, ry); c.lineTo(nx, ny); c.stroke(); });
+    base = S.subtract(S.union(base, link, S.circle(g, rx, ry, R)), S.circle(g, rx, ry, hole));
+  } else if (rc) {
     base = S.subtract(S.union(base, S.circle(g, rc[0], rc[1], R)), S.circle(g, rc[0], rc[1], hole));
   }
   const T = o.T, top = T + o.relief;
@@ -330,8 +348,44 @@ export function cablePieces(S, o, g, Tf, outline) {
 // 5×7 block letters: per character, seven rows of five bits (base 32).
 export const PIXEL_FONT = Object.fromEntries(('Aehhvhhh Buhhuhhu Cehggghe Duhhhhhu Evgguggv Fvgguggg Gehgnhhf Hhhhvhhh Ie44444e J72222ic '
   + 'Khikokih Lggggggv Mhrllhhh Nhhpljhh Oehhhhhe Puhhuggg Qehhhlid Ruhhukih Sfgge11u Tv444444 Uhhhhhhe Vhhhhha4 Whhhllla '
-  + 'Xhha4ahh Yhhha444 Zv1248gv 0ehjlphe 14c4444e 2eh1248v 3v2421he 426aiv22 5vgu11he 668guhhe 7v124888 8ehhehhe 9ehhf12c')
+  + 'Xhha4ahh Yhhha444 Zv1248gv 0ehjlphe 14c4444e 2eh1248v 3v2421he 426aiv22 5vgu11he 668guhhe 7v124888 8ehhehhe 9ehhf12c '
+  + '-000v000 .0000004 !4444404 ?eh12404')
   .split(' ').map(s => [s[0], [...s.slice(1)].map(ch => parseInt(ch, 32))]));
+// Block letters laid out on the reference's measures: a letter is 32 units tall (digits and ! ? 25, standing
+// on the same line), each character as many units wide as there (M and W wide, I narrow), a unit H/32 mm
+// tall and `wx` times that wide, and `gap` × 4 units between characters. Our own 5 × 7 designs fill each
+// box, each square grown by `bold` of itself on every side (kept inside the box), so the strokes are
+// as heavy as the reference's stone letters and diagonals join. Returns the cells (x, y, w, h: mm,
+// y up, the name centred) per character, the runs of its bottom row, and the total width.
+const PIX_W = { A: 20, B: 20, C: 19, D: 20, E: 20, F: 20, G: 20, H: 20, I: 8, J: 20, K: 20, L: 17, M: 28, N: 23, O: 19, P: 19,
+  Q: 23, R: 20, S: 20, T: 19, U: 19, V: 19, W: 29, X: 19, Y: 20, Z: 20, 1: 11, 4: 20, '!': 6, '?': 15, ' ': 10, '-': 12, '.': 7 };
+export function pixelText(text, H, wx, gap, bold = 0.35) {
+  const chars = [...text.toUpperCase()].filter(ch => PIXEL_FONT[ch] || ch === ' '), u = H / 32, gu = Math.round(gap * 4);
+  const boxes = chars.map(ch => ({ ch, w: (PIX_W[ch] ?? 16) * u * wx, h: (/[0-9!?]/.test(ch) ? 25 : 32) * u }));
+  const W = boxes.reduce((a, b) => a + b.w, 0) + Math.max(0, boxes.length - 1) * gu * u * wx;
+  let x = -W / 2;
+  for (const b of boxes) {
+    const cw = b.w / 5, ch = b.h / 7, rows = PIXEL_FONT[b.ch] ?? [];
+    b.x0 = x; b.cells = [];
+    const ex = cw * bold, ey = ch * bold, y0 = -H / 2, x1 = x + b.w, y1 = y0 + b.h;
+    rows.forEach((bits, r) => {
+      for (let i = 0; i < 5; i++) {
+        if (!(bits & (16 >> i))) continue;
+        const a = Math.max(x, x + i * cw - ex), c = Math.max(y0, y0 + (6 - r) * ch - ey);
+        b.cells.push([a, c, Math.min(x1, x + (i + 1) * cw + ex) - a, Math.min(y1, y0 + (7 - r) * ch + ey) - c]);
+      }
+    });
+    // the runs of its bottom row (where a tab can go under it)
+    b.feet = [];
+    for (let i = 0, last = rows[6] ?? 0; i < 5;) {
+      if (!(last & (16 >> i))) { i++; continue; }
+      let e = i; while (e < 5 && last & (16 >> e)) e++;
+      b.feet.push([Math.max(x, x + i * cw - ex), Math.min(x1, x + e * cw + ex)]); i = e;
+    }
+    x += b.w + gu * u * wx;
+  }
+  return { boxes: boxes.filter(b => b.cells.length), W };
+}
 
 // ===== Group C: plates with special content (QR code, car plate) =====
 // A block with a slot for a plaque to stand in, printed below the plaque on the bed.

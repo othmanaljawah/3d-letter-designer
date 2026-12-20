@@ -1,4 +1,4 @@
-import { PRINT_TAB, SEAM, assembled, chk, col, fit, font, letter, part, rand, rng, sel, slotStand, sq, stack, tab, txt } from './shared.js';
+import { PRINT_TAB, SEAM, assembled, chk, col, fieldBox, fit, font, letter, part, rand, rng, sel, slotStand, sq, stack, tab, txt } from './shared.js';
 
 // «لوحة مواليد», big-letter style: a thick letter with a coloured face inside a rim, the name tilted
 // across it (sticking out on its own backing), and the birth details, small drawings, stars,
@@ -101,62 +101,137 @@ async function bigLetter(S, p, name, nameFont, details) {
   ].filter(Boolean);
 }
 
-// «لوحة مواليد», standing style: a thick name standing on a long base, with the English
-// name and the birth details (and small icons) raised on the base's front face.
-async function standingName(S, p, ar, en, details) {
-  const A = ar ? fit(S, ar, p.arFont, p.nh, p.nw) : null;
-  if (!A) return [];
-  const nd = p.nd, bh = p.sbh, bd = Math.max(p.sbd, nd + 6), clr = p.clr;
-  const bl = Math.max(p.bl, A.w + 20), sd = Math.min(10, bh - 4), rel = 1.2;
-  // the name: letters joined by a bar along the bottom, with a tab underneath for the slot
-  const tabW = A.w * 0.6, barH = Math.max(4, A.h * 0.07), ny = barH + A.h / 2 - 1;
-  const m = p.bgRim + Math.max(Math.abs(p.bgX), Math.abs(p.bgY)) + 4;
-  const gn = S.grid({ x0: -A.w / 2 - m, y0: -sd - 2, x1: A.w / 2 + m, y1: ny + A.h / 2 + m });
-  const nameAt = (dx, dy) => S.union(S.draw(gn, c => A.draw(c, dx, ny + dy)), sq(S, gn, dx, barH / 2 + dy, A.w * 0.9, barH));
-  const faceF = nameAt(0, 0);
-  // the body: the name grown by the backing rim and shifted, behind the raised front name
-  const top = ny + A.h / 2 + m, above = sq(S, gn, 0, top / 2, A.w + 2 * m, top);   // nothing below the bar's bottom
-  let nameF = p.bgRim > 0 || p.bgX || p.bgY ? S.union(faceF, S.intersect(S.offset(nameAt(p.bgX, p.bgY), p.bgRim), above)) : faceF;
-  if (!p.onePiece) nameF = S.union(nameF, sq(S, gn, 0, -sd / 2 + 0.2, tabW, sd + 0.4));
-  // the base's front face, drawn as x across and y up the face (0 = the bed)
-  const gf = S.grid({ x0: -bl / 2 - 2, y0: -2, x1: bl / 2 + 2, y1: bh + 2 });
-  const E = en ? fit(S, en, p.enFont, bh * 0.45, bl * 0.34) : null;
-  const D = details.map(t => (t ? fit(S, t, p.numFont, p.bts * 0.55, bl * 0.24) : null));
-  const col = bl * 0.33, rowY = [bh * 0.66, bh * 0.3], ic = p.bts * 0.55;
-  const icon = (c, k, x, y) => {             // calendar, clock, ruler, weight — plain line icons
-    const r = ic / 2; c.save(); c.translate(x, y); c.lineWidth = Math.max(0.6, ic * 0.12); c.strokeStyle = '#fff';
-    if (k === 0) { c.strokeRect(-r, -r, 2 * r, 1.8 * r); c.fillRect(-r, 0.5 * r, 2 * r, 0.3 * r); }
-    else if (k === 1) { c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.moveTo(0, 0); c.lineTo(0, r * 0.65); c.moveTo(0, 0); c.lineTo(r * 0.5, 0); c.stroke(); }
-    else if (k === 2) { c.strokeRect(-r, -r * 0.4, 2 * r, r * 0.8); for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * r * 0.4, r * 0.4); c.lineTo(i * r * 0.4, 0); c.stroke(); } }
-    else { c.beginPath(); c.moveTo(-r * 0.6, r * 0.5); c.lineTo(r * 0.6, r * 0.5); c.lineTo(r, -r); c.lineTo(-r, -r); c.closePath(); c.stroke(); c.beginPath(); c.arc(0, r * 0.75, r * 0.3, 0, Math.PI * 2); c.stroke(); }
-    c.restore();
+// Text sized as the reference sizes it: by its font size, the largest that keeps its advance within
+// `w` and its em within `h`; drawn centred as canvas text is.
+const boxFit = (S, t, f, w, h) => {
+  if (!t) return null;
+  const one = S.textItem(t, f, { k: 1 });
+  return S.textItem(t, f, { k: Math.min(h / 100, w / Math.max(one.adv, 1e-3)) });
+};
+
+// Pieces of a name that do not touch are moved straight down until each big piece's bottom is on the
+// lowest one's (so every piece stands on the base); a dot or hamza follows the big piece above or under
+// it and closes the gap to it. `back` decides the pieces; `face` moves with them. Returns [back, face].
+function dropPieces(S, back, face) {
+  const { W, H, k } = back.g, N = W * H, lab = new Int32Array(N), size = [0], low = [0];
+  let n = 0;
+  for (let p0 = 0; p0 < N; p0++) {
+    if (back.f[p0] <= 0 || lab[p0]) continue;
+    n++; lab[p0] = n; let c = 0, m = 0;
+    for (const st = [p0]; st.length;) {
+      const q = st.pop(), x = q % W, y = (q - x) / W; c++; if (y > m) m = y;
+      for (const r of [x ? q - 1 : -1, x < W - 1 ? q + 1 : -1, q - W, q + W]) if (r >= 0 && r < N && back.f[r] > 0 && !lab[r]) { lab[r] = n; st.push(r); }
+    }
+    size.push(c); low.push(m);
+  }
+  if (n < 2) return [back, face];
+  const mx = Math.max(...size), big = i => size[i] > 0.15 * mx;
+  let Y = 0;
+  for (let i = 1; i <= n; i++) if (big(i) && low[i] > Y) Y = low[i];
+  const dy = low.map((m, i) => (i && big(i) ? Y - m : 0)), ov = Math.round(0.5 * k);
+  for (let l = 1; l <= n; l++) {
+    if (big(l)) continue;
+    let best = null;
+    for (let p0 = 0; p0 < N; p0++) {
+      if (lab[p0] !== l) continue;
+      const x = p0 % W, y0 = (p0 - x) / W;
+      for (const s of [1, -1]) for (let y = y0 + s, d = 1; y >= 0 && y < H && d < 80 * k; y += s, d++) {
+        const q = lab[y * W + x];
+        if (q === l) break;
+        if (q && big(q)) { if (!best || d < best.d) best = { d, s, to: q }; break; }
+      }
+    }
+    dy[l] = best ? dy[best.to] + best.s * Math.max(0, best.d - 1 - ov) : 0;
+  }
+  if (!dy.some(Boolean)) return [back, face];
+  // every pixel belongs to the piece nearest to it, and moves down with it
+  const own = Int32Array.from(lab), q = [];
+  for (let p0 = 0; p0 < N; p0++) if (own[p0]) q.push(p0);
+  for (let h = 0; h < q.length; h++) {
+    const p0 = q[h], x = p0 % W;
+    for (const r of [x ? p0 - 1 : -1, x < W - 1 ? p0 + 1 : -1, p0 - W, p0 + W]) if (r >= 0 && r < N && !own[r]) { own[r] = own[p0]; q.push(r); }
+  }
+  const move = a => {
+    const b = S.offset(a, 0); b.f.fill(-1e3);
+    for (let p0 = 0; p0 < N; p0++) {
+      const d = dy[own[p0]] || 0, x = p0 % W, y = (p0 - x) / W + d;
+      if (y >= 0 && y < H) b.f[y * W + x] = Math.max(b.f[y * W + x], a.f[p0]);
+    }
+    return b;
   };
-  const front = S.draw(gf, c => {
-    E?.draw(c, 0, bh / 2);
-    D.forEach((it, i) => {
-      if (!it) return;
-      const sx = i % 2 ? 1 : -1, x = sx * col, y = rowY[i < 2 ? 0 : 1];
-      it.draw(c, x + (p.icons ? ic * 0.7 : 0), y);
-      if (p.icons) icon(c, i, x - it.w / 2 - ic * 0.2, y);
-    });
-  });
-  // the base block, with the slot (two-piece) on top
-  const gb = S.grid({ x0: -bl / 2 - 2, y0: -bd / 2 - 2, x1: bl / 2 + 2, y1: bd / 2 + 2 });
-  const blk = S.draw(gb, c => { c.beginPath(); c.roundRect(-bl / 2, -bd / 2, bl, bd, 4); c.fill(); });
-  const slot = sq(S, gb, 0, 0, tabW + 2 * clr, nd + 2 * clr);
-  const baseGeo = p.onePiece ? S.extrude(blk, 0, bh, p.foot)
-    : S.merge([S.extrude(blk, 0, bh - sd, p.foot), S.extrude(S.subtract(blk, slot), bh - sd - SEAM, bh)]);
-  const frontGeo = alongY(S, front, -bd / 2 - rel, -bd / 2 + SEAM);
-  const out = [part('القاعدة', 'base', p.c1, baseGeo, 'Base'), part('البيانات', 'details', p.c3, frontGeo, 'Base')];
-  // the name standing on the base, its bar's bottom at height z
-  const standing = (z, grp) => [part('جسم الاسم', 'body', p.c1, alongY(S, nameF, -nd / 2, nd / 2)?.translate(0, 0, z), grp),
-    part('الاسم', 'name', p.c2, alongY(S, faceF, -nd / 2 - p.front, -nd / 2 + SEAM)?.translate(0, 0, z), grp)];
-  // one piece: it prints standing, sunk 0.6 mm into the base, so it looks the same put together
-  if (p.onePiece) return assembled([...out, ...standing(bh - 0.6, 'Base')], (f, g) => g);
-  // printed lying down behind the base; put together, the tab goes into the slot
-  const at = bd / 2 + 12 + sd + m, up = standing(bh, 'Name');
-  out.push(part('جسم الاسم', 'body', p.c1, S.extrude(nameF, 0, nd, p.foot)?.translate(0, at, 0), 'Name'),
-    part('الاسم', 'name', p.c2, S.extrude(faceF, nd - SEAM, nd + p.front)?.translate(0, at, 0), 'Name'));
+  return [move(back), move(face)];
+}
+
+// A clock and two small feet, our own simple line and dot drawings, `s` mm across, centred on (x, y).
+function infoIcon(c, kind, x, y, s) {
+  c.save(); c.translate(x, y); c.fillStyle = c.strokeStyle = '#000'; c.lineCap = c.lineJoin = 'round';
+  c.lineWidth = Math.max(1.1, s * 0.12);
+  if (kind === 'clock') {
+    c.beginPath(); c.arc(0, 0, s * 0.42, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(0, s * 0.26); c.lineTo(0, 0); c.lineTo(s * 0.2, -s * 0.07); c.stroke();
+  } else {
+    for (const side of [-1, 1]) {
+      c.save(); c.translate(side * s * 0.2, side * s * 0.08); c.rotate(-side * 0.18);
+      c.beginPath(); c.ellipse(0, -s * 0.12, s * 0.12, s * 0.25, 0, 0, Math.PI * 2); c.fill();
+      [[-0.09, 0.2, 0.06], [-0.02, 0.25, 0.05], [0.05, 0.24, 0.045], [0.1, 0.2, 0.04], [0.13, 0.14, 0.035]]
+        .forEach(([tx, ty, r]) => { c.beginPath(); c.arc(side * tx * s, ty * s, r * s, 0, Math.PI * 2); c.fill(); });
+      c.restore();
+    }
+  }
+  c.restore();
+}
+
+// «لوحة مواليد», standing style, as the reference builds it: the name (its backing closed round it and
+// shifted, the front name raised on it) standing on a long base whose front carries the birth details:
+// the time under a clock, the date over the length, the weight under two feet. One piece: the base is
+// exactly as deep as the name and the name sinks 0.6 mm into it; two pieces: a tab under the name goes
+// into a slot in a deeper base.
+async function standingName(S, p, ar, en, details) {
+  const A = boxFit(S, ar, p.arFont, p.nw, p.nh);
+  if (!A) return [];
+  const D1 = p.nd, D2 = p.front, T = D1 + D2, bh = p.sbh, one = p.onePiece, cl = p.clr, ol = p.bgRim;
+  const Wd = one ? D1 : Math.max(p.sbd, T + cl + 8), sd = Math.max(5, Math.min(12, bh - 5)), gp = 3.5;
+  const m = ol + gp + Math.max(Math.abs(p.bgX), Math.abs(p.bgY)) + 4, hw = A.adv / 2 + m, hh = 50 + A.h / 2 + m;
+  const gn = S.grid({ x0: -hw, y0: -hh - sd - 2, x1: hw, y1: hh });
+  const at = (dx, dy) => S.draw(gn, c => A.draw(c, dx, dy, 0.6, true));
+  let face = at(0, 0);
+  let back = S.union(face, S.offset(S.redist(S.offset(at(p.bgX, p.bgY), ol + gp)), -gp));
+  [back, face] = dropPieces(S, back, face);
+  const bb = fieldBox(back), yb = bb.y0, bcx = (bb.x0 + bb.x1) / 2;
+  // the tab: under the part of the shape that touches its lowest line (30 mm at least, or 60% of the width)
+  let tx0 = Infinity, tx1 = -Infinity;
+  for (let y = yb; y <= yb + 1.5; y += 0.2) for (const [a, b] of S.runs(back, y)) { tx0 = Math.min(tx0, a); tx1 = Math.max(tx1, b); }
+  const minW = Math.min(30, (bb.x1 - bb.x0) * 0.6);
+  if (tx1 - tx0 < minW) { const mid = (tx0 + tx1) / 2; tx0 = mid - minW / 2; tx1 = mid + minW / 2; }
+  if (!one) back = S.union(back, sq(S, gn, (tx0 + tx1) / 2, yb - (sd - 0.6) / 2 + 0.2, tx1 - tx0, sd - 0.6 + 0.4));
+  const tabL = tx1 - tx0, tcx = (tx0 + tx1) / 2;
+  const L = Math.max(p.bl, tabL + 20, p.nw * 0.75, bb.x1 - bb.x0 + 10);
+  // the base's front face, x across and y up it (0 = the bed), and the details raised on it
+  const gf = S.grid({ x0: -L / 2 - 2, y0: -2, x1: L / 2 + 2, y1: bh + 2 });
+  const ts = Math.min(p.bts, bh * 0.34), r1 = bh * 0.21, r2 = -bh * 0.2, cw = L * 0.29, ic = p.icons, cy = bh / 2;
+  const [date, time, len, wt] = details;
+  const info = (t, x, y, w) => { const it = boxFit(S, t, p.numFont, w, ts); return it && (c => it.draw(c, x, cy + y, 0.35, true)); };
+  const draws = [
+    info(time, -L * 0.34, ic ? r2 : 0, cw), info(date, 0, len ? r1 : 0, cw * 1.1), info(len, 0, r2, cw), info(wt, L * 0.34, ic ? r2 : 0, cw),
+    ic && (c => infoIcon(c, 'clock', -L * 0.34, cy + r1, ts * 1.25)), ic && (c => infoIcon(c, 'feet', L * 0.34, cy + r1, ts * 1.9)),
+  ].filter(Boolean);
+  const panel = S.draw(gf, c => { c.beginPath(); c.roundRect(-L / 2 + 2, 2, L - 4, bh - 4, 4); c.fill(); });
+  const front = S.intersect(S.draw(gf, c => draws.forEach(f => f(c))), panel);
+  // the base: its front outline (rounded corners) through its depth, with the slot (two pieces) in its top
+  const outline = S.draw(gf, c => { c.beginPath(); c.roundRect(-L / 2, 0, L, bh, Math.min(6, bh * 0.25)); c.fill(); });
+  const slotW = T + cl, slot = sq(S, gf, tcx - bcx, bh - sd / 2 + 1, tabL + cl, sd + 2);
+  const baseGeo = one ? alongY(S, outline, -Wd / 2, Wd / 2)
+    : S.merge([alongY(S, outline, -Wd / 2, -slotW / 2), alongY(S, S.subtract(outline, slot), -slotW / 2 - SEAM, slotW / 2 + SEAM), alongY(S, outline, slotW / 2, Wd / 2)]);
+  const out = [part('القاعدة', 'base', p.c1, baseGeo, 'Base'), part('البيانات', 'details', p.c3, alongY(S, front, -Wd / 2 - p.tRelief, -Wd / 2 + SEAM), 'Base')];
+  // standing: the backing from the back face, the name in front of it; one piece sinks 0.6 mm into the base
+  const yc = one ? 0 : D2 / 2, z = bh - yb - (one ? 0.6 : 0);
+  const standing = grp => [part('جسم الاسم', 'body', p.c1, alongY(S, back, yc - D1 / 2, yc + D1 / 2)?.translate(-bcx, 0, z), grp),
+    part('الاسم', 'name', p.c2, alongY(S, face, yc - D1 / 2 - D2, yc - D1 / 2 + SEAM)?.translate(-bcx, 0, z), grp)];
+  if (one) return assembled([...out, ...standing('Base')], (f, g) => g);
+  // two pieces: the name prints lying down behind the base, the backing first, then the name on it
+  const y0 = Wd / 2 + 12 - yb + sd, up = standing('Name');
+  out.push(part('جسم الاسم', 'body', p.c1, S.extrude(back, 0, D1, p.foot)?.translate(-bcx, y0, 0), 'Name'),
+    part('الاسم', 'name', p.c2, S.extrude(face, D1 - SEAM, T)?.translate(-bcx, y0, 0), 'Name'));
   return assembled(out, (f, g) => (f === 'body' || f === 'name' ? up.find(x => x?.file === f)?.geometry ?? null : g));
 }
 
@@ -170,7 +245,8 @@ export const newborn = {
     tab('النوع والاسم', 'Style & name',
       sel('style', 'شكل اللوحة', 'Style', 'stand', [['stand', 'الاسم واقف على قاعدة (المعلومات على القاعدة)', 'Name standing on a base (details on the base)'], ['arch', 'قوس ودائرة (المعلومات داخل الدائرة)', 'Arch and circle (details in the circle)'], ['letter', 'حرف كبير (المعلومات تترتّب داخل الحرف)', 'Big letter (details inside the letter)'], ['moon', 'قمر وغيمة (المعلومات داخل الغيمة)', 'Moon and cloud (details in the cloud)'], ['plate', 'الاسم على لوحة', 'Name on a plate']]),
       txt('ar', 'اسم المولود بالعربي', 'Baby name in Arabic', 'أمل', 20), font('arFont', 'خط الاسم', 'Name font', 'marhey', ['rakkas', 'abril', 'playfair', 'cinzel', 'lobster', 'pacifico', 'ruqaa', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'mada', 'tinos', 'marhey', 'baloobh', 'lemonada']),
-      txt('en', 'اسم المولود بالإنجليزي', 'Baby name in English', 'Ghala', 20), font('enFont', 'خط الإنجليزي', 'English font', 'dancing', ['pacifico', 'lobster', 'dancing', 'kaushan', 'yellowtail', 'greatvibes']),
+      { ...txt('en', 'اسم المولود بالإنجليزي', 'Baby name in English', 'Ghala', 20), when: p => p.style !== 'stand' },
+      { ...font('enFont', 'خط الإنجليزي', 'English font', 'dancing', ['pacifico', 'lobster', 'dancing', 'kaushan', 'yellowtail', 'greatvibes']), when: p => p.style !== 'stand' },
       { ...letter('letter', 'الحرف الكبير', 'Big letter', 'K'), when: p => p.style === 'letter' },
       { ...font('lFont', 'خط الحرف', 'Letter font', 'fredoka', ['alfaslab', 'ultra', 'graduate', 'playfair', 'bebas', 'titan', 'rubik', 'rakkas', 'cairo', 'lalezar', 'baloo', 'lilita', 'fredoka']), when: p => p.style === 'letter' },
       { ...rng('lh', 'ارتفاع الحرف (مم)', 'Letter height (mm)', 190, 100, 240, 5), when: p => p.style === 'letter' },

@@ -1,5 +1,21 @@
-import { SEAM, chk, col, fit, font, part, rng, sel, tab, txt } from './shared.js';
+import { SEAM, chk, col, font, part, rng, sel, tab, txt } from './shared.js';
 
+
+// A field with its holes filled: what the outside cannot reach becomes inside.
+function fillHoles(a) {
+  const { W, H } = a.g, N = W * H, out = new Uint8Array(N), q = [];
+  for (let i = 0; i < W; i++) q.push(i, N - W + i);
+  for (let r = 0; r < H; r++) q.push(r * W, r * W + W - 1);
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h];
+    if (out[i] || a.f[i] > 0) continue;
+    out[i] = 1; const x = i % W;
+    if (x) q.push(i - 1); if (x < W - 1) q.push(i + 1); if (i >= W) q.push(i - W); if (i < N - W) q.push(i + W);
+  }
+  const b = { ...a, f: Float32Array.from(a.f) };
+  for (let i = 0; i < N; i++) if (!out[i] && b.f[i] <= 0) b.f[i] = 0.5 / a.g.k;
+  return b;
+}
 
 // «ميدالية بستايل الألعاب»: bold words in a dark frame with a drop shadow, like a game badge.
 export const gameBadge = {
@@ -8,7 +24,7 @@ export const gameBadge = {
     tab('الكتابة', 'Writing',
       txt('l1', 'السطر الأول', 'Line 1', 'WANTED', 20), txt('l2', 'السطر الثاني', 'Line 2', '', 24),
       font('font', 'الخط', 'Font', 'titan', ['titan', 'alfaslab', 'bebas', 'graduate', 'abril', 'lalezar']),
-      rng('size', 'حجم الاسم (مم) — ارتفاع الميدالية مع إطارها', 'Name size (mm) — the badge height with its frame', 24, 14, 48),
+      rng('size', 'حجم الاسم (مم)', 'Name size (mm)', 24, 14, 48),
       rng('tilt', 'الميلان (درجة)', 'Tilt (degrees)', 0, -15, 15),
       sel('align', 'محاذاة السطر الثاني والنجوم', 'Align line 2 and the stars', 'c', [['c', 'وسط', 'Centre'], ['l', 'يسار', 'Left'], ['r', 'يمين', 'Right']])),
     tab('النجوم', 'Stars',
@@ -18,45 +34,57 @@ export const gameBadge = {
       chk('ring', 'حلقة تعليق', 'Keyring loop', true),
       sel('side', 'جهة الحلقة', 'Loop side', 'L', [['L', 'يسار', 'Left'], ['R', 'يمين', 'Right']]),
       rng('frame', 'عرض الإطار الداكن (مم)', 'Dark frame width (mm)', 1.5, 0.8, 5, 0.1),
-      rng('shadow', 'ظل الإطار (مم)', 'Frame shadow (mm)', 1.3, 0, 4, 0.1),
+      rng('shadow', 'ظل الإطار (مم) — يمين وتحت', 'Frame shadow (mm) — right and down', 1.3, 0, 3, 0.1),
       rng('bt', 'سماكة القاعدة (مم)', 'Base thickness (mm)', 2.4, 1.6, 5, 0.2),
       rng('relief', 'بروز الكتابة (مم)', 'Text relief (mm)', 1.6, 0.8, 3, 0.2)),
-    tab('الألوان', 'Colours', col('c1', 'الإطار', 'Frame', '#16161a'), col('c2', 'الظل', 'Shadow', '#16161a'), col('c3', 'الكتابة', 'Text', '#f4f4f4'), col('c4', 'النجوم', 'Stars', '#ffc21a')),
+    tab('الألوان', 'Colours', col('c1', 'القاعدة', 'Base', '#16161a'), col('c3', 'الاسم', 'Name', '#f4f4f4'), col('c2', 'السطر الثاني', 'Line 2', '#2fb36b'), col('c4', 'النجوم', 'Stars', '#ffc21a')),
   ],
+  // as the reference: the name's capitals are 0.8 of its size and line 2 is 0.62 of it, the rows (stars,
+  // name, line 2) 2.6 mm apart; the tilt slants the letters; the dark base is everything grown by the
+  // frame and thickened down and right by the shadow, in one piece, with a round loop by the name
   async build(p, S) {
     await S.loadFont(p.font, (p.l1 + p.l2).trim() || 'A');
-    // as in the reference: the size is the badge's height with its frame and shadow, and the lettering is narrow
-    const th = Math.max(6, p.size - 2 * p.frame - p.shadow), o = { rot: p.tilt, sx: 0.8 };
-    const t1 = fit(S, p.l1, p.font, th, 0, o), t2 = fit(S, p.l2, p.font, th * 0.55, 0, o);
+    const l1 = p.l1.trim(), l2 = p.l2.trim(), h1 = p.size, h2 = h1 * 0.62, n = p.stars, ss = h1 * 0.55, gp = 2.6, od = p.frame;
+    const capK = S.textItem('H', p.font, { k: 1 }).h, sx = 0.87;
+    const t1 = l1 ? S.textItem(l1, p.font, { k: h1 * 0.8 / capK, sx }) : null, t2 = l2 ? S.textItem(l2, p.font, { k: h2 * 0.8 / capK, sx }) : null;
     if (!t1 && !t2) return [];
-    const a = p.tilt * Math.PI / 180, rot = ([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
-    const w1 = t1?.w ?? 0, h1 = t1?.h ?? 0, n = p.stars, ss = p.size * 0.5, rowW = n ? n * ss * 1.25 - ss * 0.25 : 0;
-    const ax = w => (p.align === 'l' ? -w1 / 2 + w / 2 : p.align === 'r' ? w1 / 2 - w / 2 : 0);
-    const y2 = -h1 / 2 - 2 - (t2?.h ?? 0) / 2, low = t2 ? y2 - t2.h / 2 : -h1 / 2;
-    const p2 = t2 ? rot([ax(t2.w), y2]) : null;
-    const sy = p.spos === 'above' ? h1 / 2 + 2 + ss / 2 : low - 2 - ss / 2;
-    const stars = Array.from({ length: n }, (_, i) => rot([ax(rowW) - rowW / 2 + ss / 2 + i * ss * 1.25, sy]));
-    const hw = Math.max(w1, t2?.w ?? 0, rowW) / 2;
-    const r = Math.hypot(hw, Math.max(Math.abs(sy) + ss / 2, Math.abs(low), h1 / 2)) + p.frame + p.shadow + 14;
-    const g = S.grid({ x0: -r, y0: -r, x1: r, y1: r });
-    const texts = (dx, dy) => S.draw(g, c => { t1?.draw(c, dx, dy); t2?.draw(c, p2[0] + dx, p2[1] + dy); });
-    const starsAt = (dx, dy) => (n ? S.symbol(g, 'star', stars.map(([x, y]) => [x + dx, y + dy]), ss) : null);
-    const outline = (dx, dy) => { const t = texts(dx, dy), s = starsAt(dx, dy); return S.close(S.offset(s ? S.union(t, s) : t, p.frame), p.frame + 1); };
-    const text = texts(0, 0), st = starsAt(0, 0);
-    let frame = outline(0, 0), shadow = p.shadow > 0 ? outline(p.shadow, -p.shadow) : null;
+    const wst = n > 0 ? n * ss * 1.12 : 0, W = Math.max(t1?.w ?? 0, t2?.w ?? 0, wst, 10);
+    const rows = [n > 0 && p.spos === 'above' && { k: 'st', h: ss, w: wst }, t1 && { k: 't1', h: h1 * 0.82, w: t1.w },
+      t2 && { k: 't2', h: h2 * 0.82, w: t2.w }, n > 0 && p.spos === 'below' && { k: 'st', h: ss, w: wst }].filter(Boolean);
+    const H = rows.reduce((a, b) => a + b.h, 0) + gp * (rows.length - 1);
+    let y = H / 2, y1 = 0;
+    for (const r of rows) { r.y = y - r.h / 2; r.x = r.k === 't1' ? 0 : p.align === 'l' ? -W / 2 + r.w / 2 : p.align === 'r' ? W / 2 - r.w / 2 : 0; if (r.k === 't1') y1 = r.y; y -= r.h + gp; }
+    const m = Math.max(W, H) / 2 + od + p.shadow + 14, g = S.grid({ x0: -m, y0: -m, x1: m, y1: m }), tn = Math.tan(p.tilt * Math.PI / 180);
+    // each row slanted about its own centre, as the reference does
+    const rowsFn = {
+      t1: c => t1.draw(c, 0, 0, 0.5), t2: c => t2.draw(c, 0, 0, 0.5),
+      st: (c, r) => {
+        c.fillStyle = c.strokeStyle = '#000'; c.lineWidth = 0.5; c.lineJoin = 'round';
+        for (let i = 0; i < n; i++) {
+          const x0 = -r.w / 2 + ss * 1.12 * (i + 0.5), rr = ss / 2;
+          c.beginPath();
+          for (let q = 0; q < 10; q++) { const R = q % 2 ? rr * 0.42 : rr, an = Math.PI / 2 + q * Math.PI / 5; c.lineTo(x0 + R * Math.cos(an), R * Math.sin(an) - rr * 0.06); }
+          c.closePath(); c.fill(); c.stroke();
+        }
+      },
+    };
+    const drawRow = (c, r) => { c.save(); c.translate(r.x, r.y); c.transform(1, 0, tn, 1, 0, 0); rowsFn[r.k](c, r); c.restore(); };
+    const drawRows = c => rows.forEach(r => drawRow(c, r));
+    const layer = kind => { const r = rows.find(q => q.k === kind); return r ? S.draw(g, c => drawRow(c, r)) : null; };
+    const A = layer('t1'), B = layer('t2'), St = layer('st');
+    // the base: everything, and everything moved down and right by the shadow, grown by the frame, holes filled
+    const both = S.union(...[A, B, St].filter(Boolean), ...(p.shadow > 0 ? [S.draw(g, c => { c.translate(p.shadow, -p.shadow); drawRows(c); })] : []));
+    let base = fillHoles(S.offset(S.redist(S.offset(both, od + 1)), -1));
     if (p.ring) {
-      const sgn = p.side === 'R' ? 1 : -1, hw1 = Math.max(w1, t2?.w ?? 0) / 2, [rx, ry] = rot([sgn * (hw1 + p.frame + 3.8), 0]);
-      const bar = S.draw(g, c => { c.save(); c.rotate(a); c.fillRect(sgn > 0 ? hw1 - 6 : -hw1 - p.frame - 3.8, -2.4, p.frame + 9.8, 4.8); c.restore(); });
-      const hole = S.circle(g, rx, ry, 2.3);
-      frame = S.subtract(S.union(frame, bar, S.circle(g, rx, ry, 4.6)), hole);
-      if (shadow) shadow = S.subtract(shadow, hole);
+      const rx = (p.side === 'R' ? 1 : -1) * (W / 2 + od + 3.4);
+      base = S.subtract(S.union(base, S.circle(g, rx, y1, 5.6)), S.circle(g, rx, y1, 2.2));
     }
-    const bt = p.bt, top = bt + p.relief;
+    const inside = S.offset(base, -0.3), bt = p.bt, top = bt + p.relief, on = f => f && S.extrude(S.intersect(f, inside), bt - SEAM, top);
     return [
-      part('الإطار', 'frame', p.c1, S.extrude(frame, 0, bt)),
-      shadow && part('الظل', 'shadow', p.c2, S.extrude(S.subtract(shadow, frame), 0, bt)),
-      part('الكتابة', 'text', p.c3, S.extrude(text, bt - SEAM, top)),
-      st && part('النجوم', 'stars', p.c4, S.extrude(S.subtract(st, S.offset(text, 0.4)), bt - SEAM, top)),
+      part('القاعدة', 'frame', p.c1, S.extrude(base, 0, bt)),
+      A && part('الاسم', 'text', p.c3, on(A)),
+      B && part('السطر الثاني', 'line2', p.c2, on(B)),
+      St && part('النجوم', 'stars', p.c4, on(St)),
     ].filter(Boolean);
   },
 };
