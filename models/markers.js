@@ -34,8 +34,8 @@ export const markers = {
       const g = S.grid({ x0: -W / 2 - 2, y0: -H / 2 - L - 2, x1: W / 2 + 2, y1: H / 2 + 2 }, 900);
       const head = S.plate(g, p.shape, 0, 0, W, H);
       const stake = S.draw(g, c => {
-        c.beginPath(); c.moveTo(-sw / 2, -H / 2 + 2); c.lineTo(sw / 2, -H / 2 + 2); c.lineTo(sw / 2, -H / 2 - L + sw);
-        c.lineTo(0, -H / 2 - L); c.lineTo(-sw / 2, -H / 2 - L + sw); c.closePath(); c.fill();
+        c.beginPath(); c.moveTo(-sw / 2, -H / 2 + 2); c.lineTo(sw / 2, -H / 2 + 2); c.lineTo(sw / 2, -H / 2 - L + 14);
+        c.lineTo(0, -H / 2 - L); c.lineTo(-sw / 2, -H / 2 - L + 14); c.closePath(); c.fill();
       });
       const room = W - (p.frame ? 7 : 4) - (symS ? symS + 1.5 : 0);
       const ta = fit(S, a, p.font, p.size, room), tb = fit(S, b, p.font, p.size * 0.7, room);
@@ -47,7 +47,8 @@ export const markers = {
       if (symS) top = S.union(top, S.symbol(g, p.sym, [[sx, 0]], symS));
       top = S.intersect(top, S.offset(head, -(p.frame ? 2.6 : 1.4)));
       if (p.frame) top = S.union(top, S.subtract(S.offset(head, -0.9), S.offset(head, -1.9)));
-      const dx = (i % cols - (cols - 1) / 2) * (W + 5), dy = ((rows - 1) / 2 - Math.floor(i / cols)) * (H + L + 6);
+      // as the reference: 6 mm apart both ways, the whole bed centred
+      const dx = (i % cols - (cols - 1) / 2) * (W + 6), dy = (rows * (H + L + 6) - 6) / 2 - Math.floor(i / cols) * (H + L + 6) - H / 2;
       bodies.push(S.extrude(S.union(head, stake), 0, T, p.foot)?.translate(dx, dy, 0));
       tops.push(S.extrude(top, T - SEAM, T + p.tH)?.translate(dx, dy, 0));
     });

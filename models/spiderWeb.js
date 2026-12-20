@@ -1,4 +1,4 @@
-import { PRINT_TAB, SEAM, assembled, chk, col, fit, font, inSlot, part, rng, slotStand, tab, txt } from './shared.js';
+import { PRINT_TAB, SEAM, assembled, chk, col, fieldBox, font, part, rng, tab, txt } from './shared.js';
 
 
 // «اسم على شبكة عنكبوت»: a name with a dark outline on a spider web, standing in a base.
@@ -22,7 +22,7 @@ export const spiderWeb = {
     tab('الطبقات والقاعدة', 'Layers & base',
       rng('dark', 'بروز الإطار الداكن فوق الشبكة (مم)', 'Dark outline above the web (mm)', 1.6, 0.6, 4, 0.2),
       rng('relief', 'بروز الحروف (مم)', 'Letter relief (mm)', 1, 0.4, 3, 0.2),
-      chk('base', 'قاعدة بشق (قطعة منفصلة)', 'Base with a slot (separate piece)', true),
+      chk('base', 'قاعدة توقّفها (قطعة وحدة مع الشبكة)', 'A base to stand it (one piece with the web)', true),
       { ...rng('bl', 'طول القاعدة (مم)', 'Base length (mm)', 110, 40, 200, 5), when: p => p.base },
       { ...rng('bh', 'ارتفاع القاعدة (مم)', 'Base height (mm)', 12, 5, 25), when: p => p.base },
       { ...rng('bw', 'عمق القاعدة (مم)', 'Base depth (mm)', 24, 8, 40), when: p => p.base }),
@@ -34,8 +34,8 @@ export const spiderWeb = {
     if (name) await S.loadFont(p.font, name);
     const R = p.R, n = p.sides, a0 = Math.PI / 2 + p.tilt * Math.PI / 180;
     const V = i => [R * Math.cos(a0 + i * 2 * Math.PI / n), R * Math.sin(a0 + i * 2 * Math.PI / n)];
-    const minY = Math.min(...Array.from({ length: n }, (_, i) => V(i)[1])), q = 2 * p.sag - 1;
-    const g = S.grid({ x0: -R - 4, y0: minY - 7, x1: R + 4, y1: R + 4 });
+    const q = 2 * p.sag - 1, yb = -R * 0.96, foot = yb + 1.5 - p.bh, xm = Math.max(R + 4, p.bl / 2 + 2);
+    const g = S.grid({ x0: -xm, y0: Math.min(-R, foot) - 3, x1: xm, y1: R + 4 });
     let web = S.draw(g, c => {
       c.strokeStyle = '#fff'; c.lineWidth = p.thread; c.lineCap = 'round'; c.lineJoin = 'round';
       c.beginPath();
@@ -48,23 +48,35 @@ export const spiderWeb = {
         }
       }
       c.stroke();
-      c.fillRect(-R * 0.45, minY - 4, R * 0.9, 4 + p.thread / 2);      // flat foot for the base slot
     });
+    // as the reference: the base is a bar under the web, the web cut level just above it; the bar is red in the
+    // web's layer and the base colour above it, deep enough to stand the piece up
+    let bar = null;
+    if (p.base) {
+      web = S.intersect(web, S.draw(g, c => c.fillRect(-xm, yb, 2 * xm, 2 * R + 10)));
+      bar = S.draw(g, c => { c.beginPath(); c.roundRect(-p.bl / 2, foot, p.bl, p.bh, Math.min(4, p.bh / 3)); c.fill(); });
+      web = S.union(web, bar);
+    }
     let O = null, N = null;
     if (name) {
-      const it = fit(S, name, p.font, p.maxH, p.maxW, { spacing: p.sp });
-      N = S.draw(g, c => it.draw(c, 0, 0));
-      O = S.offset(N, p.outline);
-      web = S.subtract(web, O);
+      // as the reference: the font size is the most height, or less to keep within the most width; a 0.3 mm
+      // pen; the dark layer grown round it and its gaps closed
+      const one = S.textItem(name, p.font, { k: 1, spacing: p.sp });
+      const it = S.textItem(name, p.font, { k: Math.min(p.maxH / 100, p.maxW / Math.max(one.adv, 1e-3)), spacing: p.sp });
+      N = S.draw(g, c => it.draw(c, 0, 0, 0.3, true));
+      O = S.close(S.offset(N, p.outline), 2.5);
+      web = S.union(web, O);                         // the red layer runs under the dark one, as the reference
     }
-    const top = p.webH + p.dark, out = [
-      part('الشبكة', 'web', p.c1, S.extrude(web, 0, p.webH, p.foot), 'Web'),
-      O && part('الإطار', 'outline', p.c2, S.extrude(O, 0, top, p.foot), 'Web'),
-      N && part('الحروف', 'letters', p.c3, S.extrude(N, top - SEAM, top + p.relief), 'Web'),
-    ];
-    if (!p.base) return out.filter(Boolean);
-    const Wf = R * 0.9, st = slotStand(S, { W: Wf, H: 2 * (4 - minY) + 4, slotW: p.webH + 0.4, bx: Math.max(0, p.bl - Wf - 10), bw: p.bw, bh: p.bh, sd: Math.min(8, p.bh - 3), clr: 0.2 }, p.c4);
-    // put together: the web standing on its foot in the base's slot
-    return assembled([...out, st], (f, g) => (f === 'stand' ? g : inSlot(g, st.slot, minY - 4, p.webH)));
+    // laid out centred on the red piece's height
+    const rb = fieldBox(web), ctr = (rb.y0 + rb.y1) / 2, top = p.webH + p.dark, mv = gg => gg.translate(0, -ctr, 0);
+    const out = [
+      part('الشبكة', 'web', p.c1, mv(S.extrude(web, 0, p.webH, p.foot)), 'Web'),
+      bar && part('القاعدة', 'base', p.c4, mv(S.extrude(bar, p.webH - SEAM, p.bw)), 'Web'),
+      O && part('الإطار', 'outline', p.c2, mv(S.extrude(O, p.webH - SEAM, top)), 'Web'),
+      N && part('الحروف', 'letters', p.c3, mv(S.extrude(N, top - SEAM, top + p.relief)), 'Web'),
+    ].filter(Boolean);
+    if (!bar) return out;
+    // put together: stood on the bar's underside, the base reaching forward
+    return assembled(out, (f, g) => g.translate(0, ctr - foot, 0).rotateX(Math.PI / 2).translate(0, p.bw / 2, 0));
   },
 };

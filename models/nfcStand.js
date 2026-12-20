@@ -15,6 +15,8 @@ const TILT = 19.4 * Math.PI / 180, BTN_R = 17.4, BTN_H = 18.5, BTN_X = [-57, 0, 
 const TAB = 4.8, LIFT = 25 - TAB, RING = { x: 40, h: 104, ri: 28, ro: 31 };
 const PLATE = { x0: -85, x1: 41, h: 168, y: 53.5, T: 8, tabs: [[-78, -50], [-40, -12]] };
 const ARCH = { x0: -5, x1: 85, h: 149, y: 40.5, T: 13, face: 5, tabs: [[20, 75]] };
+// where the top piece lies in the print layout (as the reference: turned half round, the plate at x 154..280)
+const TOP_X = 195, TOP_Y = 84;
 const CARDS = [{ r: 37.5, x: -39, y: 15.5 }, { r: 25, x: -19, y: 0 }];
 
 // The back plate's outline in the front view: square below, its top-left corner rounded wide.
@@ -93,23 +95,24 @@ export const nfcStand = {
     // ---- the half discs, each with a 3 mm tab standing in its slot
     const gc = S.grid({ x0: -40, y0: -1, x1: 40, y1: 42 }, 500, 8);
     const card = r => S.extrude(S.draw(gc, c => { c.fillRect(-r, 0, 2 * r, 3); c.beginPath(); c.arc(0, 3, r, 0, Math.PI); c.fill(); }), 0, 5, foot);
-    // ---- the plate and the arch, in the front view; the plate prints on its back, the arch on its face
+    // ---- the plate and the arch, in the front view: one top piece, as the reference, printed on its back
+    // (depth z from the back plane; the plate 8 deep, the arch 13, beside the plate and 5 in front of it)
     const gv = S.grid({ x0: -88, y0: -1, x1: 88, y1: PLATE.h + 2 }, 1100, 6);
     const tabs = (list, c) => { for (const [a, b] of list) c.fillRect(a, 0, b - a, TAB + 0.5); };
     const plateF = S.draw(gv, c => { plateOutline(c, PLATE.x0, PLATE.x1, TAB, PLATE.h, 45); tabs(PLATE.tabs, c); });
     const archF = S.draw(gv, c => { pill(c, ARCH.x0, ARCH.x1, TAB, ARCH.h); tabs(ARCH.tabs, c); });
     const ring = S.subtract(S.circle(gv, RING.x, RING.h, RING.ro), S.circle(gv, RING.x, RING.h, RING.ri));
     const sticker = S.circle(gv, RING.x, RING.h, 15.5);
-    // the arch is 5 mm in front of the plate and 13 deep beside it; the ring is set flush into its face
     const archBack = S.subtract(archF, plateF);
     let faceArt = ring;
     const pic = p.circle === 'img' && p.logo && KIT_IMAGES.get('nfcStand.logo');
     if (pic) faceArt = S.union(faceArt, S.intersect(picField(S, gv, pic, RING.x, RING.h, 2 * RING.ri * 0.72 * p.logoSize / 100, p.logoMode), S.circle(gv, RING.x, RING.h, RING.ri - 2.5)));
-    // it prints face down, so it is laid out mirrored left to right
-    const M = a => mirror(S, a), mArch = M(archF), mSticker = M(sticker);
-    const archGeo = S.merge([S.extrude(S.subtract(mArch, M(faceArt)), 0, 1, foot), S.extrude(mArch, 1 - SEAM, 4),
-      S.extrude(S.subtract(mArch, mSticker), 4 - SEAM, ARCH.face), S.extrude(S.subtract(M(archBack), mSticker), ARCH.face - SEAM, ARCH.T)]);
-    const art = S.extrude(M(S.intersect(faceArt, archF)), 0, 1, foot);
+    // the NFC sticker's pocket: a round hole from the back, through the plate, to 4 mm behind the face, so the
+    // sticker goes in from the back after printing; the ring (and a logo in it) stands 2 mm out of the face
+    const FT = PLATE.T, AT = ARCH.T, pz = AT - 4;
+    const archGeo = S.merge([S.extrude(S.subtract(archBack, sticker), 0, FT, foot), S.extrude(S.subtract(archF, sticker), FT - SEAM, pz),
+      S.extrude(archF, pz - SEAM, AT)]);
+    const art = S.extrude(S.intersect(faceArt, archF), AT - SEAM, AT + 2);
     // the plate's own art: a logo, or a line of text, in the white part left of the arch
     const plateLogo = p.plateLogo && KIT_IMAGES.get('nfcStand.plateLogo'), title = plateLogo ? '' : p.title.trim();
     const wx = (PLATE.x0 + ARCH.x0) / 2 - 2, ww = ARCH.x0 - PLATE.x0 - 14, wy = PLATE.h * 0.58;
@@ -129,26 +132,25 @@ export const nfcStand = {
     };
     // ---- print layout: the base with the half discs in front; the plate and the arch to its right; the buttons beyond
     const out = [part('القاعدة', 'base', p.c1, S.merge([...baseGeo, ...layers]), 'Base'),
-      part('نص الدائرة الكبير', 'card', p.c2, card(CARDS[0].r).translate(-40, -95, 0), 'Half disc (large)'),
-      part('نص الدائرة الصغير', 'card2', p.c2, card(CARDS[1].r).translate(42, -89, 0), 'Half disc (small)'),
-      part('اللوحة البيضاء', 'plate', p.c1, S.extrude(plateF, 0, PLATE.T, foot).translate(195, -84, 0), 'Plate'),
-      plateArt && part('شعار اللوحة', 'plateArt', p.c2, S.extrude(plateArt, PLATE.T - SEAM, PLATE.T + 1.2).translate(195, -84, 0), 'Plate'),
-      part('القوس', 'arch', p.c2, archGeo.translate(150, 100, 0), 'Arch'),
-      part('إطار الدائرة', 'ring', p.c1, art.translate(150, 100, 0), 'Arch')];
+      part('نص الدائرة الكبير', 'card', p.c2, card(CARDS[0].r).translate(-40, -107.8, 0), 'Half disc (large)'),
+      part('نص الدائرة الصغير', 'card2', p.c2, card(CARDS[1].r).translate(42, -95.5, 0), 'Half disc (small)'),
+      ...[['اللوحة البيضاء', 'plate', p.c1, S.extrude(S.subtract(plateF, sticker), 0, FT, foot)],
+        plateArt && ['شعار اللوحة', 'plateArt', p.c2, S.extrude(plateArt, FT - SEAM, FT + 1.2)],
+        ['القوس', 'arch', p.c2, archGeo], ['إطار الدائرة', 'ring', p.c1, art]]
+        .filter(Boolean).map(([l, f, c, g]) => part(l, f, c, g.rotateZ(Math.PI).translate(TOP_X, TOP_Y, 0), 'Top piece'))];
     BTN_X.forEach((x, i) => {
-      const [body, icon] = button(i), at = [300 + i * 42, 30];
+      const [body, icon] = button(i), at = [328 + i * 42, 30];
       out.push(part(`زر ${i + 1}`, `btn${i}`, p.c2, body.translate(...at, 0), `Button ${i + 1}`), icon && part(`أيقونة ${i + 1}`, `ic${i}`, p.c1, icon.translate(...at, 0), `Button ${i + 1}`));
     });
     // put together: everything in its place on the base
     const stand = (g, y, z) => g.rotateX(Math.PI / 2).translate(0, y, z);
     return assembled(out, (f, g) => {
       if (f === 'base') return g;
-      if (f === 'card' || f === 'card2') { const k = CARDS[f === 'card' ? 0 : 1]; g.translate(f === 'card' ? 40 : -42, f === 'card' ? 95 : 89, 0); return stand(g, k.y + 5, 22).translate(k.x, 0, 0); }
-      if (f === 'plate' || f === 'plateArt') return stand(g.translate(-195, 84, 0), PLATE.y, LIFT);
-      // face down and mirrored: stood up and turned round, its face to the front
-      if (f === 'arch' || f === 'ring') return g.translate(-150, -100, 0).rotateX(Math.PI / 2).rotateZ(Math.PI).translate(0, ARCH.y, LIFT);
+      if (f === 'card' || f === 'card2') { const k = CARDS[f === 'card' ? 0 : 1]; g.translate(f === 'card' ? 40 : -42, f === 'card' ? 107.8 : 95.5, 0); return stand(g, k.y + 5, 22).translate(k.x, 0, 0); }
+      // the top piece: turned back, then stood up with its back on the plate's back line
+      if (['plate', 'plateArt', 'arch', 'ring'].includes(f)) return stand(g.translate(-TOP_X, -TOP_Y, 0).rotateZ(Math.PI), PLATE.y, LIFT);
       const i = +f.slice(f.startsWith('btn') ? 3 : 2);
-      return g.translate(-(300 + i * 42), -30, 0).rotateY(Math.PI).rotateX(TILT).translate(BTN_X[i], BTN_Y, BTN_Z);
+      return g.translate(-(328 + i * 42), -30, 0).rotateY(Math.PI).rotateX(TILT).translate(BTN_X[i], BTN_Y, BTN_Z);
     });
   },
 };
