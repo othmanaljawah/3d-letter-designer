@@ -270,13 +270,19 @@ export const ramadan = {
     });
     G.push(S.extrude(front, 0, 3).rotateX(Math.PI / 2));
     const boxGeo = S.merge(G);
-    // ---- print layout: the box at the left, the slides in rows of six beside it, day 1 first
-    const out = [part('الصندوق (يُطبع واقفاً)', 'box', p.c1, boxGeo.clone().translate(-Wb / 2 - 30, -yBack / 2, 0))];
-    const cw = W + 8, rh = PH + tabMax + 8;
-    CACHE.geos.forEach((g0, i) => {
-      out.push(part(`اليوم ${i + 1} · ${NAMES[i][0]}`, `day-${String(i + 1).padStart(2, '0')}`, pal[i],
-        g0.clone().translate(cw * (i % 6) + W / 2, -rh * Math.floor(i / 6) + 2 * rh - PH / 2, 0), `Day ${i + 1} · ${NAMES[i][1]}`));
-    });
+    // ---- print layout, as the reference: two slides to a bed, the second turned half round above the first
+    // so their number tabs sit side by side (the middle pair's moved 22 mm clear), four beds to a row, the box
+    // at the left; each slide stays its own object
+    const step = W + 60, out = [part('الصندوق (يُطبع واقفاً)', 'box', p.c1, boxGeo.clone().translate(-1.5 * step - Wb - 60, -yBack / 2, 0))];
+    const slide = (i, g) => part(`اليوم ${i + 1} · ${NAMES[i][0]}`, `day-${String(i + 1).padStart(2, '0')}`, pal[i], g, `Day ${i + 1} · ${NAMES[i][1]}`);
+    for (let i = 0; i < N; i += 2) {
+      const bed = i / 2, gx = (bed % 4) * step - 1.5 * step, gy = -Math.floor(bed / 4) * 300;
+      const A = CACHE.geos[i].clone(), B = CACHE.geos[i + 1].clone().rotateZ(Math.PI);
+      A.computeBoundingBox(); B.computeBoundingBox();
+      const tA = tabH(i), tB = tabH(i + 1), aTop = A.boundingBox.max.y - tA;
+      B.translate(i % 6 === 2 ? 22 : 0, aTop + Math.max(tA, tB) + 2 - tB - B.boundingBox.min.y, 0);
+      out.push(slide(i, A.translate(gx, gy - aTop, 0)), slide(i + 1, B.translate(gx, gy - aTop, 0)));
+    }
     // after assembly: each slide stands in its groove, the days left on the shelf shown; opens on this view, as the reference
     return assembled(out, file => {
       if (file === 'box') return boxGeo.clone();
