@@ -1,4 +1,5 @@
-import { SEAM, box, chk, col, font, letter, letterTag, part, rng, sel, tab, tabIf, txt } from './shared.js';
+import { keychain } from './keychain.js';
+import { SEAM, box, chk, col, font, letter, part, rng, sel, tab, tabIf, txt } from './shared.js';
 
 
 // «حرف كبير مع اسم (22 سم)»: a large standing letter with a thick name.
@@ -22,7 +23,7 @@ export const bigLetter = {
       font('lf1', 'خط الحرف', 'Letter font', 'graduate', ['alfaslab', 'ultra', 'graduate', 'playfair', 'bebas', 'titan', 'rubik', 'rakkas', 'cairo', 'lalezar']),
       rng('sx1', 'عرض الحرف (تمطيط)', 'Letter width (stretch)', 1.25, 1, 1.6, 0.05),
       font('nf1', 'خط الاسم', 'Name font', 'pacifico', ['pacifico', 'lobster', 'kaushan', 'dancing', 'yellowtail', 'shrikhand', 'ruqaa', 'rakkas', 'lemonada', 'marhey']),
-      rng('nw1', 'عرض الاسم % من عرض الحرف', 'Name width, % of the letter width', 90, 60, 140, 5),
+      rng('nw1', 'عرض الاسم % من عرض الحرف', 'Name width, % of the letter width', 88, 60, 140, 5),
       rng('ny1', 'مكان الاسم (من فوق لتحت %)', 'Name position (top to bottom, %)', 62, 30, 85),
       rng('rot1', 'ميلان الاسم', 'Name tilt', 6, -20, 20),
       sel('pm1', 'طريقة الطباعة', 'How it prints', 'two', [['two', 'جزئين: الحرف لحاله والاسم لحاله', 'Two parts: the letter, and the name apart'], ['one', 'طبعة وحدة بكل الألوان', 'One multi-colour print']]),
@@ -42,9 +43,12 @@ export const bigLetter = {
   ],
   async build(p, S) {
     if (p.style === 'ln') {
-      return letterTag(S, { letter: p.letter, lfont: p.lf1, H: p.H, sx: p.sx1, lbold: 0, rc: 1, name: p.name, nfont: p.nf1,
-        nw: p.nw1, ny: p.ny1, rot: p.rot1, nb: 0.6, T: p.T1, rimH: p.edge1 ? p.rimH1 : 0, rimW: 3, sw: p.sw1, sh: p.nh1, nameH: 1.2,
-        pmode: p.pm1, gap: 0.2, apart: 22, asm: true, ring: false, hr: 2, foot: 0, c1: p.c1, c2: p.c2, c3: p.c3, labels: ['الحرف', 'خلفية الاسم', 'الاسم'] });
+      // as the reference: the letter keychain itself, its letter's pen, strokes, corners, rim and name pen
+      // grown with the height (s = H / 48, the keychain's own height), no loop
+      const H = Math.max(220, p.H), s = H / 48;
+      return keychain.build({ letter: p.letter, lfont: p.lf1, H, sx: p.sx1, lbold: s, rc: s, cs: 0, slant: 0.75 * s, up: -0.35 * s,
+        name: p.name, nfont: p.nf1, nw: p.nw1, ny: p.ny1, rot: p.rot1, nb: 0.3 * s, pmode: p.pm1, gap: 0.2, T: p.T1,
+        rimH: p.edge1 ? p.rimH1 : 0, rimW: 1.1 * s, sw: p.sw1, sh: p.nh1, ring: false, hr: 2.2, c1: p.c1, c2: p.c2, c3: p.c3 }, S);
     }
     await Promise.all([S.loadFont(p.lfont, p.letter), S.loadFont(p.nfont, p.name || 'A')]);
     const L = S.textItem(p.letter, p.lfont, { height: p.H, sx: p.sx });

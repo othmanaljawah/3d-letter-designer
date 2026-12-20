@@ -409,7 +409,7 @@ window.runSuite = async function runSuite() {
     const bad = [];
     // [row, parts]: letter-and-name group, flat plates, QR plaque and car plate, then group D
     for (const [i, n] of [['bilingual', 2], ['frame', 3], ['keychain', 3], ['bigLetter', 3], ['grip', 4], ['medallion', 2], ['plaque', 3], ['markers', 2],
-      ['calligraphy', 4], ['standSign', 4], ['ornament', 4], ['gameBadge', 2], ['blockKeychain', 2], ['cableTag', 3], ['eidCard', 2], ['qrPlaque', 2],
+      ['calligraphy', 4], ['standSign', 3], ['ornament', 4], ['gameBadge', 2], ['blockKeychain', 2], ['cableTag', 3], ['eidCard', 2], ['qrPlaque', 2],
       ['carPlate', 3], ['keyName', 4], ['deskOrganiser', 2], ['newborn', 4], ['clicker', 5], ['spiderWeb', 4], ['nfcStand', 12], ['letterLegs', 4],
       ['blockName', 3], ['twoWay', 2], ['vase', 1], ['twoLetters', 2], ['espressoTray', 2], ['sweetBox', 3], ['ramadan', 31], ['hingeName', 2]]) {
       await pickModel(i);
@@ -519,18 +519,21 @@ window.runSuite = async function runSuite() {
     await kitSet('style', 'stand'); await pickModel(DEF);
     return (shown && hidden && names === 'جسم الحرف|وجه الحرف|الاسم|البيانات والرسومات') || `shown ${shown}, hidden ${hidden}, parts ${names}`;
   });
-  await T('C22', 'Standing sign: a lower bend angle makes the writing thinner from front to back; the automatic backing is left out when every piece reaches the base (one line, no icon)', async () => {
+  await T('C22', 'Standing sign: a lower bend angle makes the writing thinner from front to back; the automatic backing comes, as in the reference, only for two lines set apart or letters with dots', async () => {
     await pickModel($$('.mrow').findIndex(r => /لافتة كتابة/.test(r.textContent)));
     const depth = async () => (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'الحروف').y;
     const d88 = await depth();
     await kitSet('bend', 30);
     const d30 = await depth();
-    const withIcon = (await parse3MF(await press('#exp'))).meshes.map(m => m.name).includes('اللوحة');
-    await kitSet('icon', 'none'); await kitSet('l2', '');
-    const noIcon = (await parse3MF(await press('#exp'))).meshes.map(m => m.name).join('|');
-    await kitSet('icon', 't-crown'); await kitSet('bend', 88); await kitSet('l2', 'CARRY ON');
+    const names = async () => (await parse3MF(await press('#exp'))).meshes.map(m => m.name);
+    const plain = (await names()).join('|');
+    await kitSet('lg', 2);
+    const apart = (await names()).includes('اللوحة');
+    await kitSet('lg', -0.5); await kitSet('l2', 'joy');
+    const dots = (await names()).includes('اللوحة');
+    await kitSet('bend', 88); await kitSet('l2', 'CARRY ON');
     await pickModel(DEF);
-    return (d30 < d88 - 8 && withIcon && noIcon === 'القاعدة|الحروف') || `depth 88° ${d88.toFixed(1)}, 30° ${d30.toFixed(1)}, backing with icons ${withIcon}, parts without icons ${noIcon}`;
+    return (d30 < d88 - 8 && plain === 'القاعدة|الحروف|الأيقونة' && apart && dots) || `depth 88° ${d88.toFixed(1)}, 30° ${d30.toFixed(1)}, default parts ${plain}, backing for lines apart ${apart}, for dots ${dots}`;
   });
   await T('C23', 'Clicker text over the picture: a line is added, prints as its own part in its own colour, and removing line 1 moves line 2 up', async () => {
     await pickModel('clicker');

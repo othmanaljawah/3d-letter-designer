@@ -85,49 +85,6 @@ export function strokeBold(S, a, up, slant) {
   return S.redist({ g: a.g, f });
 }
 
-export async function letterTag(S, o) {
-  await Promise.all([S.loadFont(o.lfont, o.letter), S.loadFont(o.nfont, o.name || 'A')]);
-  const L = S.textItem(o.letter, o.lfont, { height: o.H, sx: o.sx });
-  const N = o.name.trim() ? S.textItem(o.name.trim(), o.nfont, { width: L.w * o.nw / 100, rot: o.rot }) : null;
-  const top = L.h / 2 + Math.max(0, o.lbold);
-  const ringR = o.hr + 2.4, ringY = top + o.hr * 0.7;
-  const ny = L.h / 2 - L.h * o.ny / 100;
-  const pad = 3 + Math.max(0, o.lbold) + o.sw + o.nb;
-  const g = S.grid(box([{ cx: 0, cy: 0, bw: L.w, bh: L.h, pad }, ...(N ? [{ cx: 0, cy: ny, bw: N.bw, bh: N.bh, pad }] : []),
-    ...(o.ring ? [{ cx: 0, cy: ringY, bw: 2 * ringR, bh: 2 * ringR, pad: 2 }] : [])]));
-  let Lf = S.draw(g, c => L.draw(c, 0, 0));
-  Lf = strokeBold(S, smoothField(S, Lf, o.cs), o.up ?? 0, o.slant ?? 0);
-  if (o.lbold) Lf = S.redist(S.offset(Lf, o.lbold));
-  Lf = S.round(Lf, o.rc);
-  let body = Lf;
-  if (o.ring) body = S.subtract(S.union(Lf, S.circle(g, 0, ringY, ringR)), S.circle(g, 0, ringY, o.hr));
-  let Nf = null, B = null;
-  if (N) {
-    Nf = S.draw(g, c => N.draw(c, 0, ny));
-    if (o.nb) Nf = S.offset(Nf, o.nb);
-    B = S.offset(Nf, o.sw);
-  }
-  const T = o.T, rimH = o.rimH, two = o.pmode === 'two' && B;
-  // two prints: the name piece drops into a pocket in the letter, `gap` wider all round, over a thin floor
-  const hole = B && (two ? S.offset(B, o.gap) : B), floor = two ? Math.min(0.8, T / 2) : 0;
-  const letterGeo = [S.extrude(hole ? S.subtract(body, hole) : body, floor, T, floor ? 0 : o.foot)];
-  if (floor) letterGeo.push(S.extrude(body, 0, floor + SEAM, o.foot));
-  if (rimH > 0) {
-    let rim = S.subtract(Lf, S.offset(Lf, -o.rimW));
-    if (hole) rim = S.subtract(rim, hole);
-    letterGeo.push(S.extrude(rim, T - SEAM, T + rimH));
-  }
-  // printed apart, the name piece lies `apart` mm below the letter
-  const dy = two ? -(L.h / 2 + ny + N.bh / 2 + o.sw + (o.apart ?? 8)) : 0, grp = two ? 'Name' : undefined;
-  const out = [
-    part(o.labels[0], 'letter', o.c1, S.merge(letterGeo), two ? 'Letter' : undefined),
-    B && part(o.labels[1], 'backing', o.c2, S.extrude(S.subtract(B, Nf), 0, T + o.sh - floor, o.foot)?.translate(0, dy, 0), grp),
-    Nf && part(o.labels[2], 'name', o.c3, S.extrude(Nf, 0, T + o.sh + o.nameH - floor, o.foot)?.translate(0, dy, 0), grp),
-  ].filter(Boolean);
-  // o.asm, put together: the name piece printed apart dropped into its pocket, on the floor there
-  return o.asm && two ? assembled(out, (f, g) => (f === 'letter' ? g : g.translate(0, -dy, floor))) : out;
-}
-
 // ===== Group B: flat plates with text and symbols =====
 export const ALL_FONTS = Object.keys(FONTS).filter(k => !FONTS[k].extra);
 export const SYMBOLS = [['none', 'بدون', 'None'], ['heart', 'قلب', 'Heart'], ['star', 'نجمة', 'Star'], ['moon', 'هلال', 'Crescent'],

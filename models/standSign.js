@@ -1,22 +1,5 @@
 import { TABLER_ICONS, col, fit, font, part, rng, sel, stack, tab, txt } from './shared.js';
 
-// True when every separate piece of the field reaches down to height y (so each one can stand on the base).
-function piecesReachBottom(a, y) {
-  const { W, H, k, oy } = a.g, seen = new Uint8Array(W * H), rowY = r => oy + (H - r - 0.5) / k;
-  for (let i = 0; i < W * H; i++) {
-    if (seen[i] || a.f[i] <= 0) continue;
-    let low = Infinity; const stack = [i]; seen[i] = 1;
-    while (stack.length) {
-      const j = stack.pop(), x = j % W, r = (j / W) | 0;
-      low = Math.min(low, rowY(r));
-      for (const n of [x > 0 && j - 1, x < W - 1 && j + 1, r > 0 && j - W, r < H - 1 && j + W]) if (n !== false && !seen[n] && a.f[n] > 0) { seen[n] = 1; stack.push(n); }
-    }
-    if (low > y) return false;
-  }
-  return true;
-}
-
-
 // «لافتة كتابة واقفة»: two lines of words on a backing that stands, leaning back, on a base.
 export const standSign = {
   nameKey: 'l1',
@@ -35,7 +18,7 @@ export const standSign = {
     tab('الشكل', 'Shape',
       rng('lean', 'ميلان الكتابة للخلف (درجة) — حتى ما تحتاج دعامات', 'Lean back (degrees) — so it needs no supports', 14, 0, 30),
       rng('bend', 'زاوية الانحناء للخلف (درجة) — أقل = أسهل طباعة', 'Bend back angle (degrees) — lower is easier to print', 88, 30, 88),
-      sel('backing', 'خلفية تمسك الحروف والنقاط والسطرين', 'Backing that holds the letters, dots and both lines', 'auto', [['auto', 'تلقائي (فقط لو في قطعة ما توصل للقاعدة)', 'Automatic (only if a piece would not reach the base)'], ['always', 'دائماً', 'Always'], ['none', 'بدون (الحروف نفسها هي اللوحة)', 'None (the letters are the sign)']]),
+      sel('backing', 'خلفية تمسك الحروف والنقاط والسطرين', 'Backing that holds the letters, dots and both lines', 'auto', [['auto', 'تلقائي (لسطرين متباعدين أو حروف بنقاط)', 'Automatic (for two lines set apart, or letters with dots)'], ['always', 'دائماً', 'Always'], ['none', 'بدون (الحروف نفسها هي اللوحة)', 'None (the letters are the sign)']]),
       { ...rng('margin', 'هامش الخلفية حول الحروف (مم)', 'Backing margin round the letters (mm)', 0.4, 0, 4, 0.2), when: p => p.backing !== 'none' },
       { ...rng('smooth', 'نعومة الخلفية (مم)', 'Backing smoothing (mm)', 2.5, 2, 10, 0.5), when: p => p.backing !== 'none' },
       sel('baseShape', 'شكل القاعدة', 'Base shape', 'rect', [['rect', 'مستطيل ناعم', 'Rounded rectangle'], ['pill', 'كبسولة', 'Pill']]),
@@ -48,19 +31,21 @@ export const standSign = {
     const it = [fit(S, p.l1, p.font, p.h1, 0, { spacing: p.spacing }), fit(S, p.l2, p.font, p.h2, 0, { spacing: p.spacing })];
     if (!it[0] && !it[1]) return [];
     const ys = stack(it, p.lg), tw = Math.max(...it.map(x => x?.bw ?? 0)), iS = p.isz, icon = p.icon !== 'none';
-    const places = !icon ? [] : (p.ipos === 'both' ? [-1, 1] : [p.ipos === 'left' ? -1 : 1]).map(s => [s * (tw / 2 + 3 + iS / 2), 0]);
+    // as in the reference, the icon stands on the writing's bottom line
+    const low = Math.min(...it.map((x, i) => (x ? ys[i] - x.bh / 2 : Infinity)));
+    const places = !icon ? [] : (p.ipos === 'both' ? [-1, 1] : [p.ipos === 'left' ? -1 : 1]).map(s => [s * (tw / 2 + 3 + iS / 2), low + iS / 2]);
     const xmin = Math.min(-tw / 2, ...places.map(([x]) => x - iS / 2)), xmax = Math.max(tw / 2, ...places.map(([x]) => x + iS / 2));
-    const top = Math.max(...it.map((x, i) => (x ? ys[i] + x.bh / 2 : -Infinity)), icon ? iS / 2 : -Infinity);
-    const bot = Math.min(...it.map((x, i) => (x ? ys[i] - x.bh / 2 : Infinity)), icon ? -iS / 2 : Infinity);
+    const top = Math.max(...it.map((x, i) => (x ? ys[i] + x.bh / 2 : -Infinity)), icon ? low + iS : -Infinity), bot = low;
     const pad = p.bold + p.margin + p.smooth + 3;
     const g = S.grid({ x0: xmin - pad, y0: bot - pad, x1: xmax + pad, y1: top + pad });
     let text = S.draw(g, c => it.forEach((x, i) => x?.draw(c, 0, ys[i])));
-    if (p.bold) text = S.offset(text, p.bold);
+    if (p.bold) text = S.offset(text, p.bold / 2);              // a pen `bold` wide, half of it outside, as the reference
     const iconF = icon ? S.subtract(S.symbol(g, p.icon, places, iS), S.offset(text, 0.6)) : null;
-    // backing: the letters merged into one piece, with a flat bottom edge to stand on.
-    // «auto» adds it only when some piece of the writing would not reach the base by itself.
-    const yb = bot - p.margin - p.bold, ink = iconF ? S.union(text, iconF) : text;
-    const none = p.backing === 'none' || (p.backing === 'auto' && piecesReachBottom(ink, yb + p.margin + p.bold + 1.5));
+    // backing: the letters merged into one piece, with a flat bottom edge to stand on. Every piece reaches
+    // the base through its own bend, so «auto» adds it as the reference does: for two lines set apart, and for
+    // dots (Arabic, i, j), which hold better on it.
+    const yb = bot - p.margin - p.bold / 2, ink = iconF ? S.union(text, iconF) : text;
+    const none = p.backing === 'none' || (p.backing === 'auto' && !((it[0] && it[1] && p.lg > 0) || /[\u0600-\u06FF]|[ij]/.test(p.l1 + p.l2)));
     let back = null;
     if (!none) {
       back = S.union(S.close(S.offset(ink, p.margin), p.smooth), S.draw(g, c => c.fillRect(xmin + 2, yb, xmax - xmin - 4, 3)));
@@ -70,7 +55,7 @@ export const standSign = {
     // as in the reference, the writing is bent back round a line 1.6 mm under its bottom edge: the front
     // leans back by «lean», the back lies at the bend angle
     const lean = Math.min(p.lean, p.bend - 10) * Math.PI / 180, t1 = p.bend * Math.PI / 180;
-    const r0 = 1.6, yAx = (none ? bot - p.bold : yb) - r0;
+    const r0 = 1.6, yAx = (none ? bot - p.bold / 2 : yb) - r0;
     const bendG = f => f && S.sweep(f, yAx, lean, t1, Math.max(6, Math.round((t1 - lean) * 16)));
     const backG = bendG(back), textG = bendG(text), iconG = bendG(iconF);
     const all = [backG, textG, iconG].filter(Boolean);
