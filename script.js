@@ -1307,7 +1307,8 @@ if (!THREE) {
     if (opts.name === undefined && !fitCheck(kitPlate()).fits) notes.push(t('dl.tooBig'));
     const name = (opts.name ?? (kit.nameKey ? p[kit.nameKey] : '')).trim();
     const base = [safe(modelName(activeModel)), kit.letterKey ? p[kit.letterKey] : '', safe(name)].filter(Boolean).join('-');
-    return pack(format, parts.map(x => ({ ...x, geometry: x.geometry.clone() })), base, notes.join(' '));
+    // a part may lie on the bed otherwise than the screen shows it (a button printed face down)
+    return pack(format, parts.map(x => ({ ...x, geometry: (x.printGeometry ?? x.geometry).clone() })), base, notes.join(' '));
   }
   exportFn = async (format, opts = {}) => {
     if (activeKit !== 'letterName') return exportKit(format, opts);

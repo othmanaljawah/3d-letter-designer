@@ -410,7 +410,7 @@ window.runSuite = async function runSuite() {
     // [row, parts]: letter-and-name group, flat plates, QR plaque and car plate, then group D
     for (const [i, n] of [['bilingual', 2], ['frame', 3], ['keychain', 3], ['bigLetter', 3], ['grip', 4], ['medallion', 2], ['plaque', 3], ['markers', 2],
       ['calligraphy', 4], ['standSign', 4], ['ornament', 4], ['gameBadge', 3], ['blockKeychain', 2], ['cableTag', 3], ['eidCard', 3], ['qrPlaque', 2],
-      ['carPlate', 4], ['keyName', 4], ['deskOrganiser', 2], ['newborn', 4], ['clicker', 4], ['spiderWeb', 4], ['nfcStand', 12], ['letterLegs', 4],
+      ['carPlate', 4], ['keyName', 4], ['deskOrganiser', 2], ['newborn', 4], ['clicker', 5], ['spiderWeb', 4], ['nfcStand', 12], ['letterLegs', 4],
       ['blockName', 3], ['twoWay', 2], ['vase', 1], ['twoLetters', 2], ['espressoTray', 1], ['sweetBox', 4], ['ramadan', 62], ['hingeName', 2]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
@@ -456,10 +456,10 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (codeOk && urlFirst && wifi && preset && long) || `code ${codeOk} (${h}), url ${urlFirst}, wifi ${wifi}, preset ${preset}, long ${long}`;
   });
-  await T('C19', 'Picture controls: until a picture is picked the clicker preview is empty and says why; a picture picked in the page shapes the button; a ready-made vase fills its fields', async () => {
+  await T('C19', 'Picture controls: until a picture is picked the clicker shows our example badge; a picture picked in the page shapes the button; a ready-made vase fills its fields', async () => {
     await pickModel('clicker');
-    await kitSet('mode', 'image'); await wait(300);
-    const asks = /صورة|picture/.test($('#dims').textContent);            // the size line says why the preview is empty
+    await kitSet('mode', 'image'); await kitReady();
+    const asks = /\d+ (?:أجزاء|parts)/.test($('#dims').textContent);     // the example builds: a size line with its parts
     // a 64 px picture made here: a black ring on white
     const cv = new OffscreenCanvas(64, 64), c = cv.getContext('2d');
     c.fillStyle = '#fff'; c.fillRect(0, 0, 64, 64); c.strokeStyle = '#000'; c.lineWidth = 8; c.beginPath(); c.arc(32, 32, 20, 0, Math.PI * 2); c.stroke();
@@ -472,7 +472,7 @@ window.runSuite = async function runSuite() {
     await kitSet('preset', 'twisted');
     const preset = $('[data-kit] [data-k="twist"]').value === '180' && $('[data-kit] [data-k="profile"]').value === 'bulb';
     await pickModel(DEF);
-    return (asks && built && kept && preset) || `asks ${asks}, built ${built} (${$('#dims').textContent}), not stored ${kept}, preset ${preset}`;
+    return (asks && built && kept && preset) || `example ${asks}, built ${built} (${$('#dims').textContent}), not stored ${kept}, preset ${preset}`;
   });
   await T('C20', 'Clicker picture tools: the picture tab shows only for a picture; a picture prints in its own colours with the background removed, or whole', async () => {
     await pickModel('clicker');
@@ -502,7 +502,7 @@ window.runSuite = async function runSuite() {
     const whole = /5 أجزاء|5 parts/.test($('#dims').textContent);           // the white background is a colour too
     await kitSet('keepAll', false); await kitSet('picMode', 'dark');
     const oneColour = /3 أجزاء|3 parts/.test($('#dims').textContent);
-    await kitSet('picMode', 'colors'); await kitSet('mode', 'letter');
+    await kitSet('picMode', 'colors'); await kitSet('mode', 'image');
     await pickModel(DEF);
     return (hiddenForLetter && shownForPicture && colours === 2 && pickersOk && recol && back && whole && oneColour) ||
       `tab hidden ${hiddenForLetter}, shown ${shownForPicture}, colours ${colours} (${meshes.map(m => m.name)}), pickers ${pickersOk} recolour ${recol} back ${back}, whole ${whole}, one colour ${oneColour}`;
@@ -552,7 +552,7 @@ window.runSuite = async function runSuite() {
     const moved = $('[data-kit] [data-k="t1"]').value === 'مرحبا' && $('[data-kit] [data-k="tc1"]').value === '#ff00ff' && $('[data-kit] [data-k="t2"]').closest('label').hidden;
     const n1 = count();
     $('[data-kit] [data-k="tdel1"]').click(); await kitReady();
-    await kitSet('mode', 'letter'); await pickModel(DEF);
+    await kitSet('mode', 'image'); await pickModel(DEF);
     return (n2 === n0 + 2 && coloured && moved && n1 === n0 + 1) || `parts ${n0} → ${n2} → ${n1}, colours in file ${coloured}, moved up ${moved}`;
   });
   await T('C24', 'Name keychain: each style shows its own controls and starts from its own values; sticker letters stand above the base; a one-side symbol goes opposite the loop', async () => {
@@ -577,7 +577,7 @@ window.runSuite = async function runSuite() {
   await T('C25', 'Clicker edges and walls: a circular wall round a square button makes the base wider; corner rounding shows only for the rectangle; edge styles keep three parts', async () => {
     await pickModel('clicker');
     const base = async () => (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'العلبة');
-    await kitSet('olOn', false); await kitSet('shape', 'square');
+    await kitSet('mode', 'letter'); await kitSet('olOn', false); await kitSet('shape', 'square');
     const b0 = await base();
     await kitSet('wshape', 'circle');
     const b1 = await base();
@@ -588,7 +588,7 @@ window.runSuite = async function runSuite() {
     await kitSet('bEdge', 'chamfer'); await kitSet('hEdge', 'chamfer');
     const ms = (await parse3MF(await press('#exp'))).meshes;
     const three = ms.length === 3 && ms.every(m => m.z > 0.5);
-    for (const [k, v] of [['bEdge', 'none'], ['hEdge', 'round'], ['wshape', 'follow'], ['shape', 'outline'], ['olOn', true]]) await kitSet(k, v);
+    for (const [k, v] of [['bEdge', 'none'], ['hEdge', 'round'], ['wshape', 'follow'], ['shape', 'outline'], ['mode', 'image'], ['olOn', false]]) await kitSet(k, v);
     await pickModel(DEF);
     return (b1.y > b0.y + 4 && wrHidden && wrShown && three) || `base ${b0.y.toFixed(1)} → ${b1.y.toFixed(1)}, corner control hidden ${wrHidden} shown ${wrShown}, parts ${ms.map(m => m.name)}`;
   });
@@ -684,14 +684,15 @@ window.runSuite = async function runSuite() {
     await kitSet('showMX', true); await kitSet('explode', true);
     const shownParts = $('#dims').textContent, b = await get(), btn = b.find(m => m.name === 'الزر');
     await kitSet('showMX', false); await kitSet('explode', false);
-    const viewOk = b.length === a.length && !b.some(m => /MX/.test(m.name)) && btn.z0 < 0.01 && !/5 أجزاء|5 parts/.test(shownParts);
+    // the switch shown is not counted as a part, and the button still lies on the bed in the file
+    const viewOk = b.length === a.length && !b.some(m => /MX/.test(m.name)) && btn.z0 < 0.01 && new RegExp(`${a.length} (?:أجزاء|parts)`).test(shownParts);
     await kitSet('test', true);
     const t = await get(); await kitSet('test', false);
     const testOk = t.length === 2 && t.every(m => /اختبار/.test(m.name) && m.x < 40);
     await kitSet('mode', 'word'); await kitSet('size', 90);
     await kitSet('nsw', '1'); const one = (await parse3MF(await press('#exp'))).xml.length;
     await kitSet('nsw', '2'); const two = (await parse3MF(await press('#exp'))).xml.length;
-    for (const [k, v] of [['nsw', 'auto'], ['size', 35], ['mode', 'letter'], ['olOn', true]]) await kitSet(k, v);
+    for (const [k, v] of [['nsw', 'auto'], ['size', 35], ['mode', 'image'], ['olOn', false]]) await kitSet(k, v);
     await pickModel(DEF);
     return (viewOk && testOk && two > one) || `view ${viewOk} (${a.length} → ${b.length}, button z0 ${btn?.z0}), test ${testOk} (${t.map(m => m.name)}), file ${one} → ${two}`;
   });
