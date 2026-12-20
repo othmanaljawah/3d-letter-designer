@@ -1,7 +1,7 @@
-import { PRINT_TAB, SEAM, assembled, col, font, glyphs, part, rand, rng, sel, tab, txt, upright } from './shared.js';
+import { PRINT_TAB, SEAM, assembled, col, fieldBox, font, part, rng, sel, tab, txt, upright } from './shared.js';
 
 
-// «حرفين وقلب»: two or three thick letters with a heart outline pressed into a pocket on their face.
+// «حرفين وقلب»: two or three thick letters standing up, with a brush-drawn heart pressed into a pocket on their face.
 export const twoLetters = {
   nameKey: 'letters',
   tabs: [
@@ -29,32 +29,52 @@ export const twoLetters = {
     const chars = [...p.letters].filter(ch => ch.trim()).slice(0, 3);
     if (!chars.length) return [];
     await S.loadFont(p.font, chars.join(''));
-    const gl = glyphs(S, chars, p.font, p.H), total = gl.items.reduce((s, it) => s + it.w, 0) + p.gap * (chars.length - 1);
-    const Wh = total * p.hw / 100, hx = 16, hy = 15;
-    const e = Math.max(total, Wh) / 2 + p.line + 4;
-    const g = S.grid({ x0: -e, y0: -p.H * 0.75 - 4, x1: e, y1: p.H * 0.75 + Math.max(0, p.raise) + Wh / 2 });
+    // every letter is scaled to exactly H tall, so all of them stand on one line and end at one height
+    const items = chars.map(ch => S.textItem(ch, p.font, { height: p.H })), total = items.reduce((s, it) => s + it.w, 0) + p.gap * (items.length - 1);
+    // the heart: its middle line hw wide (a share of the letters' width) and 0.9 × hh as tall,
+    // its top `raise` mm over the letters' top, never lower than their bottom
+    const hw = total * p.hw / 100, hh = hw * 0.9 * p.hh, lw = p.line, rot = -p.tilt * Math.PI / 180;
+    const e = Math.max(total, hw + lw) / 2 + 4;
+    const g = S.grid({ x0: -e, y0: -p.H / 2 - 4, x1: e, y1: Math.max(p.H / 2 + p.raise, hh + lw - p.H / 2) + lw + 4 + hw * Math.abs(Math.sin(rot)) / 2 });
     let x = -total / 2;
-    const Lf = S.draw(g, c => gl.items.forEach(it => { it.draw(c, x + it.w / 2, -gl.base + it.base); x += it.w + p.gap; }));
-    const sx = (Wh - p.line) / (2 * hx), sy = sx * p.hh, rnd = rand(5), wob = Array.from({ length: 6 }, () => rnd() * 2 * Math.PI);
-    const heart = S.draw(g, c => {
-      c.translate(0, p.raise); c.rotate(-p.tilt * Math.PI / 180);
-      for (let i = 0; i < 720; i++) {
-        const t = i / 720 * 2 * Math.PI, st = Math.sin(t);
-        let px = sx * 16 * st ** 3, py = sy * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16 * hy;
-        let w = p.line / 2;
-        if (p.hs === 'brush') w *= 0.45 + 0.8 * Math.abs(Math.sin(t + 0.6));
-        if (p.hs === 'hand') { px += Math.sin(5 * t + wob[0]) * 0.8 + Math.sin(11 * t + wob[1]) * 0.4; py += Math.sin(7 * t + wob[2]) * 0.8; }
-        c.beginPath(); c.arc(px, py, w, 0, Math.PI * 2); c.fill();
+    const Lf = S.draw(g, c => items.forEach(it => { it.draw(c, x + it.w / 2, 0); x += it.w + p.gap; }));
+    // the curve 16 sin³t, 13 cos t − 5 cos 2t − 2 cos 3t − cos 4t (its top 12, bottom −17), as points from the top dip
+    const curve = top => {
+      const pts = [];
+      for (let i = 0; i <= 1600; i++) {
+        const t = i / 1600 * 2 * Math.PI, a = 16 * Math.sin(t) ** 3, b = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+        pts.push([a / 16 * hw / 2, top - (12 - b) / 29 * hh]);
       }
-    });
-    const dep = p.depth;
-    const letters = S.merge([S.extrude(Lf, 0, dep - p.pocket, p.foot), S.extrude(S.subtract(Lf, S.offset(heart, p.fitGap)), dep - p.pocket - SEAM, dep)]);
-    // put together: the heart in its pocket, the letters standing on their bottom edge
-    letters.computeBoundingBox();
-    const y0 = letters.boundingBox.min.y;
+      if (p.hs === 'hand') {                          // the two ends run on straight past the dip and cross, as a pen drawing does
+        const n = pts.length, [cx, cy] = pts[0], u = (q, r) => { const l = Math.hypot(q[0] - r[0], q[1] - r[1]); return [(q[0] - r[0]) / l, (q[1] - r[1]) / l]; };
+        const dr = u(pts[12], pts[0]), dl = u(pts[0], pts[n - 13]), L = hh * 0.3;
+        for (let i = 1; i <= 120; i++) { const s = i / 120 * L; pts.unshift([cx - dr[0] * s, cy - dr[1] * s]); pts.push([cx + dl[0] * s, cy + dl[1] * s]); }
+      }
+      return pts;
+    };
+    const drawHeart = (c, top) => {
+      const pts = curve(top), n = pts.length, cy = top - hh / 2;
+      c.translate(0, cy); c.rotate(rot); c.translate(0, -cy);
+      for (let i = 0; i < n; i++) {
+        const [X, Y] = pts[i], q = pts[Math.min(n - 1, i + 1)], r = pts[Math.max(0, i - 1)], ang = Math.atan2(q[1] - r[1], q[0] - r[0]), u = i / (n - 1);
+        let w = lw;
+        if (p.hs === 'brush') w = lw * (0.32 + 0.68 * Math.abs(Math.sin(ang + 0.22 * Math.PI)));   // a broad nib held at 40°
+        if (p.hs === 'hand') w *= 0.45 + 0.55 * Math.min(1, u / 0.05, (1 - u) / 0.05);           // thinner where the pen starts and lifts
+        c.beginPath(); c.arc(X, Y, Math.max(w, 1.3) / 2, 0, Math.PI * 2); c.fill();
+      }
+    };
+    let top = p.H / 2 + p.raise, heart = S.draw(g, c => drawHeart(c, top));
+    const low = fieldBox(heart).y0;
+    if (low < -p.H / 2) { top += -p.H / 2 - low; heart = S.draw(g, c => drawHeart(c, top)); }
+    // the letters: solid at the back, and at the front a pocket the heart presses into, fit wider all round
+    const dep = p.depth, rd = Math.max(0.3, Math.min(p.pocket, dep - 3, p.ht - 0.6));
+    const letters = S.merge([S.extrude(Lf, 0, dep - rd), S.extrude(S.subtract(Lf, S.offset(heart, p.fitGap)), dep - rd - SEAM, dep)]);
+    // printed as in the reference: the letters standing on their bottom edge, the heart flat in front of them
+    upright(letters).translate(0, 0, p.H / 2);
+    const heartG = S.extrude(heart, 0, p.ht, p.foot), hb = fieldBox(heart);
     return assembled([
       part('الحروف', 'letters', p.c1, letters, 'Letters'),
-      part('القلب', 'heart', p.c2, S.extrude(heart, 0, p.ht, p.foot)?.translate(2 * e + 10, 0, 0), 'Heart'),
-    ], (f, g) => upright(f === 'heart' ? g.translate(-2 * e - 10, 0, dep - p.pocket) : g).translate(0, 0, -y0));
+      part('القلب (يُطبع لحاله)', 'heart', p.c2, heartG?.translate(-(hb.x0 + hb.x1) / 2, -dep - 8 - hb.y1, 0), 'Heart'),
+    ], (f, g2) => (f === 'heart' ? upright(g2.translate((hb.x0 + hb.x1) / 2, dep + 8 + hb.y1, dep - rd)).translate(0, 0, p.H / 2) : g2));
   },
 };

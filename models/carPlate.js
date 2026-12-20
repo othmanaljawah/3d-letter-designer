@@ -1,7 +1,7 @@
 import { PRINT_TAB, SEAM, chk, col, fit, font, part, rng, sel, tab, txt } from './shared.js';
 
 // Saudi plate letters and their Latin twins
-const SA_LETTERS = { 'ا': 'A', 'ب': 'B', 'ح': 'J', 'د': 'D', 'ر': 'R', 'س': 'S', 'ص': 'X', 'ط': 'T', 'ع': 'E', 'ق': 'G', 'ك': 'K', 'ل': 'L', 'م': 'Z', 'ن': 'N', 'ه': 'H', 'و': 'U', 'ى': 'V' };
+const SA_LETTERS = { 'ا': 'A', 'ب': 'B', 'ح': 'J', 'ج': 'J', 'د': 'D', 'ر': 'R', 'س': 'S', 'ص': 'X', 'ط': 'T', 'ع': 'E', 'ق': 'G', 'ك': 'K', 'ل': 'L', 'م': 'Z', 'ن': 'N', 'ه': 'H', 'و': 'U', 'ى': 'V' };
 const SA_ALIASES = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ي': 'ى', 'ة': 'ه' };
 const EMIRATES = [['ad', 'أبوظبي', 'ABU DHABI'], ['dxb', 'دبي', 'DUBAI'], ['shj', 'الشارقة', 'SHARJAH'], ['ajm', 'عجمان', 'AJMAN'],
   ['uaq', 'أم القيوين', 'UMM AL QAIWAIN'], ['rak', 'رأس الخيمة', 'RAS AL KHAIMAH'], ['fuj', 'الفجيرة', 'FUJAIRAH']];
@@ -38,6 +38,10 @@ function strokeDigit(c, d, cx, cy, h, sw) {
   c.restore();
 }
 const isCountry = (...c) => p => c.includes(p.country);
+const dark = { c1: '#ffffff', c2: '#1c1c20', c5: '#1c1c20' };
+const COUNTRY_PRESETS = { sa: { ...dark, c3: '#ffffff', num: '1234', latin: 'barlowc' }, sport: { ...dark, c3: '#ffffff', num: '4211', latin: 'archivo' },
+  qa: { ...dark, c3: '#8a1538', num: '123456', latin: 'archivo' }, kw: { ...dark, c3: '#1c1c20', num: '12345', latin: 'archivo' },
+  ae: { ...dark, c3: '#c8102e', num: '1234', latin: 'barlowc' }, us: { c1: '#ffffff', c2: '#1b3a8a', c5: '#1b3a8a', c3: '#ffffff', num: '1234', latin: 'barlowc' } };
 // plate-size presets set the height as a share of the width
 const PLATE_SIZES = { saN: { hp: 46 }, saW: { hp: 36 }, saL: { hp: 24 }, us: { hp: 50 } };
 
@@ -47,12 +51,14 @@ export const carPlate = {
   nameKey: 'num',
   tabs: [
     tab('الدولة والأرقام', 'Country & numbers',
-      sel('country', 'الدولة', 'Country', 'sa', [['sa', 'السعودية', 'Saudi Arabia'], ['us', 'أمريكية', 'United States'],
+      { ...sel('country', 'الدولة', 'Country', 'sa', [['sa', 'السعودية', 'Saudi Arabia'], ['us', 'أمريكية', 'United States'],
         ['sport', 'سعودية رياضية (أرقام وحروف لاتينية كبيرة)', 'Saudi sport (large Latin digits and letters)'], ['qa', 'قطر', 'Qatar'], ['kw', 'الكويت', 'Kuwait'], ['ae', 'الإمارات', 'UAE']]),
+        // choosing a country sets its numbers and colours, as the reference does
+        presets: COUNTRY_PRESETS },
       txt('num', 'الأرقام', 'Numbers', '1234', 7),
       { ...sel('lmode', 'أكتب حروف اللوحة بـ', 'Type the plate letters in', 'ar', [['ar', 'العربي (والإنجليزي يطلع تلقائياً)', 'Arabic (the Latin twins are added)'],
         ['en', 'الإنجليزي (والعربي يطلع تلقائياً)', 'Latin (the Arabic twins are added)'], ['free', 'حر: أكتب العربي والإنجليزي كل واحد لحاله', 'Free: type the Arabic and the Latin separately']]), when: isCountry('sa') },
-      { ...txt('saLetters', 'الحروف (حتى 3 من: ا ب ح د ر س ص ط ع ق ك ل م ن ه و ى)', 'Letters (up to 3 of: ا ب ح د ر س ص ط ع ق ك ل م ن ه و ى)', 'ا ب ح', 8), when: p => p.country === 'sa' && p.lmode === 'ar' },
+      { ...txt('saLetters', 'الحروف (حتى 3 من: ا ب ح د ر س ص ط ع ق ك ل م ن ه و ى)', 'Letters (up to 3 of: ا ب ح د ر س ص ط ع ق ك ل م ن ه و ى)', 'ا ب ج', 8), when: p => p.country === 'sa' && p.lmode === 'ar' },
       { ...txt('saLatin', 'الحروف (حتى 3 من: A B J D R S X T E G K L Z N H U V)', 'Letters (up to 3 of: A B J D R S X T E G K L Z N H U V)', 'A B J', 8), when: p => p.country === 'sa' && p.lmode === 'en' },
       { ...txt('freeAr', 'النص العربي (مثال: وطن)', 'Arabic text (e.g. وطن)', 'وطن', 8), when: p => p.country === 'sa' && p.lmode === 'free' },
       { ...txt('freeEn', 'النص الإنجليزي (مثال: KSA)', 'Latin text (e.g. KSA)', 'KSA', 8), when: p => p.country === 'sa' && p.lmode === 'free' },
@@ -77,14 +83,14 @@ export const carPlate = {
       rng('fi', 'بُعد الإطار عن الحافة (مم)', 'Frame inset from the edge (mm)', 0, 0, 5, 0.1),
       chk('double', 'إطار مزدوج (خط داخلي رفيع)', 'Double frame (thin inner line)', false),
       rng('fh', 'ارتفاع الإطار (مم)', 'Frame height (mm)', 1, 0.4, 2, 0.1),
-      font('latin', 'خط الأرقام والحروف اللاتينية', 'Font for digits and Latin letters', 'archivo', ['barlowc', 'archivo', 'roboto', 'inter', 'cairo']),
+      font('latin', 'خط الأرقام والحروف اللاتينية', 'Font for digits and Latin letters', 'barlowc', ['barlowc', 'archivo', 'roboto', 'inter', 'cairo']),
       font('arabic', 'خط الأرقام والحروف العربية', 'Font for Arabic digits and letters', 'kufi', ['kufi', 'kufi4', 'kufi9', 'kufi8', 'plexar', 'almarai', 'cairo', 'reemkufi']),
       { ...sel('order', 'ترتيب الحروف العربية', 'Arabic letter order', 'match', [['match', 'فوق نظيرها الإنجليزي مباشرة', 'Each over its Latin twin'],
         ['mirror', 'معكوس مثل اللوحة الحقيقية', 'Mirrored, as on a real plate']]), when: isCountry('sa') },
-      { ...sel('adig', 'شكل الأرقام العربية (لوحة السعودية)', 'Arabic digit shape (Saudi plate)', 'drawn', [['drawn', 'مرسومة (مستديرة عريضة مثل اللوحة)', 'Drawn (round and wide, as on the plate)'],
-        ['font', 'من الخط', 'From the font']]), when: isCountry('sa') },
+      { ...sel('adig', 'شكل الأرقام العربية (لوحة السعودية)', 'Arabic digit shape (Saudi plate)', 'font', [['font', 'من الخط', 'From the font'],
+        ['drawn', 'مرسومة (مستديرة عريضة)', 'Drawn (round and wide)']]), when: isCountry('sa') },
       rng('bold', 'تثخين الأرقام والحروف (مم)', 'Digits and letters bolder by (mm)', 0.4, 0, 1.2, 0.1),
-      rng('thin', 'تنحيف الأرقام (مم) — يوازنها مع الحروف', 'Digits thinner by (mm) — balances them with the letters', 0.5, 0, 1.6, 0.1)),
+      rng('thin', 'تنحيف الأرقام (مم) — يوازنها مع الحروف', 'Digits thinner by (mm) — balances them with the letters', 0, 0, 1.6, 0.1)),
     tab('شريط السعودية', 'Saudi strip',
       { ...sel('stripPos', 'مكان الشريط', 'Strip position', 'right', [['right', 'يمين', 'Right'], ['middle', 'الوسط', 'Middle']]), when: isCountry('sa') },
       { ...rng('ksaY', 'موضع KSA رأسياً % (0 = بالوسط)', 'KSA vertical position, % (0 = centred)', 0, -35, 35), when: isCountry('sa', 'sport') },
@@ -103,16 +109,20 @@ export const carPlate = {
       { ...rng('hr', 'نصف قطر الثقب (مم)', 'Hole radius (mm)', 2, 1.5, 4, 0.1), when: p => p.ring !== 'none' },
       { ...rng('ext', 'طول الطرف الزائد (مم)', 'Arm length (mm)', 9, 0, 20), when: p => p.ring === 'cornerX' },
       chk('mount', 'فتحتا تثبيت في اللوحة', 'Two mounting holes in the plate', false)),
-    tab('الألوان', 'Colours', col('c1', 'اللوحة', 'Plate', '#ffffff'), col('c2', 'الكتابة والإطار', 'Text and frame', '#1c1c20'),
-      col('c3', 'الشريط', 'Strip', '#1c1c20'), col('c4', 'كتابة الشريط', 'Strip text', '#ffffff')),
+    tab('الألوان', 'Colours', col('c1', 'اللوحة', 'Plate', '#ffffff'), col('c2', 'الكتابة', 'Text', '#1c1c20'), col('c5', 'الإطار', 'Frame', '#1c1c20'),
+      col('c3', 'الشريط (بلون اللوحة = بدون قطعة)', 'Strip (the plate colour = no separate piece)', '#ffffff'), col('c4', 'كتابة الشريط', 'Strip text', '#ffffff')),
     PRINT_TAB,
   ],
   async build(p, S) {
     const sa = p.country === 'sa', sport = p.country === 'sport', num = toLatinDigits(p.num), H = p.W * p.hp / 100;
+    // the Saudi plate thickens its characters by half the setting, as the reference does with its plate letters
+    const bold = sa ? p.bold * 0.5 : p.bold;
     // as in the reference, the width is that of the numbers and letters; the Saudi strip is added beside them
-    const W = sa ? p.W + H * 0.34 : p.W;
+    // as in the reference, a Saudi plate with four digits grows by a third of its digits' room, so they keep their size
+    const fi = p.fi, thinL = Math.max(0.6, p.fl * 0.5), m = fi + p.fl + 1.2 + (p.double ? 0.8 + thinL : 0), UU0 = p.W - (fi + p.fl) - m;
+    const PEX = sa && p.stripPos !== 'middle' && num.length >= 4 ? UU0 * 0.86 * 4 / 7 / 3 : 0, W = p.W + PEX;
     const free = sa && p.lmode === 'free';
-    await Promise.all([S.loadFont(p.latin, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789' + (free ? p.freeEn.toUpperCase() : '')),
+    await Promise.all([S.loadFont('archivo', 'KSA'), S.loadFont(p.latin, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789' + (free ? p.freeEn.toUpperCase() : '')),
       S.loadFont(p.arabic, 'السعودية الكويت قطر ٠١٢٣٤٥٦٧٨٩' + (free ? p.freeAr : '') + (p.qaTop ?? '') + (p.kwTop ?? ''))]);
     // ---- the outline, with its keyring ----
     const ring = p.ring, side = p.side === 'R' ? 1 : -1, ts = p.ts, tabLike = ring === 'tab' || ring === 'two';
@@ -142,11 +152,10 @@ export const carPlate = {
     const holeF = holes.length ? S.draw(g, c => holes.forEach(([x, y]) => { c.beginPath(); c.arc(x, y, hr, 0, Math.PI * 2); c.fill(); })) : null;
     const outline = loop ? S.union(rect, loop) : rect;
     // ---- frame and the box the content sits in ----
-    const fi = p.fi, thinL = Math.max(0.6, p.fl * 0.5), m = fi + p.fl + 1.2 + (p.double ? 0.8 + thinL : 0);
     const xl = -W / 2 + m, xr = W / 2 - m, yt = H / 2 - m, yb = -H / 2 + m;
     const ink = [], inkD = [], stripInk = [], lines = [], strips = [];   // inkD: digits, which can be made thinner
     const put = (list, text, font, cx, cy, bw, bh, o = {}) => { const it = text && fit(S, text, font, bh * 0.8, bw * 0.9, o); if (it) list.push(c => it.draw(c, cx, cy)); };
-    const vline = x => lines.push([x - p.dl / 2, yb, p.dl, yt - yb]), hline = (y, a, b) => lines.push([a, y - p.dl / 2, b - a, p.dl]);
+    const vline = x => lines.push([x - p.dl / 2, yb, p.dl, yt - yb]);
     if (sa) {
       let ar, la;
       if (p.lmode === 'en') {
@@ -157,49 +166,64 @@ export const carPlate = {
       } else {
         ar = [...p.saLetters.replace(/\s/g, '')].map(ch => SA_ALIASES[ch] ?? ch).filter(ch => SA_LETTERS[ch]).slice(0, 3); la = ar.map(ch => SA_LETTERS[ch]);
       }
-      const sw = (xr - xl) * 0.14, mid = p.stripPos === 'middle', fill = 1 - 2 * p.gap / 100;
-      const [s0, s1] = mid ? [-sw / 2, sw / 2] : [xr - sw, xr];
-      const [n0, n1, l0, l1] = mid ? [xl, s0, s1, xr] : [xl, (xl + s0) / 2, (xl + s0) / 2, s0];
-      const rows = [yt / 2, yb / 2], rh = (yt - yb) / 2;
-      // one cell per character, so each Arabic digit and letter sits over its Latin twin;
-      // Arabic letters read right to left, so the first one typed is the rightmost.
-      // All cells of a row share one size and one baseline.
-      const cells = (list, chars, font, a0, a1, y, n, rtl) => {
-        const w = (a1 - a0) / n, row = chars.length && S.textItem(chars.join(''), font, { height: rh * 0.66 });
-        if (!row) return;
-        const k = Math.min(row.k, ...chars.map(ch => row.k * w * fill / S.textItem(ch, font, { k: row.k }).w)), line = y - row.base * k / row.k;
-        chars.forEach((ch, i) => {
-          const it = S.textItem(ch, font, { k }), at = (n - chars.length) / 2 + i + 0.5;
-          list.push(c => it.draw(c, rtl ? a1 - w * at : a0 + w * at, line + it.base));
-        });
+      // the reference's layout: the digits take 4/7 of the room beside the strip, the letters the rest; every
+      // digit and letter has its own column, the Arabic one over its Latin one, all of a row one height
+      const mid = p.stripPos === 'middle', Hi = yt - yb, fe = W / 2 - fi - p.fl, UU = mid ? xr - xl : fe - xl;
+      const sw = PEX ? UU0 * 0.14 : UU * (mid ? 0.12 : 0.14), R = UU - sw, dw = PEX ? UU0 * 0.86 * 4 / 7 * 4 / 3 : R * 4 / 7, lw = R - dw;
+      const dcx = xl + dw / 2, scx = mid ? xl + dw + sw / 2 : xl + dw + lw + sw / 2, lcx = mid ? xl + dw + sw + lw / 2 : xl + dw + lw / 2;
+      const gp = p.gap / 100, ry = Hi * (gp + (0.43 - gp) / 2), rows = [ry, -ry], rh = Hi * (0.43 - gp);
+      // each character is sized so that with the thickening added it is h tall and at most w wide
+      const gD = Math.max(0, bold - p.thin), gL = bold;
+            const one = (list, ch, font, x, y, h, w, o) => { const gr = list === inkD ? gD : gL, it = fit(S, ch, font, h - 2 * gr, w - 2 * gr, o); if (it) list.push(c => it.draw(c, x, y)); };
+      const digits = num.slice(0, 4).split(''), nD = Math.max(digits.length, 1), cwD = dw / Math.max(nD, 3), HD = Math.min(rh, cwD * 1.08);
+      digits.forEach((d, i) => {
+        const x = dcx + (i - (nD - 1) / 2) * cwD;
+        one(inkD, d, p.latin, x, rows[1], HD * 0.87, cwD * 0.92);
+        if (p.adig === 'font') one(inkD, toArabicDigits(d), p.arabic, x, rows[0], HD * 0.72, cwD * 0.92);
+        else inkD.push(c => strokeDigit(c, d, x, rows[0], HD * 0.87 - 2 * gD, HD * 0.15));
+      });
+      // Arabic letters share one size (an alef 0.74 of the row's letter height, as the reference's are) and one
+      // baseline, the row's ink centred on the row
+      const arabicRow = (chars, xs, h, w) => {
+        const alef = S.textItem('ا', p.arabic, { height: h * 0.74 - 2 * gL });
+        w -= 2 * gL;
+        const its = chars.map(ch => { const it = S.textItem(ch, p.arabic, { k: alef.k }); return it.w > w ? S.textItem(ch, p.arabic, { k: alef.k * w / it.w }) : it; });
+        if (!its.length) return;
+        const top = Math.max(...its.map(it => it.base + it.h / 2)), bot = Math.min(...its.map(it => it.base - it.h / 2)), line = rows[0] - (top + bot) / 2;
+        its.forEach((it, i) => ink.push(c => it.draw(c, xs[i], line + it.base)));
       };
-      const digits = num.split(''), nd = Math.max(4, digits.length);
-      if (p.adig === 'font') cells(inkD, digits.map(toArabicDigits), p.arabic, n0, n1, rows[0], nd);
-      else {
-        // drawn digits: as tall as the font's would be, narrowed to fit their cell
-        const w = (n1 - n0) / nd, h = Math.min(rh * 0.66, w * fill / 0.86), sw = h * 0.15;
-        digits.forEach((d, i) => { const x = n0 + w * ((nd - digits.length) / 2 + i + 0.5); inkD.push(c => strokeDigit(c, d, x, rows[0], h, sw)); });
-      }
-      cells(inkD, digits, p.latin, n0, n1, rows[1], nd);
       if (free && !p.sep) {
-        put(ink, p.freeAr.trim(), p.arabic, (l0 + l1) / 2, rows[0], (l1 - l0) * fill, rh);
-        put(ink, p.freeEn.trim().toUpperCase(), p.latin, (l0 + l1) / 2, rows[1], (l1 - l0) * fill, rh);
+        one(ink, p.freeAr.trim(), p.arabic, lcx, rows[0], rh, lw * 0.9);
+        one(ink, p.freeEn.trim().toUpperCase(), p.latin, lcx, rows[1], rh, lw * 0.9);
+      } else if (free) {                               // one column per character, the Arabic read right to left
+        const n = Math.max(ar.length, la.length, 3), cw = lw / n, HF = Math.min(rh, cw * 1.1);
+        arabicRow(ar, ar.map((_, i) => lcx + ((ar.length - 1) / 2 - i) * cw), HF, cw * 0.92);
+        la.forEach((ch, i) => one(ink, ch, p.latin, lcx + (i - (la.length - 1) / 2) * cw, rows[1], HF, cw * 0.92));
       } else {
-        const nl = Math.max(3, ar.length, la.length);
-        cells(ink, ar, p.arabic, l0, l1, rows[0], nl, true);
-        cells(ink, la, p.latin, l0, l1, rows[1], nl, !free && p.order !== 'mirror');   // free text always reads normally
+        const nL = Math.max(la.length, 1), cwL = lw / Math.max(nL, 3), HL = Math.min(rh, cwL * 1.1), xs = la.map((_, i) => lcx + (i - (nL - 1) / 2) * cwL);
+        la.forEach((ch, i) => one(ink, ch, p.latin, xs[i], rows[1], HL * 0.88, cwL * 0.92));
+        // over its own Latin letter, or mirrored as on a real plate
+        arabicRow(p.order === 'mirror' ? [...ar].reverse() : ar, xs, HL, cwL * 0.92);
       }
-      strips.push([s0, yb, s1 - s0, yt - yb]);
-      const sx = (s0 + s1) / 2, sh = yt - yb;
-      // K, S and A stacked; ksaY moves the stack within the room between the word above and the mark below
-      const ky = Math.max(-0.08, Math.min(0.03, p.ksaY / 100)) * sh;
-      put(stripInk, 'السعودية', p.arabic, sx, yt - sh * 0.12, sw, sh * 0.2);
-      ['K', 'S', 'A'].forEach((ch, i) => put(stripInk, ch, p.latin, sx, (yt + yb) / 2 - sh * 0.03 + ky + sh * 0.16 * (1 - i), sw, sh * 0.16));
+      // the strip: K, S and A stacked (raised a little when a mark sits under them), in Archivo as there, in the
+      // text's colour, or in the strip text's when the strip has a colour of its own
+      const kl = p.c3.toLowerCase() !== p.c1.toLowerCase() ? stripInk : ink;
+      const ky = Hi * p.ksaY / 100 + (p.mark !== 'none' ? Hi * 0.1 : 0);
+      // (their font size is 0.18 of the box's height, narrowed to 0.7 of the strip if need be)
+      const kk = Math.min(Hi * 0.18 / 100, ...['K', 'S', 'A'].map(ch => S.textItem(ch, 'archivo', { width: sw * 0.7 }).k));
+      ['K', 'S', 'A'].forEach((ch, i) => { const it = S.textItem(ch, 'archivo', { k: kk }); kl.push(c => it.draw(c, scx, ky + Hi * (0.22 - i * 0.22))); });
       if (p.mark !== 'none') {
-        const r = Math.min(sw * 0.28, sh * 0.07), my = yb + sh * 0.1;
-        stripInk.push(c => { c.beginPath(); if (p.mark === 'circle') c.arc(sx, my, r, 0, Math.PI * 2); else { c.moveTo(sx, my + r); c.lineTo(sx + r, my - r * 0.8); c.lineTo(sx - r, my - r * 0.8); c.closePath(); } c.fill(); });
+        const r = Hi * 0.05, my = -Hi * 0.38;
+        kl.push(c => { c.beginPath(); if (p.mark === 'circle') c.arc(scx, my, r, 0, Math.PI * 2); else { c.moveTo(scx - r, my + r * 0.8); c.lineTo(scx + r, my + r * 0.8); c.lineTo(scx, my - r * 0.9); c.closePath(); } c.fill(); });
       }
-      if (p.cells) { if (mid) { vline(s0); vline(s1); } else { vline(n1); vline(s0); } hline(0, n0, n1); hline(0, l0, l1); }
+      strips.push([scx - sw / 2, yb, sw, Hi]);
+      // the strip's edge always; the row line and the digits' edge as the boxes' lines
+      const fT = H / 2 - fi - p.fl + 0.05, fL = -fe - 0.05, full = x => lines.push([x - p.dl / 2, -fT, p.dl, 2 * fT]);
+      full(scx - sw / 2); if (mid) full(scx + sw / 2);
+      if (p.cells) {
+        if (mid) { lines.push([fL, -p.dl / 2, xl + dw - fL, p.dl], [xl + dw + sw, -p.dl / 2, fe + 0.05 - (xl + dw + sw), p.dl]); }
+        else { lines.push([fL, -p.dl / 2, scx - sw / 2 - fL, p.dl]); full(xl + dw); }
+      }
     } else if (sport) {
       // one row of large Latin characters, and the country in a box on the right
       const big = p.num.toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim() || '1234';
@@ -237,7 +261,7 @@ export const carPlate = {
     const drawAll = l => (l.length ? S.draw(g, c => l.forEach(f => f(c))) : null);
     const grow = (f, d) => (f && d ? S.offset(f, d) : f);
     const join = fs => fs.filter(Boolean).reduce((a, b) => (a ? S.union(a, b) : b), null);
-    let text = join([grow(drawAll(ink), p.bold), grow(drawAll(inkD), p.bold - p.thin), lines.length && S.draw(g, c => lines.forEach(([x, y, w, h]) => c.fillRect(x, y, w, h)))]);
+    let text = join([grow(drawAll(ink), bold), grow(drawAll(inkD), bold - p.thin), lines.length && S.draw(g, c => lines.forEach(([x, y, w, h]) => c.fillRect(x, y, w, h)))]);
     const band = (f, d, w) => S.subtract(S.offset(f, -d), S.offset(f, -d - w));
     let frame = band(rect, fi, p.fl);
     if (p.double) frame = S.union(frame, band(rect, fi + p.fl + 0.8, thinL));
@@ -250,7 +274,8 @@ export const carPlate = {
     const mr = Math.max(1.5, Math.min(2.5, H * 0.06));
     const mount = p.mount ? S.draw(g, c => [-1, 1].forEach(sx => { c.beginPath(); c.arc(sx * (xr - xl) * 0.3, 0, mr, 0, Math.PI * 2); c.fill(); })) : null;
     const cutAll = holeF && mount ? S.union(holeF, mount) : holeF ?? mount;
-    const stripF = strips.length ? S.draw(g, c => strips.forEach(([x, y, w, h]) => c.fillRect(x, y, w, h))) : null;
+    // a strip in the plate's own colour is no separate piece (the reference's default Saudi strip)
+    const stripF = strips.length && p.c3.toLowerCase() !== p.c1.toLowerCase() ? S.draw(g, c => strips.forEach(([x, y, w, h]) => c.fillRect(x, y, w, h))) : null;
     let stripText = drawAll(stripInk);
     if (stripText && p.bold) stripText = S.intersect(S.offset(stripText, p.bold * 0.6), S.offset(stripF, -0.4));
     if (text && stripF) text = S.subtract(text, S.offset(stripF, 0.01));
@@ -260,7 +285,8 @@ export const carPlate = {
     // [label, file, colour, [[field, z0, z1, on the bed]]]
     const layers = [
       ['اللوحة', 'plate', p.c1, [[cut(stripF ? S.subtract(outline, stripF) : outline), 0, T, true]]],
-      ['الكتابة والإطار', 'text', p.c2, [[cut(text, 1.2), T - SEAM, T + lh], [cut(frame), T - SEAM, T + fh]]],
+      ['الإطار', 'rim', p.c5, [[cut(frame), T - SEAM, T + fh]]],
+      ['الكتابة', 'text', p.c2, [[cut(text, 1.2), T - SEAM, T + lh]]],
       ['الشريط', 'strip', p.c3, [[cut(stripF), 0, T, true]]],
       ['كتابة الشريط', 'striptext', p.c4, [[cut(stripText, 1.2), T - SEAM, T + lh]]],
     ];
