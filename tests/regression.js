@@ -783,6 +783,50 @@ window.runSuite = async function runSuite() {
       if (linux ? Math.sign(at) !== Math.sign(want) || Math.abs(at) > 125 : !near(at, want, tol)) bad.push(`${en} stands at ${at.toFixed(1)} (ref ${want})`);
     }
     await kitSet('ar', 'جود'); await kitSet('en', 'Joud');
+    // as in the reference, in «thru» the whole English is as deep as the Arabic and stands out in front of it:
+    // every upward face of the white above the first layers is its front at 22.5 mm, also where it runs past
+    // the Arabic (مريم/Maryam)
+    for (const [ar, en] of [['جود', 'Joud'], ['مريم', 'Maryam']]) {
+      const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S), p = parts.find(q => q.file === 'english').geometry.toNonIndexed().attributes.position.array, zs = new Set();
+      for (let i = 0; i < p.length; i += 9) {
+        const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz);
+        if (L > 1e-9 && nz / L > 0.99 && p[i + 2] > 1) zs.add(Math.round(p[i + 2] * 10) / 10);   // (below 1 mm: the step of the narrower first layers)
+      }
+      if ([...zs].some(z => !near(z, 22.5, 0.05))) bad.push(`${en}: white faces up at ${[...zs].sort((x, y) => x - y).join(', ')} mm`);
+    }
+    // «سماكة الإنجليزي» only matters (and is only offered) with the white on top
+    const offered = () => { const e = $('[data-kit] [data-k="d2"]'); return !!e && !e.closest('label').hidden; };
+    const d2Thru = offered(); await kitSet('mode', 'after'); const d2After = offered(); await kitSet('mode', 'thru');
+    if (d2Thru || !d2After) bad.push(`English thickness offered: thru ${d2Thru}, after ${d2After}`);
+    await pickModel(DEF);
+    return !bad.length || bad.join('; ');
+  });
+  await T('C34', 'NFC stand: the buttons offer the reference\'s brand marks (Simple Icons, CC0), each a closed inlay inside the button rim; the right button is Facebook by default, as in the reference', async () => {
+    await pickModel('nfcStand');
+    const K = await import('../kits.js'), S = await import('../shapes.js'), bad = [];
+    const THREE = await import('three'), { mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.js');
+    const open = g0 => {
+      const g = g0.index ? g0.toNonIndexed() : g0, m = mergeVertices(new THREE.BufferGeometry().setAttribute('position', g.getAttribute('position')), 1e-4), ix = m.index.array, c = new Map();
+      for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const a = ix[i + k], b = ix[i + (k + 1) % 3], key = a < b ? `${a}_${b}` : `${b}_${a}`; c.set(key, (c.get(key) || 0) + 1); }
+      let n = 0; for (const v of c.values()) if (v !== 2) n++; return n;
+    };
+    const brands = ['instagram', 'whatsapp', 'tiktok', 'x', 'facebook', 'youtube', 'messenger', 'discord', 'etsy', 'ebay', 'paypal', 'zelle', 'venmo', 'klarna', 'snapchat'];
+    const offered = $$('[data-kit] [data-k="b1"] option').map(o => o.value), missing = brands.filter(n => !offered.includes('b-' + n));
+    if (missing.length) bad.push(`not offered: ${missing.join(', ')}`);
+    const def = K.kitDefaults('nfcStand');
+    if (def.b1 !== 'b-facebook' || def.b2 !== 'heart' || def.b3 !== 'mail') bad.push(`defaults ${def.b1}/${def.b2}/${def.b3}`);
+    // ic0 is the left button (b3), ic2 the right one (b1)
+    for (let i = 0; i < brands.length; i += 3) {
+      const set = { b3: 'b-' + brands[i], b2: 'b-' + brands[i + 1], b1: 'b-' + brands[i + 2] };
+      const P = await K.KITS.nfcStand.build({ ...def, ...set }, S);
+      for (const [j, k] of [[0, 'b3'], [1, 'b2'], [2, 'b1']]) {
+        const ic = P.find(q => q.file === `ic${j}`);
+        if (!ic) { bad.push(`${set[k]}: no inlay`); continue; }
+        const e = open(ic.geometry); ic.geometry.computeBoundingBox(); const B = ic.geometry.boundingBox, w = B.max.x - B.min.x, h = B.max.y - B.min.y;
+        if (e || w < 8 || w > 30 || h < 2 || h > 30) bad.push(`${set[k]}: ${e} open edges, ${w.toFixed(1)} × ${h.toFixed(1)}`);
+      }
+    }
     await pickModel(DEF);
     return !bad.length || bad.join('; ');
   });

@@ -157,7 +157,7 @@ export const bilingual = {
       rng('stAng', 'زاوية الثبات المطلوبة °', 'Tilt it must survive (°)', 15, 8, 35),
       { ...rng('d1', 'سماكة الاسم العربي (مم) — الشائع 20', 'Arabic name thickness (mm) — 20 is usual', 20, 6, 40) },
       { ...rng('maxT', 'أقصى سماكة تلقائية (مم)', 'Largest automatic thickness (mm)', 40, 20, 70) },
-      rng('d2', 'سماكة الإنجليزي (مم)', 'English thickness (mm)', 5, 3, 12, 0.5),
+      { ...rng('d2', 'سماكة الإنجليزي خارج العربي (مم)', 'English thickness outside the Arabic (mm)', 5, 3, 12, 0.5), when: p => p.mode === 'after' },
       { ...chk('cutDesc', 'قص الأجزاء النازلة تحت خط الكتابة ليقف الاسم على خطه', 'Cut what hangs below the writing line, so the name stands on it', false), when: p => p.ashape !== 'img' },
       chk('flat', 'قص قاع مسطح صغير ليستقر (بدون أي قاعدة)', 'Cut a small flat bottom so it sits steady (no base)', false),
       { ...rng('flatMax', 'أقصى قص للقاع % من ارتفاع القطعة', 'Deepest bottom cut, % of the piece height', 6, 0, 20) },
@@ -452,7 +452,10 @@ export const bilingual = {
     if (!Af && !Ef) return [];
     // ---- thickness, and how steadily it stands ----
     const over = Af && Ef ? S.intersect(Ef, Af) : null, enOut = Ef ? (Af ? S.subtract(Ef, Af) : Ef) : null;
-    const depthOf = d1 => [[Af && over ? S.subtract(Af, over) : Af, d1], [over, d1 + p.lift], [enOut, Af ? p.d2 : d1 + p.lift]];
+    // as in the reference, the whole English is as deep as the Arabic and stands out «بروز» in front of it; only
+    // «بعد انتهاء الأحمر» keeps the letters outside the Arabic at «سماكة الإنجليزي» (they print on the bed)
+    const enD = d1 => (Af && p.mode === 'after' ? p.d2 : d1 + p.lift);
+    const depthOf = d1 => [[Af && over ? S.subtract(Af, over) : Af, d1], [over, d1 + p.lift], [enOut, enD(d1)]];
     const massOf = d1 => {
       let m = 0, mx = 0, my = 0, mz = 0;
       for (const [f, d] of depthOf(d1)) if (f) for (const [x, y] of pts(f)) { m += d; mx += x * d; my += y * d; mz += d * d / 2; }
@@ -463,7 +466,7 @@ export const bilingual = {
     if (p.autoT) d1 = Math.min(p.maxT, Math.max(6, Math.ceil(2 * (massOf(20).y - ub.y0) * Math.tan(p.stAng * D2R))));
     const M = massOf(d1), base = pts(U).filter(([, y]) => y < ub.y0 + 0.6);
     const sx0 = Math.min(...base.map(q => q[0])), sx1 = Math.max(...base.map(q => q[0])), h = Math.max(1, M.y - ub.y0);
-    const depthAt = Af && base.some(([x, y]) => { const { W, H, k, ox, oy } = g, i = Math.floor((x - ox) * k), r = Math.floor(H - (y - oy) * k); return Af.f[r * W + i] > 0; }) ? d1 : p.d2;
+    const depthAt = Af && base.some(([x, y]) => { const { W, H, k, ox, oy } = g, i = Math.floor((x - ox) * k), r = Math.floor(H - (y - oy) * k); return Af.f[r * W + i] > 0; }) ? d1 : enD(d1);
     const ang = v => Math.atan2(v, h) / D2R;
     const dirs = [['اليمين', 'Right', ang(sx1 - M.x)], ['اليسار', 'Left', ang(M.x - sx0)], ['الأمام', 'Front', ang(depthAt - M.z)], ['الخلف', 'Back', ang(M.z)]];
     const weak = dirs.reduce((a, d) => (d[2] < a[2] ? d : a)), grams = Math.round(M.m / 1000 * 1.24 * 0.45);
@@ -485,7 +488,7 @@ export const bilingual = {
     const cap = mode === 'cap' && Af && Ef;
     const white = cap ? S.extrude(Ef, d1, top, 0) : Ef && S.merge([
       over ? S.extrude(S.offset(over, SEAM), mode === 'thru' ? 0 : d1, top, p.foot) : null,
-      enOut ? S.extrude(enOut, 0, Af ? p.d2 : top, p.foot) : null,
+      enOut ? S.extrude(enOut, 0, mode === 'after' && Af ? p.d2 : top, p.foot) : null,
     ].filter(Boolean));
     const redGeo = red && S.extrude(cap ? S.union(Af, Ef) : red, 0, d1, p.foot);
     const out = [

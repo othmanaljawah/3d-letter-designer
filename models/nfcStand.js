@@ -1,8 +1,12 @@
 import { ALL_FONTS, KIT_IMAGES, PIC_MODES, PRINT_TAB, SEAM, assembled, col, fit, font, img, part, picField, rng, sel, tab, txt } from './shared.js';
 
-// the buttons' icons (the reference's list, as far as this copy has the drawings) and a picture of your own
-const ICONS = [['mail', 'إيميل', 'Email'], ['heart', 'قلب', 'Heart'], ['globe', 'موقع (كرة أرضية)', 'Website (globe)'], ['phone', 'اتصال', 'Call'],
-  ['pin', 'موقع على الخريطة', 'Map pin'], ['star', 'تقييم (نجمة)', 'Review (star)'], ['t-coin', 'دولار', 'Money'], ['wifi', 'NFC', 'NFC'],
+// the buttons' icons, in the reference's order: the brand marks (Simple Icons, CC0; Amazon is not among them,
+// a picture of its logo can be uploaded instead), the plain icons, then a few more of ours and a picture of your own
+const ICONS = [['b-instagram', 'انستقرام', 'Instagram'], ['b-whatsapp', 'واتساب', 'WhatsApp'], ['b-tiktok', 'تيك توك', 'TikTok'], ['b-x', 'X (تويتر)', 'X (Twitter)'],
+  ['globe', 'موقع (كرة أرضية)', 'Website (globe)'], ['b-facebook', 'فيسبوك', 'Facebook'], ['b-youtube', 'يوتيوب', 'YouTube'], ['b-messenger', 'ماسنجر', 'Messenger'],
+  ['mail', 'إيميل', 'Email'], ['heart', 'قلب', 'Heart'], ['b-discord', 'ديسكورد', 'Discord'], ['b-etsy', 'Etsy', 'Etsy'], ['b-ebay', 'eBay', 'eBay'],
+  ['b-paypal', 'PayPal', 'PayPal'], ['t-coin', 'دولار', 'Money'], ['b-zelle', 'Zelle', 'Zelle'], ['b-venmo', 'Venmo', 'Venmo'], ['b-klarna', 'Klarna', 'Klarna'],
+  ['b-snapchat', 'سناب', 'Snapchat'], ['phone', 'اتصال', 'Call'], ['pin', 'موقع على الخريطة', 'Map pin'], ['star', 'تقييم (نجمة)', 'Review (star)'], ['wifi', 'NFC', 'NFC'],
   ['chat', 'محادثة', 'Chat'], ['camera', 'كاميرا', 'Camera'], ['note', 'نوتة موسيقية', 'Music note'], ['house', 'بيت', 'House'],
   ['sparkle', 'لمعة', 'Sparkle'], ['gem', 'جوهرة', 'Gem'], ['img', 'شعارك (صورة)', 'Your logo (picture)']];
 
@@ -47,7 +51,7 @@ export const nfcStand = {
       { ...img('b3Pic', 'شعار الزر اليسار', 'Left button logo'), when: p => p.b3 === 'img' },
       sel('b2', 'الزر الوسط', 'Middle button', 'heart', ICONS),
       { ...img('b2Pic', 'شعار الزر الوسط', 'Middle button logo'), when: p => p.b2 === 'img' },
-      sel('b1', 'الزر اليمين', 'Right button', 'globe', ICONS),
+      sel('b1', 'الزر اليمين', 'Right button', 'b-facebook', ICONS),
       { ...img('b1Pic', 'شعار الزر اليمين', 'Right button logo'), when: p => p.b1 === 'img' }),
     tab('الألوان', 'Colours',
       col('c1', 'اللون الأبيض (القاعدة، اللوحة، أيقونات الأزرار)', 'The white (base, plate, button icons)', '#ffffff'),

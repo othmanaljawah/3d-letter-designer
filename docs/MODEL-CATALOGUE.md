@@ -62,7 +62,7 @@ New in the engine for this group: pictures traced into shapes (picked in the pag
 | 12 | Newborn plaque | Background margin and offset. English script fonts: 4 of 6. Built: the big-letter style as in the original (a thick letter with a coloured face inside a rim, the name tilted across it, the details, small drawings, stars, moon and cloud laid out in the free room; height, stretch, rounding, name width, position and tilt, depth, rim width, moon and cloud); also the original's default style, a thick name standing on a base with the English name, birth details and small icons on the base front, as one piece or a name with a tab in a slot |
 | 15 | Key-button clicker | Flags and emoji; your own font file; icon search; the on-screen editor that moves, turns and splits the design across several keys;  more than one switch; test-fit piece; keyring position by angle or a hole in the base; switch preview and exploded view. Built: a picture printed in its own colours (automatic or 2–12 colours, keep-detail and edge-smoothing), automatic background removal with a strength slider, keep the whole picture, crop and the seven picture adjustments, a sticker-style outline, a colour picker for each picture colour with «picture's own colours / fewer / more» buttons; up to 5 lines of text over the picture, each with its own font, colour, size and place; wall shape round the picture (follows it / rounded rectangle with corner rounding / pill / circle / hexagon) and wall thickness; button top edge and base edges rounded or chamfered; side wall texture (knurled, honeycomb, brick, vertical lines, waves, carbon, round dimples, scales) |
 | 16 | Name on a spider web | — |
-| 18 | NFC stand | Brand icons (Instagram, WhatsApp, TikTok, X, Facebook, YouTube): replaced by plain icons (phone, chat, website, mail, camera, map pin, …); own picture per button; icon direction; a second logo for the white plate (one logo, inside the circle) |
+| 18 | NFC stand | Brand icons: 15 of the original's 16 (Simple Icons, CC0; Amazon is not in that set, so its logo goes in as a picture); own picture per button; icon direction; a second logo for the white plate (one logo, inside the circle) |
 | 19 | Letter with moving legs | Legs and arms are separate pieces on printed pegs, not print-in-place. Built: hand distance and hand turn |
 | 21 | Block-letter name | — (the grass is a jagged outline, not separate blades) |
 | 22 | Name readable both ways | Arabic: Latin letters and digits only, because each letter has to stand on its own |
@@ -84,7 +84,7 @@ Trademark note: four models are named after brands (a game, a phone grip, keyboa
 ## 0 · Bilingual name (A)
 - **Names:** Arabic name «جود»; tilt (left / straight / right / as the font writes it); source (font / import image or SVG + black threshold 140 (20–240) + invert); Arabic font (19 fonts, default Aref Ruqaa); Arabic width 250 mm (100–400); approx. letter height 58 (30–120); flatten baseline on/off + angle 6° (0–25); drawn kashida on/off + length 40% (0–60); manual kashida 0 (0–12); after letter no. 1 (1–4); English name «Joud»; English script font (6, default Pacifico); fallback font if second name is Arabic (6); English size 32 mm (16–80)
 - **Assembly:** white layers (through the whole depth / after the red / red to the end, only the raised part white); auto-place English on/off; move English −150…150; auto-rest on the steadiest angle on/off; raise English −20…40; manual tilt −20…20°; English stands out 2.5 mm (0.5–8); max English width 55% (15–80)
-- **Thickness & stability:** auto thickness on/off; target stability angle 15° (8–35); Arabic depth 20 mm (6–40); max auto depth 40 (20–70); English depth 5 (3–12); trim descenders on/off; cut a flat bottom on/off + max cut 6% (0–20) + min flat width 35% (20–80)
+- **Thickness & stability:** auto thickness on/off; target stability angle 15° (8–35); Arabic depth 20 mm (6–40); max auto depth 40 (20–70); English depth outside the Arabic 5 (3–12, only with the white after the red: otherwise the whole English is the Arabic depth + the stand-out); trim descenders on/off; cut a flat bottom on/off + max cut 6% (0–20) + min flat width 35% (20–80)
 - **Colours:** 2 · ⊕
 
 ## 1 · Key-button name keychain (D)
@@ -196,7 +196,7 @@ Trademark note: four models are named after brands (a game, a phone grip, keyboa
 ## 18 · NFC stand (D)
 - **Logo:** upload a logo for the white plate (optional); logo size 100% (30–160)
 - **Arch circle:** inside the arch circle (empty / logo image) + upload
-- **Buttons:** icon direction (4); left / middle / right button icon (25 each: Instagram, WhatsApp, TikTok, X, website, Facebook, YouTube, email, heart, …) + own logo for each
+- **Buttons:** icon direction (4); left / middle / right button icon (30 each: Instagram, WhatsApp, TikTok, X, website, Facebook, YouTube, Messenger, email, heart, Discord, Etsy, eBay, PayPal, money, Zelle, Venmo, Klarna, Snapchat, call, map pin, star, NFC, and 6 more; default email / heart / Facebook) + own logo for each
 - **Colours:** 2
 
 ## 19 · Letter with moving legs (D)

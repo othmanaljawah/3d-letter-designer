@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FONTS } from './data.js';
 import { TABLER } from './vendor/icons/tabler-filled.js';
+import { BRANDS } from './vendor/icons/simple-icons.js';
 
 const FONT_DIR = 'vendor/fonts/';
 const family = key => `KF-${key}`;
@@ -207,6 +208,11 @@ export function symbol(g, kind, places, s, rot = 0, sx = 1) {
 // Tabler icons as symbols «t-name»: drawn on their 24-unit grid, scaled to one unit and turned y-up
 for (const [k, ds] of Object.entries(TABLER)) {
   SYMBOL_PATHS[`t-${k}`] = c => { c.save(); c.scale(1 / 24, -1 / 24); c.translate(-12, -12); for (const d of ds) c.fill(new Path2D(d)); c.restore(); };
+}
+// brand marks (Simple Icons) as symbols «b-name»: they fill their whole 24-unit grid, so they are drawn 20 units
+// wide, the size of a Tabler icon's drawing inside its margin
+for (const [k, d] of Object.entries(BRANDS)) {
+  SYMBOL_PATHS[`b-${k}`] = c => { c.save(); c.scale(1 / 28.8, -1 / 28.8); c.translate(-12, -12); c.fill(new Path2D(d)); c.restore(); };
 }
 
 // ---------- grid and distance fields ----------
