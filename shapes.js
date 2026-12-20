@@ -427,12 +427,15 @@ export function sweep(a, yAxis, t0, t1, steps = 24) {
   geo.computeVertexNormals(); geo.computeBoundingBox();
   return geo;
 }
+// A smooth surface (userData.smooth, as mesh(..., true) makes) keeps its shading; everything else is flat.
 export function merge(geos) {
-  const list = geos.filter(Boolean).map(g => (g.index ? g.toNonIndexed() : g));
+  const all = geos.filter(Boolean), smooth = all.some(g => g.userData.smooth);
+  const list = all.map(g => { if (smooth && !g.userData.smooth) g = (g.index ? g.toNonIndexed() : g.clone()), g.computeVertexNormals(); return g.index ? g.toNonIndexed() : g; });
   if (!list.length) return null;
-  list.forEach(g => { for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k); });
+  list.forEach(g => { for (const k of Object.keys(g.attributes)) if (k !== 'position' && !(smooth && k === 'normal')) g.deleteAttribute(k); });
   const m = mergeGeometries(list, false);
-  m.computeVertexNormals(); m.computeBoundingBox();
+  if (smooth) m.userData.smooth = true; else m.computeVertexNormals();
+  m.computeBoundingBox();
   return m;
 }
 
@@ -481,11 +484,13 @@ export function boxGeo(x0, x1, y0, y1, z0, z1) {
   b.computeBoundingBox();
   return b;
 }
-// A closed mesh from flat lists of positions (x, y, z, ...) and triangle indices.
-export function mesh(pos, idx) {
+// A closed mesh from flat lists of positions (x, y, z, ...) and triangle indices. `smooth`: shaded as a
+// smooth surface (its shared corners keep one normal) wherever it is merged.
+export function mesh(pos, idx, smooth = false) {
   const m = new THREE.BufferGeometry();
   m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   m.setIndex(idx);
   m.computeVertexNormals(); m.computeBoundingBox();
+  if (smooth) m.userData.smooth = true;
   return m;
 }

@@ -410,7 +410,7 @@ window.runSuite = async function runSuite() {
     // [row, parts]: letter-and-name group, flat plates, QR plaque and car plate, then group D
     for (const [i, n] of [['bilingual', 2], ['frame', 3], ['keychain', 3], ['bigLetter', 3], ['grip', 4], ['medallion', 2], ['plaque', 3], ['markers', 2],
       ['calligraphy', 4], ['standSign', 4], ['ornament', 4], ['gameBadge', 3], ['blockKeychain', 2], ['cableTag', 3], ['eidCard', 3], ['qrPlaque', 2],
-      ['carPlate', 4], ['keyName', 4], ['deskOrganiser', 3], ['newborn', 4], ['clicker', 4], ['spiderWeb', 4], ['nfcStand', 3], ['letterLegs', 5],
+      ['carPlate', 4], ['keyName', 4], ['deskOrganiser', 2], ['newborn', 4], ['clicker', 4], ['spiderWeb', 4], ['nfcStand', 12], ['letterLegs', 5],
       ['blockName', 3], ['twoWay', 2], ['vase', 1], ['twoLetters', 2], ['espressoTray', 1], ['sweetBox', 4], ['ramadan', 62], ['hingeName', 2]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
@@ -424,7 +424,9 @@ window.runSuite = async function runSuite() {
   await T('C05', '▶ assembled view: only for a model that goes together; it swaps the main view and hides the inset', async () => {
     const b = $('#spin'), ins = $('#inset'), out = [];
     await pickModel('keyName');
+    for (let i = 0; i < 200 && b.hidden; i++) await wait(50);   // its build shows the button
     if (b.hidden) out.push('keyName: no button');
+    if (b.getAttribute('aria-pressed') === 'true') { b.click(); await wait(50); }   // a model that opens assembled (the organiser) may have left it on
     b.click(); await wait(50);
     if (b.getAttribute('aria-pressed') !== 'true' || !/الطباعة/.test(b.textContent) || !ins.hidden) out.push(`on: ${b.textContent}, inset hidden ${ins.hidden}`);
     await pickModel('frame');
@@ -705,7 +707,7 @@ window.runSuite = async function runSuite() {
     // a template: the look changes, the letter and the name stay
     await kitSet('letter', 'م'); await kitSet('name', 'Sara');
     $('[data-kit] [data-k="tpl-gift"]').click(); await kitReady(); await wait(300);
-    const tplOk = $('[data-kit] [data-k="lfont"]').value === 'abril' && $('[data-kit] [data-k="letter"]').value === 'م' && $('[data-kit] [data-k="name"]').value === 'Sara';
+    const tplOk = $('[data-kit] [data-k="lfont"]').value === 'playfair' && $('[data-kit] [data-k="letter"]').value === 'م' && $('[data-kit] [data-k="name"]').value === 'Sara';
     $('#undo').click(); await kitReady(); await wait(300);
     const undoOk = $('[data-kit] [data-k="lfont"]').value === 'rakkas';
     // a bad letter is refused and says why

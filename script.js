@@ -717,31 +717,52 @@ if (!THREE) {
 } else {
   const inset = $('#inset');
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });   // the stage's gradient shows behind
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   // Drawn as the reference draws its models (three.js r128): every colour used exactly as given, with no
   // colour conversion on the way in or out, and its lights at their strengths there (×π: r128's units)
   const LIN = THREE.LinearSRGBColorSpace, asGiven = c => (typeof c === 'number' ? new THREE.Color().setHex(c, LIN) : new THREE.Color().setStyle(c, LIN));
   renderer.outputColorSpace = LIN;
-  renderer.setClearColor(asGiven(0x0d1417));
+  renderer.setClearColor(0x000000, 0);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(asGiven(0x0d1417), 16, 40);
   // the reference's lights: sky and ground, a key light from the front right, a cool fill from the left,
   // a soft one from behind, and one from below (for when the camera goes under the bed)
   scene.add(new THREE.HemisphereLight(asGiven(0xffffff), asGiven(0x445566), 0.55 * Math.PI));
   for (const [c, i, x, y, z] of [[0xffffff, 0.78, 80, 200, 160], [0x9fc8d6, 0.35, -120, 80, 60], [0xffffff, 0.25, 0, 60, -160], [0xffffff, 0.8, 40, -200, 60]]) {
     const l = new THREE.DirectionalLight(asGiven(c), i * Math.PI); l.position.set(x, y, z); scene.add(l);
   }
-  const grid = new THREE.GridHelper(30, 60, asGiven(0x2d6b60), asGiven(0x1c3a36));
-  scene.add(grid);
+  // the chosen printer's bed, as the reference draws it: a line every 10 mm, its edge, a faint plate
+  const bed = new THREE.Group(), grid = new THREE.Group();
+  bed.add(grid); scene.add(bed);
+  const lines = (v, c) => new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v.map(q => q / UNIT_MM), 3)), new THREE.LineBasicMaterial({ color: asGiven(c) }));
+  function drawBed() {
+    for (const G of [bed, grid]) G.children.slice().forEach(o => { if (o === grid) return; G.remove(o); o.geometry.dispose(); o.material.dispose(); });
+    const [X, Y] = currentPrinter().bed, v = [];
+    for (let x = -X / 2; x <= X / 2 + 0.01; x += 10) v.push(x, 0, -Y / 2, x, 0, Y / 2);
+    for (let y = -Y / 2; y <= Y / 2 + 0.01; y += 10) v.push(-X / 2, 0, y, X / 2, 0, y);
+    grid.add(lines(v, 0x1d3a3c));
+    bed.add(lines([-X / 2, 0, -Y / 2, X / 2, 0, -Y / 2, X / 2, 0, -Y / 2, X / 2, 0, Y / 2, X / 2, 0, Y / 2, -X / 2, 0, Y / 2, -X / 2, 0, Y / 2, -X / 2, 0, -Y / 2], 0x3fae9a));
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(X / UNIT_MM, Y / UNIT_MM), new THREE.MeshBasicMaterial({ color: asGiven(0x2e8c7a), transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
+    pl.rotation.x = -Math.PI / 2; pl.position.y = -0.05 / UNIT_MM; bed.add(pl);
+  }
+  drawBed();
+  // a soft shadow under the model
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  })() }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.05 / UNIT_MM; shadow.visible = false;
+  scene.add(shadow);
 
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);      // the reference's lens
   const insetCam = camera.clone();
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.49;
-  controls.minDistance = 3;
+  controls.minDistance = 0.5;
   controls.maxDistance = 60;      // room for the Ramadan frame with its 30 slices laid out
 
   // Frame the model; pull back further when the viewport is narrow.
@@ -780,7 +801,7 @@ if (!THREE) {
   let kitOn = false, kitAsm = null, asmBox = new THREE.Box3(), asmKit = '';
   const insetTarget = new THREE.Vector3(0.6, 1.2, 0);
   let insetR = 8;
-  function showKit(on) { group.visible = !on; label.visible = !on; kitOn = on; applyAsm(); }
+  function showKit(on) { group.visible = !on; label.visible = !on; kitOn = on; shadow.visible = on; applyAsm(); }
   // which of the print layout and the assembled model the main view and the inset show
   function applyAsm() {
     const has = kitOn && !!kitAsm, main = has && asmView;
@@ -827,28 +848,38 @@ if (!THREE) {
     if (asm && parts.openAssembled && asmKit !== kit) asmView = true;
     asmKit = kit;
     applyAsm();
-    if (kitFitted !== kit && parts.length) { kitFitted = kit; fitKit(); }
+    // framed again for a new model, or (as the reference does) when it grew or shrank past 1.8 times
+    const r = parts.length ? Math.max(...sizeOf(asmGroup.visible ? asmBox : kitBox).toArray()) : 0;
+    if (parts.length && (kitFitted !== kit || r > fitR * 1.8 || r < fitR / 1.8)) { kitFitted = kit; fitKit(); }
     else if (asm) aimInset();
     describe();
   }
   const kitNow = () => { clearTimeout(kitTimer); kitTimer = 0; kitBuilding = buildKit(); return kitBuilding; };
   kitRebuild = () => { clearTimeout(kitTimer); kitTimer = setTimeout(kitNow, 160); };
   const sizeOf = box => box.getSize(new THREE.Vector3()).multiplyScalar(1 / UNIT_MM);
+  // Framed as the reference frames a model: its middle seen from the front right, 2.3 times its largest
+  // side away (40 mm at least); further on a narrow (phone) screen so it fits across
+  const KIT_VIEW = new THREE.Vector3(Math.sin(0.35) * Math.cos(0.85), Math.sin(0.85), Math.cos(0.35) * Math.cos(0.85));
+  let fitR = 0;
   function fitKit() {
-    const s = sizeOf(asmGroup.visible ? asmBox : kitBox);
-    const r = Math.max(s.x, s.y, s.z, 1);
+    const s = sizeOf(asmGroup.visible ? asmBox : kitBox), r = Math.max(s.x, s.y, s.z);
+    fitR = r;
     const target = new THREE.Vector3(0, s.z / 2, 0);
-    const dist = Math.min(controls.maxDistance, r * 1.35 * Math.min(1.7, Math.max(1, 1.25 / camera.aspect)) + 2);
-    camera.position.copy(target).addScaledVector(new THREE.Vector3(-0.3, 0.85, 0.6).normalize(), dist);
+    // on a phone the short stage is half covered by the toolbar: further back, so the model shows whole
+    const narrow = stage.getBoundingClientRect().width < 600 ? 1.45 : 1;
+    const dist = Math.min(controls.maxDistance, Math.max(40 / UNIT_MM, r * 2.3) * Math.min(1.7, Math.max(narrow, 0.9 / camera.aspect)));
+    camera.position.copy(target).addScaledVector(KIT_VIEW, dist);
     controls.target.copy(target); controls.update();
+    shadow.scale.setScalar(Math.max(s.x, s.y, 20 / UNIT_MM) * 1.6);
     aimInset();
   }
-  // the inset looks at the assembled model
+  // the inset looks at the assembled model from the front left, 2.4 times its largest side away
   function aimInset() {
     if (!kitAsm) return;
     const s = sizeOf(asmBox);
-    insetTarget.set(0, s.z / 2, 0); insetR = Math.max(s.x, s.y, s.z, 1) * 1.5 + 2;
+    insetTarget.set(0, s.z / 2, 0); insetR = Math.max(s.x, s.y, s.z) * 2.4;
   }
+  const INSET_VIEW = new THREE.Vector3(Math.sin(-0.55) * Math.cos(0.4), Math.sin(0.4), Math.cos(-0.55) * Math.cos(0.4));
   // Parts in different groups are separate objects (printed apart), so the
   // printer has to fit the largest group, not everything at once.
   const kitPlate = () => {
@@ -1088,6 +1119,7 @@ if (!THREE) {
   }
   const onPrinter = () => {
     updateSettings({ printer: printerSel.value });
+    drawBed();
     if (activeKit === 'carPlate') kitNow();        // a big plate is split to fit the chosen bed
     describe();
     if (activeKit !== 'letterName') { showToast(fitOut.textContent); return; }
@@ -1346,9 +1378,7 @@ if (!THREE) {
 
   renderer.setAnimationLoop(time => {
     controls.update();
-    // the fog starts behind what you look at, so a far view of a big layout isn't lost in it
-    const camDist = camera.position.distanceTo(controls.target);
-    scene.fog.near = Math.max(16, camDist * 0.7); scene.fog.far = Math.max(40, camDist * 1.8);
+    shadow.visible = kitOn && camera.position.y > 0;          // not seen from under the bed
     const { width, height } = stage.getBoundingClientRect();
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, width, height);
@@ -1357,23 +1387,22 @@ if (!THREE) {
     if (getComputedStyle(inset).display !== 'none') {
       const r = inset.getBoundingClientRect(), s = stage.getBoundingClientRect();
       const x = r.left - s.left, y = s.bottom - r.bottom;
-      const a = reducedMotion.matches ? 0.6 : time / 3000;
       insetCam.aspect = r.width / r.height;
-      insetCam.position.set(Math.sin(a) * insetR + insetTarget.x, insetTarget.y + insetR / 2, Math.cos(a) * insetR + insetTarget.z);
+      // a model's inset stands still, as the reference's; the first-version letter's turns slowly
+      if (kitOn) insetCam.position.copy(insetTarget).addScaledVector(INSET_VIEW, insetR);
+      else { const a = reducedMotion.matches ? 0.6 : time / 3000; insetCam.position.set(Math.sin(a) * insetR + insetTarget.x, insetTarget.y + insetR / 2, Math.cos(a) * insetR + insetTarget.z); }
       insetCam.lookAt(insetTarget);
       insetCam.updateProjectionMatrix();
       renderer.setScissorTest(true);
       renderer.setScissor(x, y, r.width, r.height);
       renderer.setViewport(x, y, r.width, r.height);
-      renderer.setClearColor(asGiven(0x101a1d));
+      renderer.setClearColor(asGiven(0x101a1d), 1);
       renderer.clear();
-      const insetDist = insetCam.position.distanceTo(insetTarget);
-      scene.fog.near = Math.max(16, insetDist * 0.7); scene.fog.far = Math.max(40, insetDist * 1.8);
-      const kv = kitGroup.visible, av = asmGroup.visible;
-      if (kitOn) { kitGroup.visible = false; asmGroup.visible = true; }     // a model's inset shows it put together
+      const kv = kitGroup.visible, av = asmGroup.visible, bv = bed.visible, sv = shadow.visible;
+      if (kitOn) { kitGroup.visible = false; asmGroup.visible = true; bed.visible = false; shadow.visible = false; }     // a model's inset: just the model, put together
       renderer.render(scene, insetCam);
-      kitGroup.visible = kv; asmGroup.visible = av;
-      renderer.setClearColor(asGiven(0x0d1417));
+      kitGroup.visible = kv; asmGroup.visible = av; bed.visible = bv; shadow.visible = sv;
+      renderer.setClearColor(0x000000, 0);
     }
   });
 

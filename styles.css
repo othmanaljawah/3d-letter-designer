@@ -234,7 +234,7 @@ button { cursor: pointer; }
 .swatches button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--panel) inset; }
 
 /* ===== Stage ===== */
-.stage { position: relative; min-width: 0; overflow: hidden; container-type: inline-size; }
+.stage { position: relative; min-width: 0; overflow: hidden; container-type: inline-size; background: radial-gradient(ellipse at 50% 30%, #18292f 0%, #0b1214 72%); }
 #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
 .vtools {
