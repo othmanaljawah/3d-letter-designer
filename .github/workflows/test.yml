@@ -23,7 +23,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04   # has Google Chrome preinstalled; tests/run.mjs uses it
-    timeout-minutes: 15
+    timeout-minutes: 25   # the full run on both screen sizes takes about 15 minutes on CI
     steps:
       # Actions are pinned to exact commits (tag in the comment) so they can't change under us.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
