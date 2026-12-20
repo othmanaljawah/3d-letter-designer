@@ -346,12 +346,12 @@ export function pixelText(text, H, wx, gap, bold = 0.35) {
 
 // ===== Group C: plates with special content (QR code, car plate) =====
 // A block with a slot for a plaque to stand in, printed below the plaque on the bed.
-export function slotStand(S, { W, H, slotW, bx = 0, bw, bh, sd, clr, extra = 10, apart = 10 }, color) {
-  const Lb = W + extra + bx, by = -H / 2 - apart - bw / 2;
+export function slotStand(S, { W, H, slotW, slotL, bx = 0, bw, bh, sd, clr, extra = 10, apart = 10 }, color) {
+  const Lb = Math.max(W + extra + bx, (slotL ?? 0) + 16), by = -H / 2 - apart - bw / 2;
   const g = S.grid({ x0: -Lb / 2 - 2, y0: by - bw / 2 - 2, x1: Lb / 2 + 2, y1: by + bw / 2 + 2 });
   const blk = S.draw(g, c => { c.beginPath(); c.roundRect(-Lb / 2, by - bw / 2, Lb, bw, 4); c.fill(); });
   const p = part('القاعدة', 'stand', color, S.merge([S.extrude(blk, 0, bh - sd),
-    S.extrude(S.subtract(blk, sq(S, g, 0, by, W + 2 * clr, slotW)), bh - sd - SEAM, bh)]), 'Stand');
+    S.extrude(S.subtract(blk, sq(S, g, 0, by, slotL ?? W + 2 * clr, slotW)), bh - sd - SEAM, bh)]), 'Stand');
   return Object.assign(p, { slot: { y: by, z: bh - sd } });          // where a piece stands in it
 }
 export const SOCIAL_URL = { instagram: 'https://instagram.com/', x: 'https://x.com/', tiktok: 'https://www.tiktok.com/@', snapchat: 'https://www.snapchat.com/add/', youtube: 'https://www.youtube.com/@' };

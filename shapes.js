@@ -34,11 +34,13 @@ export async function loadFont(key, text = 'Aa اب') {
 const probe = document.createElement('canvas').getContext('2d');
 // spacing: extra space between letters, as a fraction of the font size.
 // `k` (mm per 100 px of font) fixes the scale instead, so separate items can share one size.
-export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot = 0, spacing = 0 }) {
+// precise: measured and drawn as canvas text with geometric precision, as the reference draws some of its
+// text (Chrome shapes some fonts narrower that way: Aref Ruqaa's advance is 8% shorter)
+export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot = 0, spacing = 0, precise = false }) {
   const strong = text.match(/[A-Za-z\u0600-\u06FF]/)?.[0] ?? 'A';
   const dir = /[\u0600-\u06FF]/.test(strong) ? 'rtl' : 'ltr';
   probe.font = spec(fontKey, 100);
-  probe.direction = dir; probe.textAlign = 'left'; probe.textBaseline = 'alphabetic';
+  probe.direction = dir; probe.textAlign = 'left'; probe.textBaseline = 'alphabetic'; probe.textRendering = precise ? 'geometricPrecision' : 'auto';
   const ls = `${spacing * 100}px`;
   probe.letterSpacing = ls;
   const m = probe.measureText(text);
@@ -48,7 +50,7 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
   // where canvas text centres it (the middle of its advance and of its em box), from its ink centre
   probe.textAlign = 'center'; probe.textBaseline = 'middle'; probe.letterSpacing = ls;
   const mc = probe.measureText(text);
-  probe.letterSpacing = '0px'; probe.textAlign = 'left'; probe.textBaseline = 'alphabetic';
+  probe.letterSpacing = '0px'; probe.textAlign = 'left'; probe.textBaseline = 'alphabetic'; probe.textRendering = 'auto';
   const k = fixedK ?? (height ? height / inkH : width / (inkW * sx));
   const w = inkW * k * sx, h = inkH * k, a = rot * Math.PI / 180;
   const bw = Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a)), bh = Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a));
@@ -63,7 +65,8 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
       c.translate(cx, cy); c.rotate(a); c.scale(k * sx, -k);       // the grid is y-up; text is drawn y-down
       // with a pen, drawn as the reference draws it: at the exact size (no rounding of small text to whole pixels),
       // and in black (the browser smooths light text's edges differently, a pixel wider)
-      if (pen) { c.textRendering = 'geometricPrecision'; c.fillStyle = '#000'; }
+      if (pen || precise) c.textRendering = 'geometricPrecision';
+      if (pen) c.fillStyle = '#000';
       c.font = spec(fontKey, 100); c.direction = dir; c.textAlign = boxed ? 'center' : 'left'; c.textBaseline = boxed ? 'middle' : 'alphabetic';
       c.letterSpacing = ls;
       const tx = boxed ? 0 : -(R - L) / 2, ty = boxed ? 0 : (A - D) / 2;
