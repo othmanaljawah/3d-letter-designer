@@ -8,13 +8,6 @@ import { SEAM, chk, col, fieldBox, font, part, rng, sel, tab, txt } from './shar
 const FILL = '*';                                   // a place the filler shape takes
 const c45 = Math.SQRT1_2;
 
-// bilinear value of a field at (x, y) mm; far outside where the grid ends
-function sd(a, x, y) {
-  const { W, H, k, ox, oy } = a.g, fx = (x - ox) * k - 0.5, fy = H - (y - oy) * k - 0.5, i = Math.floor(fx), j = Math.floor(fy);
-  if (i < 0 || j < 0 || i >= W - 1 || j >= H - 1) return -5;
-  const tx = fx - i, ty = fy - j, f = a.f, r = j * W + i;
-  return (f[r] * (1 - tx) + f[r + 1] * tx) * (1 - ty) + (f[r + W] * (1 - tx) + f[r + W + 1] * tx) * ty;
-}
 // a smooth minimum: rounds the crease where two surfaces meet by about 0.15 mm (nothing a print shows)
 const SK = 0.5;
 const smin = (a, b) => { const h = Math.max(SK - Math.abs(a - b), 0) / SK; return Math.min(a, b) - h * h * SK / 4; };
@@ -77,8 +70,8 @@ export const twoWay = {
       const fa = new Float32Array(nu * nz), fb = new Float32Array(nw * nz);
       for (let k = 0; k < nz; k++) {
         const z = zc(z0 + k * v);
-        for (let i2 = 0; i2 < nu; i2++) fa[k * nu + i2] = sd(a.f, u0 + i2 * v, z);
-        for (let j = 0; j < nw; j++) fb[k * nw + j] = sd(b.f, w0 + j * v, z);
+        for (let i2 = 0; i2 < nu; i2++) fa[k * nu + i2] = S.value(a.f, u0 + i2 * v, z);
+        for (let j = 0; j < nw; j++) fb[k * nw + j] = S.value(b.f, w0 + j * v, z);
       }
       const F = new Float32Array(nu * nw * nz);
       for (let k = 0; k < nz; k++) {

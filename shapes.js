@@ -465,6 +465,13 @@ export function sample(a, x, y) {
   const { W, H, k, ox, oy } = a.g, px = Math.round((x - ox) * k - 0.5), py = Math.round(H - (y - oy) * k - 0.5);
   return px < 0 || py < 0 || px >= W || py >= H ? -1 : a.f[py * W + px];
 }
+// The field's value at (x, y) mm, read between its pixels (smooth); `out` where the grid ends.
+export function value(a, x, y, out = -5) {
+  const { W, H, k, ox, oy } = a.g, fx = (x - ox) * k - 0.5, fy = H - (y - oy) * k - 0.5, i = Math.floor(fx), j = Math.floor(fy);
+  if (i < 0 || j < 0 || i >= W - 1 || j >= H - 1) return out;
+  const tx = fx - i, ty = fy - j, f = a.f, r = j * W + i;
+  return (f[r] * (1 - tx) + f[r + 1] * tx) * (1 - ty) + (f[r + W] * (1 - tx) + f[r + W + 1] * tx) * ty;
+}
 // The stretches of the row at height y that lie inside the field: [[x0, x1], ...] in mm.
 export function runs(a, y) {
   const { W, H, k, ox, oy } = a.g, row = Math.round(H - (y - oy) * k - 0.5), out = [];
@@ -497,46 +504,80 @@ export function mesh(pos, idx, smooth = false) {
 // A closed surface where a field crosses zero (positive inside), by marching tetrahedra: each cube of
 // the grid is cut into six tetrahedra round its main diagonal, which meet their neighbours face to
 // face, so the surface has no holes and no ambiguous cells. F: the field at the nx × ny × nz nodes
-// (index i + nx·(j + ny·k)); at(i, j, k) → [x, y, z] of a node in mm. The grid's outer nodes must be
-// outside. A point never sits nearer a node than 1 % of the step, so no triangle collapses.
-export function iso(F, nx, ny, nz, at) {
-  const N = nx * ny * nz, pos = [], idx = [], made = new Map();
-  const CORNER = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1];
+// (index i + nx·(j + ny·k)), or layer(k, out) filling the nx × ny values of layer k (then only two
+// layers are kept at a time, for big pieces). at(i, j, k) → [x, y, z] of a node in mm. The grid's
+// outer nodes must be outside. No point sits nearer a node than 1 % of the step: no triangle collapses.
+// exact(x, y, z), when given, is the field anywhere: each point is then found on the true surface by
+// bisection, not by a straight line between two nodes (needed where a thin wall peaks between nodes).
+export function iso(F, nx, ny, nz, at, exact = null) {
+  const NL = nx * ny, layer = typeof F === 'function' ? F : (k, out) => out.set(F.subarray(k * NL, (k + 1) * NL));
   const TETS = [[0, 1, 3, 7], [0, 3, 2, 7], [0, 2, 6, 7], [0, 6, 4, 7], [0, 4, 5, 7], [0, 5, 1, 7]];
-  const P = n => { const i = n % nx, r = (n - i) / nx, j = r % ny; return at(i, j, (r - j) / ny); };
-  const vert = (a, b) => {
-    const key = a < b ? a * N + b : b * N + a;
-    let v = made.get(key);
-    if (v === undefined) {
-      const t = Math.min(0.99, Math.max(0.01, F[a] / (F[a] - F[b]))), pa = P(a), pb = P(b);
-      v = pos.length / 3; made.set(key, v);
-      pos.push(pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, pa[2] + (pb[2] - pa[2]) * t);
-    }
-    return v;
-  };
-  // a triangle facing from the inside corners towards the outside ones
-  const tri = (p, q, r, ins, outs) => {
-    const d = (s, a) => pos[s * 3 + a] - pos[p * 3 + a];
-    const n = [d(q, 1) * d(r, 2) - d(q, 2) * d(r, 1), d(q, 2) * d(r, 0) - d(q, 0) * d(r, 2), d(q, 0) * d(r, 1) - d(q, 1) * d(r, 0)];
-    const c = l => l.reduce((s, m) => { const x = P(m); return [s[0] + x[0] / l.length, s[1] + x[1] / l.length, s[2] + x[2] / l.length]; }, [0, 0, 0]);
-    const ci = c(ins), co = c(outs);
-    if (n[0] * (co[0] - ci[0]) + n[1] * (co[1] - ci[1]) + n[2] * (co[2] - ci[2]) < 0) idx.push(p, r, q); else idx.push(p, q, r);
-  };
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    const b = i + nx * (j + ny * k);
-    let m = 0;
-    for (let c = 0; c < 8; c++) if (F[b + CORNER[c]] > 0) m |= 1 << c;
-    if (m === 0 || m === 255) continue;
-    for (const T of TETS) {
-      const ins = [], outs = [];
-      for (const c of T) (F[b + CORNER[c]] > 0 ? ins : outs).push(b + CORNER[c]);
-      if (ins.length === 1) tri(vert(ins[0], outs[0]), vert(ins[0], outs[1]), vert(ins[0], outs[2]), ins, outs);
-      else if (ins.length === 3) tri(vert(ins[0], outs[0]), vert(ins[1], outs[0]), vert(ins[2], outs[0]), ins, outs);
-      else if (ins.length === 2) {
-        const ac = vert(ins[0], outs[0]), ad = vert(ins[0], outs[1]), bd = vert(ins[1], outs[1]), bc = vert(ins[1], outs[0]);
-        tri(ac, ad, bd, ins, outs); tri(ac, bd, bc, ins, outs);
+  const pos = [], idx = [];
+  // the point on each edge, kept by the edge's lower corner and its direction (bits x 1, y 2, z 4):
+  // slot 0 for edges from layer k, slot 1 for edges in layer k + 1
+  const cache = new Int32Array(2 * NL * 8).fill(-1);
+  let lo = new Float32Array(NL), hi = new Float32Array(NL);
+  layer(0, lo);
+  const val = new Float64Array(8), cp = new Array(8);
+  for (let k = 0; k < nz - 1; k++) {
+    layer(k + 1, hi);
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const b = i + nx * j;
+      let m = 0;
+      for (let c = 0; c < 8; c++) {
+        val[c] = (c & 4 ? hi : lo)[b + (c & 1) + (c & 2 ? nx : 0)];
+        if (val[c] > 0) m |= 1 << c;
+      }
+      if (m === 0 || m === 255) continue;
+      for (let c = 0; c < 8; c++) cp[c] = at(i + (c & 1), j + (c & 2 ? 1 : 0), k + (c & 4 ? 1 : 0));
+      const vert = (ca, cb) => {
+        const l = (ca & cb) === ca ? ca : cb, u = l === ca ? cb : ca;          // lower corner, upper corner
+        const slot = ((l & 4 ? NL : 0) + b + (l & 1) + (l & 2 ? nx : 0)) * 8 + (u - l);
+        let v = cache[slot];
+        if (v < 0) {
+          const pa = cp[l], pb = cp[u];
+          let t = val[l] / (val[l] - val[u]);
+          if (exact) {
+            let t0 = 0, t1 = 1;
+            for (let n = 0; n < 8; n++) {
+              const m = (t0 + t1) / 2;
+              if ((exact(pa[0] + (pb[0] - pa[0]) * m, pa[1] + (pb[1] - pa[1]) * m, pa[2] + (pb[2] - pa[2]) * m) > 0) === (val[l] > 0)) t0 = m; else t1 = m;
+            }
+            t = (t0 + t1) / 2;
+          }
+          t = Math.min(0.99, Math.max(0.01, t));
+          v = pos.length / 3; cache[slot] = v;
+          pos.push(pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, pa[2] + (pb[2] - pa[2]) * t);
+        }
+        return v;
+      };
+      // a triangle facing from the inside corners towards the outside ones
+      const tri = (p, q, r, ins, outs) => {
+        const d = (s, a) => pos[s * 3 + a] - pos[p * 3 + a];
+        const n0 = d(q, 1) * d(r, 2) - d(q, 2) * d(r, 1), n1 = d(q, 2) * d(r, 0) - d(q, 0) * d(r, 2), n2 = d(q, 0) * d(r, 1) - d(q, 1) * d(r, 0);
+        let s = 0;
+        for (let a = 0; a < 3; a++) {
+          let o = 0, n = 0;
+          for (const c of outs) o += cp[c][a];
+          for (const c of ins) n += cp[c][a];
+          s += [n0, n1, n2][a] * (o / outs.length - n / ins.length);
+        }
+        if (s < 0) idx.push(p, r, q); else idx.push(p, q, r);
+      };
+      for (const T of TETS) {
+        const ins = [], outs = [];
+        for (const c of T) (val[c] > 0 ? ins : outs).push(c);
+        if (ins.length === 1) tri(vert(ins[0], outs[0]), vert(ins[0], outs[1]), vert(ins[0], outs[2]), ins, outs);
+        else if (ins.length === 3) tri(vert(ins[0], outs[0]), vert(ins[1], outs[0]), vert(ins[2], outs[0]), ins, outs);
+        else if (ins.length === 2) {
+          const ac = vert(ins[0], outs[0]), ad = vert(ins[0], outs[1]), bd = vert(ins[1], outs[1]), bc = vert(ins[1], outs[0]);
+          tri(ac, ad, bd, ins, outs); tri(ac, bd, bc, ins, outs);
+        }
       }
     }
+    // move up a layer: the top layer's edges become the bottom's
+    cache.copyWithin(0, NL * 8); cache.fill(-1, NL * 8);
+    [lo, hi] = [hi, lo];
   }
   return idx.length ? mesh(pos, idx) : null;
 }
