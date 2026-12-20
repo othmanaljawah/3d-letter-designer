@@ -494,3 +494,49 @@ export function mesh(pos, idx, smooth = false) {
   if (smooth) m.userData.smooth = true;
   return m;
 }
+// A closed surface where a field crosses zero (positive inside), by marching tetrahedra: each cube of
+// the grid is cut into six tetrahedra round its main diagonal, which meet their neighbours face to
+// face, so the surface has no holes and no ambiguous cells. F: the field at the nx × ny × nz nodes
+// (index i + nx·(j + ny·k)); at(i, j, k) → [x, y, z] of a node in mm. The grid's outer nodes must be
+// outside. A point never sits nearer a node than 1 % of the step, so no triangle collapses.
+export function iso(F, nx, ny, nz, at) {
+  const N = nx * ny * nz, pos = [], idx = [], made = new Map();
+  const CORNER = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1];
+  const TETS = [[0, 1, 3, 7], [0, 3, 2, 7], [0, 2, 6, 7], [0, 6, 4, 7], [0, 4, 5, 7], [0, 5, 1, 7]];
+  const P = n => { const i = n % nx, r = (n - i) / nx, j = r % ny; return at(i, j, (r - j) / ny); };
+  const vert = (a, b) => {
+    const key = a < b ? a * N + b : b * N + a;
+    let v = made.get(key);
+    if (v === undefined) {
+      const t = Math.min(0.99, Math.max(0.01, F[a] / (F[a] - F[b]))), pa = P(a), pb = P(b);
+      v = pos.length / 3; made.set(key, v);
+      pos.push(pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, pa[2] + (pb[2] - pa[2]) * t);
+    }
+    return v;
+  };
+  // a triangle facing from the inside corners towards the outside ones
+  const tri = (p, q, r, ins, outs) => {
+    const d = (s, a) => pos[s * 3 + a] - pos[p * 3 + a];
+    const n = [d(q, 1) * d(r, 2) - d(q, 2) * d(r, 1), d(q, 2) * d(r, 0) - d(q, 0) * d(r, 2), d(q, 0) * d(r, 1) - d(q, 1) * d(r, 0)];
+    const c = l => l.reduce((s, m) => { const x = P(m); return [s[0] + x[0] / l.length, s[1] + x[1] / l.length, s[2] + x[2] / l.length]; }, [0, 0, 0]);
+    const ci = c(ins), co = c(outs);
+    if (n[0] * (co[0] - ci[0]) + n[1] * (co[1] - ci[1]) + n[2] * (co[2] - ci[2]) < 0) idx.push(p, r, q); else idx.push(p, q, r);
+  };
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const b = i + nx * (j + ny * k);
+    let m = 0;
+    for (let c = 0; c < 8; c++) if (F[b + CORNER[c]] > 0) m |= 1 << c;
+    if (m === 0 || m === 255) continue;
+    for (const T of TETS) {
+      const ins = [], outs = [];
+      for (const c of T) (F[b + CORNER[c]] > 0 ? ins : outs).push(b + CORNER[c]);
+      if (ins.length === 1) tri(vert(ins[0], outs[0]), vert(ins[0], outs[1]), vert(ins[0], outs[2]), ins, outs);
+      else if (ins.length === 3) tri(vert(ins[0], outs[0]), vert(ins[1], outs[0]), vert(ins[2], outs[0]), ins, outs);
+      else if (ins.length === 2) {
+        const ac = vert(ins[0], outs[0]), ad = vert(ins[0], outs[1]), bd = vert(ins[1], outs[1]), bc = vert(ins[1], outs[0]);
+        tri(ac, ad, bd, ins, outs); tri(ac, bd, bc, ins, outs);
+      }
+    }
+  }
+  return idx.length ? mesh(pos, idx) : null;
+}
