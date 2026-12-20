@@ -1,3 +1,4 @@
+import { Matrix4, Vector3 } from 'three';
 import { KIT_FOUND, KIT_IMAGES, PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, font, img, part, rng, sel, tab, txt, upright } from './shared.js';
 
 const LATIN_SCRIPT = ['pacifico', 'lobster', 'dancing', 'kaushan'];
@@ -16,6 +17,89 @@ function lineSlope(F) {
   const X = sx / Wt, Y = sy / Wt; let num = 0, den = 0;
   for (const [x, m, n] of cols) { num += n * (x - X) * (m - Y); den += n * (x - X) * (x - X); }
   return den ? num / den : 0;
+}
+// As the reference finds the angles a name can rest at: the bottom of every column of ink, the lower convex
+// hull of those points, and for each of its edges at least a fifth of the ink's width long the turn (degrees,
+// anticlockwise, to 0.1°) that lays it on the floor, if it is within 20°.
+function restAngles(F) {
+  const { W, H } = F.g, P = []; let x0 = W, x1 = -1;
+  for (let i = 0; i < W; i++) for (let r = H - 1; r >= 0; r--) if (F.f[r * W + i] > 0) { P.push([i, -r]); x0 = Math.min(x0, i); x1 = Math.max(x1, i); break; }
+  const lo = [], cr = (o, a, c) => (a[0] - o[0]) * (c[1] - o[1]) - (a[1] - o[1]) * (c[0] - o[0]);
+  for (const q of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  const out = [];
+  for (let i = 0; i + 1 < lo.length; i++) {
+    const dx = lo[i + 1][0] - lo[i][0], dz = lo[i + 1][1] - lo[i][1];
+    if (dx >= 0.2 * (x1 - x0)) { const r = -Math.atan2(dz, dx) * 180 / Math.PI; if (Math.abs(r) <= 20) out.push(Math.round(r * 10) / 10); }
+  }
+  return out;
+}
+// How steadily a name stands as drawn, as the reference scores a resting angle: the shorter way from the middle
+// of its ink to an end of what touches the floor (its lowest 0.4 mm, at least one pixel row), over the height
+// of that middle.
+function restScore(F) {
+  const { W, H, k } = F.g; let x0 = W, x1 = -1, y1 = -1;
+  for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y1 = Math.max(y1, r); }
+  if (y1 < 0) return -Infinity;
+  const band = y1 + 1 - Math.max(1, 0.4 * k), xc = (x0 + x1) / 2; let n = 0, sx = 0, sy = 0, cl = Infinity, cr = -1;
+  for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { n++; sx += i + 0.5; sy += r + 0.5; if (r >= band) { cl = Math.min(cl, i); cr = Math.max(cr, i); } }
+  const cx = (sx / n - xc) / k, cL = (cl - xc) / k, cR = (cr + 1 - xc) / k, cz = (y1 + 1 - sy / n) / k;
+  return Math.min(cx - cL, cR - cx) / Math.max(1, cz);
+}
+// As the reference shows the put-together piece: as it really comes to rest on a table. While its centre of mass
+// (walls 1.2 mm solid, 15% infill inside) is outside what touches the floor, it rolls over the edge it is past
+// until another point touches; at most 0.6 rad in all, or it is left as it stands. geos: z up, on z = 0.
+function settle(geos) {
+  const tri = geos.map(g => (g.index ? g.toNonIndexed() : g).attributes.position.array), S = [];
+  let V = 0; const m1 = [0, 0, 0];
+  for (const P of tri) {
+    const st = Math.max(3, 3 * Math.floor(P.length / 3 / 20000));
+    for (let i = 0; i + 2 < P.length; i += st) S.push(new Vector3(P[i], P[i + 1], P[i + 2]));
+    let v0 = 0, ar = 0; const f = [0, 0, 0];
+    for (let t = 0; t + 8 < P.length; t += 9) {
+      const a = [P[t], P[t + 1], P[t + 2]], b = [P[t + 3], P[t + 4], P[t + 5]], c = [P[t + 6], P[t + 7], P[t + 8]];
+      const v = (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+      if (!Number.isFinite(v)) continue;
+      v0 += v; for (let q = 0; q < 3; q++) f[q] += v * (a[q] + b[q] + c[q]) / 4;
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+      ar += 0.5 * Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx);
+    }
+    const av = Math.abs(v0), shell = Math.min(av, ar * 1.2), fe = av > 0 ? (shell + 0.15 * (av - shell)) / av : 1, sg = (v0 < 0 ? -1 : 1) * fe;
+    V += sg * v0; for (let q = 0; q < 3; q++) m1[q] += sg * f[q];
+  }
+  if (S.length < 4 || !V) return 0;
+  const cm = new Vector3(m1[0] / V, m1[1] / V, m1[2] / V), M = new Matrix4();
+  const hull = pp => { pp = pp.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+    for (const q of pp) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 1e-9) lo.pop(); lo.push(q); }
+    for (let i = pp.length - 1; i >= 0; i--) { const q = pp[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 1e-9) up.pop(); up.push(q); }
+    lo.pop(); up.pop(); return lo.concat(up); };
+  let total = 0;
+  for (let it = 0; it < 14; it++) {
+    let zm = Infinity; for (const v of S) if (v.z < zm) zm = v.z;
+    const Hl = hull(S.filter(v => v.z < zm + 0.3).map(v => [v.x, v.y]));
+    let worst = null, wd = 0;
+    if (Hl.length >= 3) {
+      for (let i = 0; i < Hl.length; i++) { const a = Hl[i], b = Hl[(i + 1) % Hl.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, d = (cm.x - a[0]) * nx + (cm.y - a[1]) * ny;
+        if (d > wd + 1e-6) { wd = d; worst = { a, nx, ny }; } }
+    } else if (Hl.length === 2) {
+      const [a, b] = Hl, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, d = (cm.x - a[0]) * nx + (cm.y - a[1]) * ny;
+      if (d < 0) { nx = -nx; ny = -ny; d = -d; }
+      if (d > 1e-6) worst = { a, nx, ny };
+    } else if (Hl.length === 1) {
+      const a = Hl[0], nx = cm.x - a[0], ny = cm.y - a[1], L = Math.hypot(nx, ny);
+      if (L > 1e-6) worst = { a, nx: nx / L, ny: ny / L };
+    }
+    if (!worst) break;
+    // the smallest roll over that edge that brings another point down to the floor
+    let th = Infinity;
+    for (const v of S) { const s = (v.x - worst.a[0]) * worst.nx + (v.y - worst.a[1]) * worst.ny, h = v.z - zm; if (s > 0.5 && h > 0.3) th = Math.min(th, Math.atan2(h, s)); }
+    if (!Number.isFinite(th) || total + th > 0.6) return -1;
+    const R = new Matrix4().makeRotationAxis(new Vector3(-worst.ny, worst.nx, 0).normalize(), th);
+    const T = new Matrix4().makeTranslation(worst.a[0], worst.a[1], zm).multiply(R).multiply(new Matrix4().makeTranslation(-worst.a[0], -worst.a[1], -zm));
+    for (const v of S) v.applyMatrix4(T);
+    cm.applyMatrix4(T); M.premultiply(T); total += th;
+  }
+  if (total > 0) for (const g of geos) g.applyMatrix4(M);
+  return total;
 }
 // The convex hull of points [x, y], anticlockwise (monotone chain).
 // Coverage (0…1 per pixel) of a field.
@@ -204,8 +288,8 @@ export const bilingual = {
     // room for the whole name: a name the font stacks upwards (محمد in Ruqaa) reaches far above its line
     const R0 = Math.max(Math.hypot(p.arW, Math.max(picH, p.arH * 3)) / 2, ...items.map(([it]) => Math.abs(it.base) + it.h / 2 + 10)) * 1.1 + 12;
     let sc = 1;
-    const arField = (g, v) => (pic ? S.image(g, pic, 0, 0, p.arW * sc, { mode: 'dark', rot: Math.atan(v) })
-      : items.length ? S.draw(g, c => { if (v) c.transform(1, v, 0, 1, 0, 0); c.scale(sc, sc); drawAr(c); }) : null);
+    const arField = (g, v, rot = 0) => (pic ? S.image(g, pic, 0, 0, p.arW * sc, { mode: 'dark', rot: Math.atan(v) })
+      : items.length ? S.draw(g, c => { if (v) c.transform(1, v, 0, 1, 0, 0); if (rot) c.rotate(rot); c.scale(sc, sc); drawAr(c); }) : null);
     // the name's own line, as the font writes it: the weighted fit through every column's ink centre.
     // «مايل لليسار / لليمين / مستقيم» shear it to a slight slope (or level); a name the font writes steeply
     // (such as محمد in Ruqaa) stays as it is written.
@@ -217,7 +301,7 @@ export const bilingual = {
     // as in the reference, a loose piece (a dot, a letter that doesn't join the next) is pulled onto the rest
     // until it overlaps it by 0.9–2.6 mm, more for a bigger piece (0.45·√area), in the Arabic as in the English
     const snapOver = a => Math.max(0.9, Math.min(2.6, 0.45 * Math.sqrt(a)));
-    let v = -shear;
+    let v = -shear, rot = 0, aSize = null;
     const gA = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 1500);
     let A0 = pic ? arField(gA, v) : null;
     if (items.length) {
@@ -228,10 +312,11 @@ export const bilingual = {
       // round it (2.2 px/mm for the draft, 6–8 for the name), centred as canvas text is, so its edges fall
       // on the same pixels and its pieces are pulled together by the same steps
       const one = items.length === 1 && !bar, gD = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, Math.round(2 * R0 * 2.2));
-      const arPx = lo => { const [it, x] = items[0], h = 100 * it.k * sc, Cm = Math.max(Math.max(it.adv * sc, 0.6 * h) + 30, h * 2.2 + 30, 80);
+      // (turned by rot, as the reference turns its canvas before it draws: on a canvas big enough for the turned name)
+      const arPx = (lo, rot = 0) => { const [it, x] = items[0], h = 100 * it.k * sc, wm = Math.max(it.adv * sc, 0.6 * h), Cm = Math.max(wm + 30, h * 2.2 + 30, 80, rot ? Math.hypot(wm, h) + 30 : 0);
         const kp = lo ? 2.2 : Math.max(6, Math.min(8, 2400 / Cm)), C = Math.round(Cm * kp), ax = (x - it.mid[0]) * sc, ay = (it.base - it.mid[1]) * sc;
-        return S.draw({ k: kp, W: C, H: C, ox: ax - C / 2 / kp, oy: ay - C / 2 / kp }, c => it.drawPx(c, C / 2, C / 2, kp, 0.8, sc)); };
-      const draft = () => attachPieces(S, one ? arPx(true) : arField(gD, 0), snapOver), whole = () => attachPieces(S, one ? arPx(false) : arField(gA, 0), snapOver);
+        return S.draw({ k: kp, W: C, H: C, ox: ax - C / 2 / kp, oy: ay - C / 2 / kp }, c => it.drawPx(c, C / 2, C / 2, kp, 0.8, sc, rot)); };
+      const draft = (rot = 0) => attachPieces(S, one ? arPx(true, rot) : arField(gD, 0, rot), snapOver), whole = (rot = 0) => attachPieces(S, one ? arPx(false, rot) : arField(gA, 0, rot), snapOver);
       const want = Math.tan((slantOf[p.tilt] ?? 0) * D2R) - shear, s0 = lineSlope(draft()), level = p.tilt !== 'N' && Math.abs(s0) < Math.tan(30 * D2R);
       if (level) v = want - s0;
       // as in the reference, the line is set on the finished (joined) shape: measured again and put right
@@ -244,7 +329,33 @@ export const bilingual = {
         sc *= f;
       }
       if (p._k) sc *= p._k;
-      A0 = slanted(whole());
+      // «أوقف الاسم على أثبت زاوية»: as in the reference, the name may be turned a little (at most 4°) so it rests on
+      // two of its own low points: of the angles that lay an edge of its lower hull on the floor, the one where it
+      // stands steadiest (less 0.01 a degree), its line set again to the slope asked for afterwards. A name the
+      // font writes climbing steeply (محمد) stays as written. Turned, it is sized again (if 2% off), and the English
+      // is then sized on the name as it was before the turn, drawn coarse with its pieces still loose.
+      if (p.stand && !p._k) {
+        const v0 = v, D0 = draft(), A1 = slanted(D0, D0.g), range = { L: [-0.5, 15.5], R: [-15.5, 0.5], C: [-3, 3] }[p.tilt] ?? [-90, 90];
+        let best = { r: 0, m: restScore(A1), v };
+        if (Math.atan(lineSlope(A1)) / D2R < 30) {
+          for (const r of [...new Set(restAngles(A1))].filter(r => r && Math.abs(r) <= 4)) {
+            v = v0; const D = draft(r * D2R), A = slanted(D, D.g), sl = Math.atan(lineSlope(A)) / D2R;
+            if (sl < range[0] || sl > range[1]) continue;
+            const m = restScore(A) - 0.01 * Math.abs(r);
+            if (m > best.m) best = { r, m, v };
+          }
+        }
+        v = best.v; rot = best.r * D2R;
+        if (rot) {
+          const D = draft(rot), b = fieldBox(slanted(D, D.g)), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0 + 1 / D.g.k));
+          if (Math.abs(f - 1) > 0.02) sc *= f;
+          const vr = v; v = v0;
+          const L = one ? arPx(true) : arField(gD, 0), Ls = slanted(L, L.g), lb = fieldBox(Ls);
+          aSize = { w: lb.x1 - lb.x0, h: lb.y1 - lb.y0 + 1 / L.g.k };
+          v = vr;
+        }
+      }
+      A0 = slanted(whole(rot));
     }
     const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
     const ab = A0 ? fieldBox(A0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
@@ -267,8 +378,8 @@ export const bilingual = {
     if (en) {
       let hh = p.enH;
       if (A0) {
-        const aw = ab.x1 - ab.x0, ah = ab.y1 - ab.y0;
-        hh = p.enH * aw * p.enMax / 100 / inkBox(enAt(p.enH, 2.2).F).w;
+        const aw = aSize ? aSize.w : ab.x1 - ab.x0, ah = aSize ? aSize.h : ab.y1 - ab.y0, e0 = inkBox(enAt(p.enH, 2.2).F);
+        hh = Math.min(p.enH * aw * p.enMax / 100 / e0.w, p.enH * 0.85 * ah / e0.h);
         const q = inkBox(enAt(hh, 2.2).F); if (q.h > 0.87 * ah) hh *= 0.85 * ah / q.h;
       }
       ({ it: E, F: E1 } = enAt(hh, 8, true)); eb = inkBox(E1);
@@ -498,6 +609,12 @@ export const bilingual = {
     // put together (with both names, as the reference): standing on its bottom edge, as it is displayed
     if (!(redGeo && white)) return out;
     const y0 = Math.min(...out.map(x => { x.geometry.computeBoundingBox(); return x.geometry.boundingBox.min.y; }));
-    return assembled(out, (f, g) => upright(g).translate(0, 0, -y0));
+    const res = assembled(out, (f, g) => upright(g).translate(0, 0, -y0)), geos = res.assembled.map(x => x.geometry);
+    // as the reference shows it: as it comes to rest on the table, standing exactly on the floor
+    if (settle(geos) > 0) {
+      const zm = Math.min(...geos.map(g => { g.computeBoundingBox(); return g.boundingBox.min.z; }));
+      if (Math.abs(zm) > 1e-4) for (const g of geos) g.translate(0, 0, -zm);
+    }
+    return res;
   },
 };

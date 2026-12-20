@@ -76,10 +76,12 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
       c.restore();
     },
     // drawn as the reference draws text on its canvas: at its real pixel size (px per mm: kpx), centred as canvas
-    // text centres it at canvas pixel (px, py), with a pen `pen` mm wide; no scaling, so its edges fall as there
-    drawPx(c, px, py, kpx, pen = 0, s = 1) {
+    // text centres it at canvas pixel (px, py), with a pen `pen` mm wide; no scaling, so its edges fall as there.
+    // rot turns it about (px, py), anticlockwise as seen
+    drawPx(c, px, py, kpx, pen = 0, s = 1, rot = 0) {
       c.save();
       c.setTransform(1, 0, 0, 1, 0, 0); c.textRendering = 'geometricPrecision'; c.fillStyle = '#000';
+      if (rot) { c.translate(px, py); c.rotate(-rot); c.translate(-px, -py); }
       c.font = spec(fontKey, 100 * k * s * kpx); c.direction = dir; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.letterSpacing = `${spacing * 100 * k * s * kpx}px`;
       if (pen) { c.lineJoin = 'round'; c.lineWidth = pen * kpx; c.strokeStyle = c.fillStyle; c.strokeText(text, px, py); }

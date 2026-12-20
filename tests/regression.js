@@ -762,8 +762,11 @@ window.runSuite = async function runSuite() {
     // sizes measured with the white on top («after»), so the red is whole (in «thru» it loses the white's volume)
     await kitSet('mode', 'after');
     // sizes (mm) measured in the reference: Arabic 248.6 × 99.3 / Joud 129.2 × 69.6; سارة 249.8 × 151.3 / Sara 130.6 × 58.9;
-    // عبدالله 249.8 × 99.8 / Abdullah 138.2 × 35.5 (the Arabic within 4 mm, the English within 3 mm)
-    for (const [ar, en, a, e] of [['جود', 'Joud', [248.6, 99.3], [129.2, 69.6]], ['سارة', 'Sara', [249.8, 151.3], [130.6, 58.9]], ['عبدالله', 'Abdullah', [249.8, 99.8], [138.2, 35.5]]]) {
+    // عبدالله 249.8 × 99.8 / Abdullah 138.2 × 35.5; نورة 248.7 × 149.7 / Noura 145.4 × 46.9, a name the reference turns
+    // a little to rest on two low points, sizing the English on the name before the turn (the Arabic within 4 mm,
+    // the English within 3 mm)
+    for (const [ar, en, a, e] of [['جود', 'Joud', [248.6, 99.3], [129.2, 69.6]], ['سارة', 'Sara', [249.8, 151.3], [130.6, 58.9]], ['عبدالله', 'Abdullah', [249.8, 99.8], [138.2, 35.5]],
+      ['نورة', 'Noura', [248.7, 149.7], [145.4, 46.9]]]) {
       await kitSet('ar', ar); await kitSet('en', en);
       const [A, E] = await get();
       if (!near(A.x, a[0], 4) || !near(A.y, a[1], 4) || !near(E.x, e[0], 3) || !near(E.y, e[1], 3)) bad.push(`${ar}: ${show(A)} (ref ${a.join('×')}), ${en}: ${show(E)} (ref ${e.join('×')})`);
@@ -794,6 +797,13 @@ window.runSuite = async function runSuite() {
         if (L > 1e-9 && nz / L > 0.99 && p[i + 2] > 1) zs.add(Math.round(p[i + 2] * 10) / 10);   // (below 1 mm: the step of the narrower first layers)
       }
       if ([...zs].some(z => !near(z, 22.5, 0.05))) bad.push(`${en}: white faces up at ${[...zs].sort((x, y) => x - y).join(', ')} mm`);
+    }
+    // put together, it is shown as it comes to rest on a table: مريم/Maryam, whose weight is past its footing, tips
+    // over onto its side (the reference: 266.9 × 142.1 put together, 252.1 × 175.7 printed); جود/Joud stands as it is
+    for (const [ar, en, w, h] of [['مريم', 'Maryam', 266.9, 142.1], ['جود', 'Joud', 248.6, 99.3]]) {
+      const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S), g = parts.assembled.find(q => q.file === 'arabic').geometry;
+      g.computeBoundingBox(); const B = g.boundingBox, aw = B.max.x - B.min.x, ah = B.max.z - B.min.z;
+      if (!near(aw, w, 3) || !near(ah, h, 3)) bad.push(`${en} put together: ${aw.toFixed(1)} × ${ah.toFixed(1)} (ref ${w} × ${h})`);
     }
     // «سماكة الإنجليزي» only matters (and is only offered) with the white on top
     const offered = () => { const e = $('[data-kit] [data-k="d2"]'); return !!e && !e.closest('label').hidden; };
