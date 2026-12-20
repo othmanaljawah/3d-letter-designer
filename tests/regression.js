@@ -421,6 +421,21 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return !bad.length || bad.join(', ');
   });
+  await T('C05', '▶ assembled view: only for a model that goes together; it swaps the main view and hides the inset', async () => {
+    const b = $('#spin'), ins = $('#inset'), out = [];
+    await pickModel('keyName');
+    if (b.hidden) out.push('keyName: no button');
+    b.click(); await wait(50);
+    if (b.getAttribute('aria-pressed') !== 'true' || !/الطباعة/.test(b.textContent) || !ins.hidden) out.push(`on: ${b.textContent}, inset hidden ${ins.hidden}`);
+    await pickModel('frame');
+    if (!b.hidden || !ins.hidden) out.push('frame: button or inset shown');
+    await pickModel('keyName');
+    if (b.getAttribute('aria-pressed') !== 'true') out.push('the choice was not kept');
+    b.click(); await wait(50);
+    if (b.getAttribute('aria-pressed') !== 'false' || !/التركيب/.test(b.textContent) || ins.hidden) out.push(`off: ${b.textContent}, inset hidden ${ins.hidden}`);
+    await pickModel(DEF);
+    return !out.length || out.join(', ');
+  });
   await T('C18', 'QR plaque: fields follow the content type, a ready-made fills them, too long content warns; the code is unchanged', async () => {
     // fingerprint of the code for https://example.com, which an independent reader (jsQR) decoded
     const { encodeQR } = await import('/qr.js');
@@ -833,10 +848,6 @@ window.runSuite = async function runSuite() {
     const n = $$('#hist li').length; await setVal(D, '24'); await wait(900);
     const ok = $$('#hist li').length === Math.min(n + 1, 6) && /24/.test($('#hist li').textContent);
     await setVal(D, saved.d); return ok || `history: ${$('#hist li')?.textContent}`;
-  });
-  await T('C05', '▶ assembled view toggles the turntable', async () => {
-    const b = $('#spin'); b.click(); await wait(30); const on = b.getAttribute('aria-pressed') === 'true';
-    b.click(); await wait(30); return (on && b.getAttribute('aria-pressed') === 'false') || 'aria-pressed did not toggle';
   });
   await T('C06', 'Stand test: A stands; و (balanced on its tail) is flagged', async () => {
     await setVal(letter, 'A'); await wait(300); $('#stand').click(); await wait(50); const a = toastText();

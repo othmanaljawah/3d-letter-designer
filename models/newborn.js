@@ -1,4 +1,4 @@
-import { PRINT_TAB, SEAM, chk, col, fit, font, letter, part, rand, rng, sel, slotStand, sq, stack, tab, txt } from './shared.js';
+import { PRINT_TAB, SEAM, assembled, chk, col, fit, font, letter, part, rand, rng, sel, slotStand, sq, stack, tab, txt } from './shared.js';
 
 // «لوحة مواليد», big-letter style: a thick letter with a coloured face inside a rim, the name tilted
 // across it (sticking out on its own backing), and the birth details, small drawings, stars,
@@ -148,17 +148,16 @@ async function standingName(S, p, ar, en, details) {
     : S.merge([S.extrude(blk, 0, bh - sd, p.foot), S.extrude(S.subtract(blk, slot), bh - sd - SEAM, bh)]);
   const frontGeo = alongY(S, front, -bd / 2 - rel, -bd / 2 + SEAM);
   const out = [part('القاعدة', 'base', p.c1, baseGeo, 'Base'), part('البيانات', 'details', p.c3, frontGeo, 'Base')];
-  if (p.onePiece) {
-    // standing on the base, sunk 0.6 mm into it
-    out.push(part('جسم الاسم', 'body', p.c1, alongY(S, nameF, -nd / 2, nd / 2)?.translate(0, 0, bh - 0.6), 'Base'),
-      part('الاسم', 'name', p.c2, alongY(S, faceF, -nd / 2 - p.front, -nd / 2 + SEAM)?.translate(0, 0, bh - 0.6), 'Base'));
-  } else {
-    // printed lying down behind the base; the tab goes into the slot
-    const at = bd / 2 + 12 + sd + m;
-    out.push(part('جسم الاسم', 'body', p.c1, S.extrude(nameF, 0, nd, p.foot)?.translate(0, at, 0), 'Name'),
-      part('الاسم', 'name', p.c2, S.extrude(faceF, nd - SEAM, nd + p.front)?.translate(0, at, 0), 'Name'));
-  }
-  return out.filter(Boolean);
+  // the name standing on the base, its bar's bottom at height z
+  const standing = (z, grp) => [part('جسم الاسم', 'body', p.c1, alongY(S, nameF, -nd / 2, nd / 2)?.translate(0, 0, z), grp),
+    part('الاسم', 'name', p.c2, alongY(S, faceF, -nd / 2 - p.front, -nd / 2 + SEAM)?.translate(0, 0, z), grp)];
+  // one piece: it prints standing, sunk 0.6 mm into the base, so it looks the same put together
+  if (p.onePiece) return assembled([...out, ...standing(bh - 0.6, 'Base')], (f, g) => g);
+  // printed lying down behind the base; put together, the tab goes into the slot
+  const at = bd / 2 + 12 + sd + m, up = standing(bh, 'Name');
+  out.push(part('جسم الاسم', 'body', p.c1, S.extrude(nameF, 0, nd, p.foot)?.translate(0, at, 0), 'Name'),
+    part('الاسم', 'name', p.c2, S.extrude(faceF, nd - SEAM, nd + p.front)?.translate(0, at, 0), 'Name'));
+  return assembled(out, (f, g) => (f === 'body' || f === 'name' ? up.find(x => x?.file === f)?.geometry ?? null : g));
 }
 
 // A field of the (x, z) plane extruded along y from y0 to y1 (for hinge knuckles and pins).

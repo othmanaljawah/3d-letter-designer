@@ -1,4 +1,4 @@
-import { PRINT_TAB, SEAM, chk, col, fit, font, part, plateSel, rng, sel, slotStand, stack, symSel, tab, txt } from './shared.js';
+import { PRINT_TAB, SEAM, assembled, chk, col, fit, font, part, plateSel, rng, sel, inSlot, slotStand, stack, symSel, tab, txt } from './shared.js';
 
 const PHRASES = [['basmala', 'بسم الله الرحمن الرحيم'], ['mashallah', 'ما شاء الله تبارك الله'], ['hamd', 'الحمد لله'],
   ['akbar', 'الله أكبر'], ['tahlil', 'لا إله إلا الله'], ['rabbi', 'رب اشرح لي صدري'], ['ilm', 'وقل رب زدني علماً'],
@@ -95,7 +95,9 @@ export const calligraphy = {
       decoF && part('الزخرفة', 'decoration', p.c3, S.extrude(decoF, T - SEAM, T + p.dH), 'Plaque'),
     ];
     // the slot is wider when raised decoration reaches into it
-    if (p.base) out.push(slotStand(S, { W, H, slotW: T + 2 * p.clr + (fi < p.sd + 1 ? Math.max(p.tH, p.dH) : 0), bx: p.bx, bw: p.bw, bh: p.bh, sd: p.sd, clr: p.clr, extra: 0, apart: 17 }, p.c4));   // as wide as the board, as in the reference
-    return out.filter(Boolean);
+    if (!p.base) return out.filter(Boolean);
+    const st = slotStand(S, { W, H, slotW: T + 2 * p.clr + (fi < p.sd + 1 ? Math.max(p.tH, p.dH) : 0), bx: p.bx, bw: p.bw, bh: p.bh, sd: p.sd, clr: p.clr, extra: 0, apart: 17 }, p.c4);   // as wide as the board, as in the reference
+    // put together: the plaque standing in the stand's slot
+    return assembled([...out, st], (f, g) => (f === 'stand' ? g : inSlot(g, st.slot, -H / 2, T)));
   },
 };

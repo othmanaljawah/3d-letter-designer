@@ -1,4 +1,4 @@
-import { PRINT_TAB, SEAM, col, font, glyphs, part, rand, rng, sel, tab, txt } from './shared.js';
+import { PRINT_TAB, SEAM, assembled, col, font, glyphs, part, rand, rng, sel, tab, txt, upright } from './shared.js';
 
 
 // «حرفين وقلب»: two or three thick letters with a heart outline pressed into a pocket on their face.
@@ -49,9 +49,12 @@ export const twoLetters = {
     });
     const dep = p.depth;
     const letters = S.merge([S.extrude(Lf, 0, dep - p.pocket, p.foot), S.extrude(S.subtract(Lf, S.offset(heart, p.fitGap)), dep - p.pocket - SEAM, dep)]);
-    return [
+    // put together: the heart in its pocket, the letters standing on their bottom edge
+    letters.computeBoundingBox();
+    const y0 = letters.boundingBox.min.y;
+    return assembled([
       part('الحروف', 'letters', p.c1, letters, 'Letters'),
       part('القلب', 'heart', p.c2, S.extrude(heart, 0, p.ht, p.foot)?.translate(2 * e + 10, 0, 0), 'Heart'),
-    ].filter(Boolean);
+    ], (f, g) => upright(f === 'heart' ? g.translate(-2 * e - 10, 0, dep - p.pocket) : g).translate(0, 0, -y0));
   },
 };

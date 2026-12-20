@@ -44,7 +44,7 @@ export const bigLetter = {
     if (p.style === 'ln') {
       return letterTag(S, { letter: p.letter, lfont: p.lf1, H: p.H, sx: p.sx1, lbold: 0, rc: 1, name: p.name, nfont: p.nf1,
         nw: p.nw1, ny: p.ny1, rot: p.rot1, nb: 0.6, T: p.T1, rimH: p.edge1 ? p.rimH1 : 0, rimW: 3, sw: p.sw1, sh: p.nh1, nameH: 1.2,
-        pmode: p.pm1, gap: 0.2, apart: 22, ring: false, hr: 2, foot: 0, c1: p.c1, c2: p.c2, c3: p.c3, labels: ['الحرف', 'خلفية الاسم', 'الاسم'] });
+        pmode: p.pm1, gap: 0.2, apart: 22, asm: true, ring: false, hr: 2, foot: 0, c1: p.c1, c2: p.c2, c3: p.c3, labels: ['الحرف', 'خلفية الاسم', 'الاسم'] });
     }
     await Promise.all([S.loadFont(p.lfont, p.letter), S.loadFont(p.nfont, p.name || 'A')]);
     const L = S.textItem(p.letter, p.lfont, { height: p.H, sx: p.sx });

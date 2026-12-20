@@ -1,4 +1,4 @@
-import { PIXEL_FONT, PRINT_TAB, SEAM, chk, col, part, rand, rng, tab, txt } from './shared.js';
+import { PIXEL_FONT, PRINT_TAB, SEAM, assembled, chk, col, part, rand, rng, tab, txt, upright } from './shared.js';
 
 
 // «اسم بحروف مكعّبة»: chunky block letters that stand in a grass-topped base.
@@ -67,6 +67,8 @@ export const blockName = {
       const slots = S.draw(gb, c => chars.forEach((_, i) => c.fillRect(x0(i) - p.clr, by - dep / 2 - p.clr, lw + 2 * p.clr, dep + 2 * p.clr)));
       out.push(part('التراب', 'dirt', p.c3, S.merge([S.extrude(dirt, 0, 3, p.foot), S.extrude(S.subtract(dirt, slots), 3 - SEAM, 4)]), 'Base'));
       out.push(part('العشب', 'grass', p.c2, S.extrude(S.subtract(grass, slots), 4 - SEAM, 6), 'Base'));
+      // put together: the letters standing in their slots, 3 mm down
+      return assembled(out, (f, g) => (f === 'letters' ? upright(g).translate(0, by + dep / 2, 3 + p.H / 2) : g));
     }
     return out.filter(Boolean);
   },

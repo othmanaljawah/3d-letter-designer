@@ -735,7 +735,6 @@ if (!THREE) {
   }
   const grid = new THREE.GridHelper(30, 60, asGiven(0x2d6b60), asGiven(0x1c3a36));
   scene.add(grid);
-  onSettings(s => { grid.visible = s.grid; inset.hidden = !s.inset; });
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
   const insetCam = camera.clone();
@@ -756,15 +755,12 @@ if (!THREE) {
   }
   $('#fit').addEventListener('click', () => (activeKit === 'letterName' ? fit() : fitKit()));
 
-  // ▶ assembled view: turntable rotation of the main view
+  // ▶ assembled view: a model whose parts go together after printing also gives them as they are put
+  // together (parts.assembled). The inset shows that beside the print layout, and this button swaps
+  // the two in the main view. A model without it shows neither the button nor the inset.
   const spinBtn = $('#spin');
-  function setSpin(on) {
-    controls.autoRotate = on;
-    controls.autoRotateSpeed = reducedMotion.matches ? 0.8 : 2;
-    spinBtn.setAttribute('aria-pressed', on);
-    spinBtn.textContent = t(on ? 'tb.spin.stop' : 'tb.spin');
-  }
-  spinBtn.addEventListener('click', () => setSpin(!controls.autoRotate));
+  let asmView = false;
+  spinBtn.addEventListener('click', () => { asmView = !asmView; applyAsm(); fitKit(); });
 
   // ---- letter model (built in scene units; UNIT_MM converts to millimetres) ----
   const SIZE = 3;
@@ -778,10 +774,25 @@ if (!THREE) {
   kitGroup.scale.setScalar(1 / UNIT_MM);
   kitGroup.visible = false;
   scene.add(kitGroup);
+  const asmGroup = kitGroup.clone();            // the same model put together
+  scene.add(asmGroup);
   let kitParts = [], kitEmptyMsg, kitBox = new THREE.Box3(), kitGen = 0, kitBuilding = Promise.resolve(), kitTimer = 0, kitFitted = '';
+  let kitOn = false, kitAsm = null, asmBox = new THREE.Box3(), asmKit = '';
   const insetTarget = new THREE.Vector3(0.6, 1.2, 0);
   let insetR = 8;
-  function showKit(on) { group.visible = !on; label.visible = !on; kitGroup.visible = on; }
+  function showKit(on) { group.visible = !on; label.visible = !on; kitOn = on; applyAsm(); }
+  // which of the print layout and the assembled model the main view and the inset show
+  function applyAsm() {
+    const has = kitOn && !!kitAsm, main = has && asmView;
+    kitGroup.visible = kitOn && !main; asmGroup.visible = main;
+    spinBtn.hidden = !has;
+    spinBtn.setAttribute('aria-pressed', main);
+    spinBtn.dataset.i18n = main ? 'tb.asm.print' : 'tb.asm';
+    spinBtn.textContent = t(spinBtn.dataset.i18n);
+    inset.hidden = !insetSetting || (kitOn && !(has && !main));
+  }
+  let insetSetting = true;
+  onSettings(s => { grid.visible = s.grid; insetSetting = s.inset; applyAsm(); });
   async function buildKit() {
     const gen = ++kitGen, kit = activeKit;
     dimsOut.textContent = t('model.building');
@@ -796,25 +807,47 @@ if (!THREE) {
       parts.forEach(x => x.geometry.translate(-c.x, -c.y, 0));
       b.translate(c.negate());
     }
-    kitParts.forEach(x => x.geometry.dispose());
-    kitGroup.children.slice().forEach(o => { kitGroup.remove(o); o.material.dispose(); });
-    kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg;
+    // the assembled model, centred on the bed the same way
+    const asm = parts.assembled?.filter(Boolean).length ? parts.assembled.filter(Boolean) : null, a = new THREE.Box3();
+    if (asm) {
+      asm.forEach(x => { x.geometry.computeBoundingBox(); a.union(x.geometry.boundingBox); });
+      const c = new THREE.Vector3((a.min.x + a.max.x) / 2, (a.min.y + a.max.y) / 2, 0);
+      asm.forEach(x => x.geometry.translate(-c.x, -c.y, 0));
+      a.translate(c.negate());
+    }
+    kitParts.forEach(x => x.geometry.dispose()); kitAsm?.forEach(x => x.geometry.dispose());
+    for (const G of [kitGroup, asmGroup]) G.children.slice().forEach(o => { G.remove(o); o.material.dispose(); });
+    kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg; kitAsm = asm; asmBox = a;
     showWhen();                                 // what the build found can show or fill controls
     // a view-only part (a switch shown for the fit, say) is see-through and never printed
-    for (const x of parts) kitGroup.add(new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: asGiven(x.color), roughness: .5, metalness: 0, ...(x.view && { transparent: true, opacity: 0.45 }) })));
+    const mesh = x => new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: asGiven(x.color), roughness: .5, metalness: 0, ...(x.view && { transparent: true, opacity: 0.45 }) }));
+    for (const x of parts) kitGroup.add(mesh(x));
+    for (const x of asm ?? []) asmGroup.add(mesh(x));
+    // a model shown put together in its photo opens that way (each time it is picked)
+    if (asm && parts.openAssembled && asmKit !== kit) asmView = true;
+    asmKit = kit;
+    applyAsm();
     if (kitFitted !== kit && parts.length) { kitFitted = kit; fitKit(); }
+    else if (asm) aimInset();
     describe();
   }
   const kitNow = () => { clearTimeout(kitTimer); kitTimer = 0; kitBuilding = buildKit(); return kitBuilding; };
   kitRebuild = () => { clearTimeout(kitTimer); kitTimer = setTimeout(kitNow, 160); };
+  const sizeOf = box => box.getSize(new THREE.Vector3()).multiplyScalar(1 / UNIT_MM);
   function fitKit() {
-    const s = kitBox.getSize(new THREE.Vector3()).multiplyScalar(1 / UNIT_MM);
+    const s = sizeOf(asmGroup.visible ? asmBox : kitBox);
     const r = Math.max(s.x, s.y, s.z, 1);
     const target = new THREE.Vector3(0, s.z / 2, 0);
     const dist = Math.min(controls.maxDistance, r * 1.35 * Math.min(1.7, Math.max(1, 1.25 / camera.aspect)) + 2);
     camera.position.copy(target).addScaledVector(new THREE.Vector3(-0.3, 0.85, 0.6).normalize(), dist);
     controls.target.copy(target); controls.update();
-    insetTarget.copy(target); insetR = r * 1.5 + 2;
+    aimInset();
+  }
+  // the inset looks at the assembled model
+  function aimInset() {
+    if (!kitAsm) return;
+    const s = sizeOf(asmBox);
+    insetTarget.set(0, s.z / 2, 0); insetR = Math.max(s.x, s.y, s.z, 1) * 1.5 + 2;
   }
   // Parts in different groups are separate objects (printed apart), so the
   // printer has to fit the largest group, not everything at once.
@@ -1336,7 +1369,10 @@ if (!THREE) {
       renderer.clear();
       const insetDist = insetCam.position.distanceTo(insetTarget);
       scene.fog.near = Math.max(16, insetDist * 0.7); scene.fog.far = Math.max(40, insetDist * 1.8);
+      const kv = kitGroup.visible, av = asmGroup.visible;
+      if (kitOn) { kitGroup.visible = false; asmGroup.visible = true; }     // a model's inset shows it put together
       renderer.render(scene, insetCam);
+      kitGroup.visible = kv; asmGroup.visible = av;
       renderer.setClearColor(asGiven(0x0d1417));
     }
   });
@@ -1346,7 +1382,7 @@ if (!THREE) {
 
   document.addEventListener('langchange', () => {
     describe();
-    setSpin(controls.autoRotate);
+    applyAsm();
     if (!busy.on) expLbl.textContent = t('dl.main');
   });
 }

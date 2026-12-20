@@ -1,4 +1,4 @@
-import { PRINT_TAB, SEAM, chk, col, font, glyphs, part, rng, sel, tab, txt } from './shared.js';
+import { PRINT_TAB, SEAM, assembled, chk, col, font, glyphs, part, rng, sel, tab, txt } from './shared.js';
 
 // «ميدالية بأزرار كيبورد»: one keyboard-style key per letter on a keychain base.
 export const keyName = {
@@ -73,11 +73,12 @@ export const keyName = {
       it.draw(c, kx(i), ky - gl.base + it.base);
     })), S.offset(top, -0.5));
     const syms = chars.some(ch => sym[ch]) ? S.intersect(chars.reduce((acc, ch, i) => (sym[ch] ? (acc ? S.union(acc, S.symbol(gk, sym[ch], [[kx(i), ky]], 14 * p.size / 100)) : S.symbol(gk, sym[ch], [[kx(i), ky]], 14 * p.size / 100)) : acc), null), S.offset(top, -0.5)) : null;
-    return [
+    // put together: the keys on their switches, over the case (as the reference shows it)
+    return assembled([
       part('القاعدة', 'case', p.c1, S.merge(caseGeo), 'Case'),
       part('الأزرار', 'keys', p.c2, capGeo, 'Keys'),
       text.length && part('الحروف', 'letters', p.c3, S.extrude(letters, kTop - SEAM, kTop + p.relief), 'Keys'),
       syms && part('القلب', 'heart', p.c4, S.extrude(syms, kTop - SEAM, kTop + p.relief), 'Keys'),
-    ].filter(Boolean);
+    ], (f, g) => (f === 'case' ? g : g.translate(0, -ky, caseTop - 2.7)));
   },
 };

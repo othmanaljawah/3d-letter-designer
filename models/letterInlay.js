@@ -1,4 +1,4 @@
-import { PRINT_TAB, SEAM, btn, chk, col, fieldBox, fit, font, letter, part, rng, sel, sq, tab, txt } from './shared.js';
+import { PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, fit, font, letter, part, rng, sel, sq, tab, txt } from './shared.js';
 
 // ---------- the kits ----------
 // «حرف واسم»: pattern kinds (the last two cover the whole letter) and the four templates.
@@ -178,8 +178,10 @@ export const letterInlay = {
     if (D) out.push(part('الزخرفة', 'decoration', p.c2, S.extrude(D, T - SEAM, T + p.decoH), `Letter ${ch}`));
     if (N) {
       const z0 = P ? T - depth : T, nm = S.extrude(N, 0, p.nameH, p.sep ? p.foot : 0);
-      const nb = fieldBox(N);
-      out.push(part('الاسم', 'name', p.c3, p.sep ? nm?.translate(b.x1 + 8 - nb.x0, 0, 0) : nm?.translate(0, 0, z0), p.sep ? 'Name' : `Letter ${ch}`));
+      const nb = fieldBox(N), dx = b.x1 + 8 - nb.x0;
+      out.push(part('الاسم', 'name', p.c3, p.sep ? nm?.translate(dx, 0, 0) : nm?.translate(0, 0, z0), p.sep ? 'Name' : `Letter ${ch}`));
+      // put together: the name printed apart back in its place on the letter
+      if (p.sep) return assembled(out, (f, g) => (f === 'name' ? g.translate(-dx, 0, z0) : g));
     }
     return out.filter(Boolean);
   },

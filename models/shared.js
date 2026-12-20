@@ -31,6 +31,19 @@ export const box = items => {          // items: [{ cx, cy, bw, bh, pad }]
   return b;
 };
 export const part = (label, file, color, geometry, group = 'Model') => (geometry ? { label, file, color, geometry, group } : null);
+// The model as it goes together after printing, shown beside the print layout (parts.assembled): a
+// copy of each part moved into place by place(file, geometry), which returns it (moved or as it is) or
+// null to leave it out. `open`: the model opens showing it, as its photo does.
+export function assembled(out, place, open = false) {
+  out = out.filter(Boolean);
+  out.assembled = out.map(x => { const g = place(x.file, x.geometry.clone()); return g && { ...x, geometry: g }; }).filter(Boolean);
+  if (open) out.openAssembled = true;
+  return out;
+}
+// Stands a piece printed face up on its bottom edge (its lowest y), its face to the front.
+export const upright = g => g.rotateX(Math.PI / 2);
+// Stands a piece printed face up, `T` thick, in a stand's slot (slotStand's .slot), its edge at y = y0.
+export const inSlot = (g, slot, y0, T) => upright(g).translate(0, slot.y + T / 2, slot.z - y0);
 // A button in a panel: act(state, found) returns the settings it changes.
 export const btn = (k, ar, en, act) => ({ k, type: 'btn', label: [ar, en], act });
 
@@ -103,11 +116,13 @@ export async function letterTag(S, o) {
   }
   // printed apart, the name piece lies `apart` mm below the letter
   const dy = two ? -(L.h / 2 + ny + N.bh / 2 + o.sw + (o.apart ?? 8)) : 0, grp = two ? 'Name' : undefined;
-  return [
+  const out = [
     part(o.labels[0], 'letter', o.c1, S.merge(letterGeo), two ? 'Letter' : undefined),
     B && part(o.labels[1], 'backing', o.c2, S.extrude(S.subtract(B, Nf), 0, T + o.sh - floor, o.foot)?.translate(0, dy, 0), grp),
     Nf && part(o.labels[2], 'name', o.c3, S.extrude(Nf, 0, T + o.sh + o.nameH - floor, o.foot)?.translate(0, dy, 0), grp),
   ].filter(Boolean);
+  // o.asm, put together: the name piece printed apart dropped into its pocket, on the floor there
+  return o.asm && two ? assembled(out, (f, g) => (f === 'letter' ? g : g.translate(0, -dy, floor))) : out;
 }
 
 // ===== Group B: flat plates with text and symbols =====
@@ -289,11 +304,12 @@ export function cablePieces(S, o, g, Tf, outline, halfY) {
   // laid out for printing: the cap beside the base, slot down on the bed; or lifted over the base to show the fit
   const [dy, dz] = o.explode ? [0, 12] : [-(2 * halfY + 8), -zb];
   const capG = S.merge(capGeo)?.translate(0, dy, dz), nameG = nameGeo?.translate(0, dy, dz);
-  return [
+  // put together: the cap clipped down over the base
+  return assembled([
     part(o.labels[0], 'base', o.c1, S.merge(baseGeo), 'Base'),
     part(o.labels[1], 'cap', o.c1, capG, 'Cap'),
     part(o.labels[2], 'name', o.c2, nameG, 'Cap'),
-  ].filter(Boolean);
+  ], (f, g) => (f === 'base' ? g : g.translate(0, -dy, -dz)));
 }
 
 // 5×7 block letters: per character, seven rows of five bits (base 32).
@@ -308,8 +324,9 @@ export function slotStand(S, { W, H, slotW, bx = 0, bw, bh, sd, clr, extra = 10,
   const Lb = W + extra + bx, by = -H / 2 - apart - bw / 2;
   const g = S.grid({ x0: -Lb / 2 - 2, y0: by - bw / 2 - 2, x1: Lb / 2 + 2, y1: by + bw / 2 + 2 });
   const blk = S.draw(g, c => { c.beginPath(); c.roundRect(-Lb / 2, by - bw / 2, Lb, bw, 4); c.fill(); });
-  return part('القاعدة', 'stand', color, S.merge([S.extrude(blk, 0, bh - sd),
+  const p = part('القاعدة', 'stand', color, S.merge([S.extrude(blk, 0, bh - sd),
     S.extrude(S.subtract(blk, sq(S, g, 0, by, W + 2 * clr, slotW)), bh - sd - SEAM, bh)]), 'Stand');
+  return Object.assign(p, { slot: { y: by, z: bh - sd } });          // where a piece stands in it
 }
 export const SOCIAL_URL = { instagram: 'https://instagram.com/', x: 'https://x.com/', tiktok: 'https://www.tiktok.com/@', snapchat: 'https://www.snapchat.com/add/', youtube: 'https://www.youtube.com/@' };
 // What the code holds, built from the fields of the chosen type ('' when incomplete).

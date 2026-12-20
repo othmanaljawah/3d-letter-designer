@@ -1,4 +1,4 @@
-import { PRINT_TAB, SEAM, chk, col, fit, font, part, rng, slotStand, tab, txt } from './shared.js';
+import { PRINT_TAB, SEAM, assembled, chk, col, fit, font, inSlot, part, rng, slotStand, tab, txt } from './shared.js';
 
 
 // «اسم على شبكة عنكبوت»: a name with a dark outline on a spider web, standing in a base.
@@ -62,10 +62,9 @@ export const spiderWeb = {
       O && part('الإطار', 'outline', p.c2, S.extrude(O, 0, top, p.foot), 'Web'),
       N && part('الحروف', 'letters', p.c3, S.extrude(N, top - SEAM, top + p.relief), 'Web'),
     ];
-    if (p.base) {
-      const Wf = R * 0.9;
-      out.push(slotStand(S, { W: Wf, H: 2 * (4 - minY) + 4, slotW: p.webH + 0.4, bx: Math.max(0, p.bl - Wf - 10), bw: p.bw, bh: p.bh, sd: Math.min(8, p.bh - 3), clr: 0.2 }, p.c4));
-    }
-    return out.filter(Boolean);
+    if (!p.base) return out.filter(Boolean);
+    const Wf = R * 0.9, st = slotStand(S, { W: Wf, H: 2 * (4 - minY) + 4, slotW: p.webH + 0.4, bx: Math.max(0, p.bl - Wf - 10), bw: p.bw, bh: p.bh, sd: Math.min(8, p.bh - 3), clr: 0.2 }, p.c4);
+    // put together: the web standing on its foot in the base's slot
+    return assembled([...out, st], (f, g) => (f === 'stand' ? g : inSlot(g, st.slot, minY - 4, p.webH)));
   },
 };

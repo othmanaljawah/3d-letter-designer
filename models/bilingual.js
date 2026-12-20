@@ -1,4 +1,4 @@
-import { KIT_FOUND, KIT_IMAGES, PRINT_TAB, SEAM, btn, chk, col, fieldBox, font, img, part, rng, sel, tab, txt } from './shared.js';
+import { KIT_FOUND, KIT_IMAGES, PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, font, img, part, rng, sel, tab, txt, upright } from './shared.js';
 
 const LATIN_SCRIPT = ['pacifico', 'lobster', 'dancing', 'kaushan'];
 // the bilingual name's Arabic list, as in the original (Latin fonts fall back to Tajawal for Arabic letters)
@@ -488,9 +488,13 @@ export const bilingual = {
       enOut ? S.extrude(enOut, 0, Af ? p.d2 : top, p.foot) : null,
     ].filter(Boolean));
     const redGeo = red && S.extrude(cap ? S.union(Af, Ef) : red, 0, d1, p.foot);
-    return [
+    const out = [
       redGeo && part('الاسم العربي', 'arabic', p.c1, redGeo),
       white && part('الاسم الإنجليزي', 'english', p.c2, white),
     ].filter(Boolean);
+    // put together (with both names, as the reference): standing on its bottom edge, as it is displayed
+    if (!(redGeo && white)) return out;
+    const y0 = Math.min(...out.map(x => { x.geometry.computeBoundingBox(); return x.geometry.boundingBox.min.y; }));
+    return assembled(out, (f, g) => upright(g).translate(0, 0, -y0));
   },
 };
