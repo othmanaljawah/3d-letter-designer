@@ -801,12 +801,19 @@ window.runSuite = async function runSuite() {
       }
       if ([...zs].some(z => !near(z, 22.5, 0.05))) bad.push(`${en}: white faces up at ${[...zs].sort((x, y) => x - y).join(', ')} mm`);
     }
-    // put together, it is shown as it comes to rest on a table: مريم/Maryam, whose weight is past its footing, tips
-    // over onto its side (the reference: 266.9 × 142.1 put together, 252.1 × 175.7 printed); جود/Joud stands as it is
-    for (const [ar, en, w, h] of [['مريم', 'Maryam', 266.9, 142.1], ['جود', 'Joud', 248.6, 99.3]]) {
+    // put together, it is shown as it comes to rest on a table (the reference's sizes put together): مريم/Maryam,
+    // whose weight is past its footing, tips over onto its side (266.9 × 142.1; 252.1 × 175.7 printed); عمر/Omar
+    // rolls a little onto the English (210.1 × 186.9; 209.1 × 187.8 printed); جود/Joud, يوسف/Yousef and محمد/Mohammed
+    // stand as they are. Omar's English is joined (its O pulled onto «mar») at the very size the reference gives
+    // it, which tips on a pixel: on Linux, where the fonts render a little differently, all within 3 mm
+    for (const [ar, en, w, h] of [['مريم', 'Maryam', 266.9, 142.1], ['جود', 'Joud', 248.6, 99.3], ['يوسف', 'Yousef', 251.4, 84.5],
+      ['عمر', 'Omar', 210.1, 186.9], ['محمد', 'Mohammed', 234.7, 187.8]]) {
       const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S), g = parts.assembled.find(q => q.file === 'arabic').geometry;
-      g.computeBoundingBox(); const B = g.boundingBox, aw = B.max.x - B.min.x, ah = B.max.z - B.min.z;
-      if (!near(aw, w, 3) || !near(ah, h, 3)) bad.push(`${en} put together: ${aw.toFixed(1)} × ${ah.toFixed(1)} (ref ${w} × ${h})`);
+      g.computeBoundingBox(); const B = g.boundingBox, aw = B.max.x - B.min.x, ah = B.max.z - B.min.z, t = linux ? 3 : 0.6;
+      if (!near(aw, w, t) || !near(ah, h, t)) bad.push(`${en} put together: ${aw.toFixed(1)} × ${ah.toFixed(1)} (ref ${w} × ${h})`);
+      // printed, the English stands on the floor with the Arabic, as in the reference
+      const lowY = f => { const q = parts.find(x => x.file === f).geometry; q.computeBoundingBox(); return q.boundingBox.min.y; }, dz = lowY('english') - lowY('arabic');
+      if (Math.abs(dz) > (linux ? 0.4 : 0.15)) bad.push(`${en}: the English stands ${dz.toFixed(2)} mm off the Arabic's floor`);
     }
     // «سماكة الإنجليزي» only matters (and is only offered) with the white on top
     const offered = () => { const e = $('[data-kit] [data-k="d2"]'); return !!e && !e.closest('label').hidden; };

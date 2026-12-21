@@ -45,29 +45,48 @@ function restScore(F) {
   const cx = (sx / n - xc) / k, cL = (cl - xc) / k, cR = (cr + 1 - xc) / k, cz = (y1 + 1 - sy / n) / k;
   return Math.min(cx - cL, cR - cx) / Math.max(1, cz);
 }
-// As the reference shows the put-together piece: as it really comes to rest on a table. While its centre of mass
-// (walls 1.2 mm solid, 15% infill inside) is outside what touches the floor, it rolls over the edge it is past
-// until another point touches; at most 0.6 rad in all, or it is left as it stands. geos: z up, on z = 0.
-function settle(geos) {
-  const tri = geos.map(g => (g.index ? g.toNonIndexed() : g).attributes.position.array), S = [];
-  let V = 0; const m1 = [0, 0, 0];
-  for (const P of tri) {
-    const st = Math.max(3, 3 * Math.floor(P.length / 3 / 20000));
-    for (let i = 0; i + 2 < P.length; i += st) S.push(new Vector3(P[i], P[i + 1], P[i + 2]));
-    let v0 = 0, ar = 0; const f = [0, 0, 0];
-    for (let t = 0; t + 8 < P.length; t += 9) {
-      const a = [P[t], P[t + 1], P[t + 2]], b = [P[t + 3], P[t + 4], P[t + 5]], c = [P[t + 6], P[t + 7], P[t + 8]];
-      const v = (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
-      if (!Number.isFinite(v)) continue;
-      v0 += v; for (let q = 0; q < 3; q++) f[q] += v * (a[q] + b[q] + c[q]) / 4;
-      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
-      ar += 0.5 * Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx);
+// How a part made of prisms ([field, z0, z1], printed face up) weighs, as the reference weighs it: as a solid
+// (its volume). Read from the outlines themselves (area and middle of every outline).
+// Returns its weight (in mm³) and that times its middle.
+function prismWeight(S, list) {
+  let V = 0; const m = [0, 0, 0];
+  for (const [F, z0, z1] of list) {
+    if (!F || z1 - z0 < 1e-6) continue;
+    const D = z1 - z0;
+    for (const sh of S.shapes(F)) for (const [pts, sg] of [[sh.getPoints(), 1], ...sh.holes.map(h => [h.getPoints(), -1])]) {
+      let a = 0, mx = 0, my = 0;
+      for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length], c = p.x * q.y - q.x * p.y;
+        a += c; mx += (p.x + q.x) * c; my += (p.y + q.y) * c; }
+      const A = Math.abs(a) / 2, cx = a ? mx / (3 * a) : 0, cy = a ? my / (3 * a) : 0;
+      V += sg * A * D;
+      m[0] += sg * A * D * cx; m[1] += sg * A * D * cy; m[2] += sg * A * D * (z0 + z1) / 2;
     }
-    const av = Math.abs(v0), shell = Math.min(av, ar * 1.2), fe = av > 0 ? (shell + 0.15 * (av - shell)) / av : 1, sg = (v0 < 0 ? -1 : 1) * fe;
-    V += sg * v0; for (let q = 0; q < 3; q++) m1[q] += sg * f[q];
   }
-  if (S.length < 4 || !V) return 0;
-  const cm = new Vector3(m1[0] / V, m1[1] / V, m1[2] / V), M = new Matrix4();
+  return V > 0 ? { w: V, m } : { w: 0, m: [0, 0, 0] };
+}
+// As the reference shows the put-together piece: as it really comes to rest on a table. While its centre of mass
+// cm0 (z up) is outside what touches the floor (points within 0.3 mm of the lowest), it rolls over the edge it
+// is past until another point touches; at most 0.6 rad in all, or it is left as it stands. geos: z up, on z = 0.
+// The floor is read along the outline as well as at its corners (a point every 0.5 mm on the edges round the
+// faces), so a rounded letter rests on the whole of its flattest part, as on the reference's finer outline.
+function settle(geos, cm0) {
+  const S = [];
+  for (const g of geos) {
+    const P = (g.index ? g.toNonIndexed() : g).attributes.position.array;
+    for (let i = 0; i + 2 < P.length; i += 3) S.push(new Vector3(P[i], P[i + 1], P[i + 2]));
+    for (let t = 0; t + 8 < P.length; t += 9) {
+      const ux = P[t + 3] - P[t], uy = P[t + 4] - P[t + 1], uz = P[t + 5] - P[t + 2], wx = P[t + 6] - P[t], wy = P[t + 7] - P[t + 1], wz = P[t + 8] - P[t + 2];
+      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, L = Math.hypot(nx, ny, nz);
+      if (!L || Math.abs(ny) / L > 0.01) continue;   // a wall: its edges along the outline (not through the depth)
+      for (let e = 0; e < 3; e++) {
+        const a = t + 3 * e, b = t + 3 * ((e + 1) % 3), dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], len = Math.hypot(dx, dy, dz);
+        if (len < 0.5 || Math.abs(dy) > 0.01 * len) continue;
+        for (let s = 0.5; s < len; s += 0.5) S.push(new Vector3(P[a] + dx * s / len, P[a + 1] + dy * s / len, P[a + 2] + dz * s / len));
+      }
+    }
+  }
+  if (S.length < 4) return 0;
+  const cm = new Vector3(...cm0), M = new Matrix4();
   const hull = pp => { pp = pp.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
     for (const q of pp) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 1e-9) lo.pop(); lo.push(q); }
     for (let i = pp.length - 1; i >= 0; i--) { const q = pp[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 1e-9) up.pop(); up.push(q); }
@@ -301,7 +320,7 @@ export const bilingual = {
     // as in the reference, a loose piece (a dot, a letter that doesn't join the next) is pulled onto the rest
     // until it overlaps it by 0.9–2.6 mm, more for a bigger piece (0.45·√area), in the Arabic as in the English
     const snapOver = a => Math.max(0.9, Math.min(2.6, 0.45 * Math.sqrt(a)));
-    let v = -shear, rot = 0, aSize = null;
+    let v = -shear, rot = 0, aSize = null, aFloor = null;
     const gA = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 1500);
     let A0 = pic ? arField(gA, v) : null;
     if (items.length) {
@@ -355,7 +374,16 @@ export const bilingual = {
           v = vr;
         }
       }
-      A0 = slanted(whole(rot));
+      // unturned, the English is sized on the name as made, read on its own fine grid as the reference reads it
+      // (not on the coarser grid of the whole piece): the English's size moves with it, and its loose letters
+      // land where the reference's do only at the very size the reference gives it
+      // and its floor (where the English stands) is the bottom edge of its lowest ink there, as the reference
+      // stands both on the floor
+      const Wh = whole(rot);
+      A0 = slanted(Wh);
+      const Wf = shearField(S, Wh, Wh.g, v), lb = fieldBox(Wf);
+      aFloor = lb.y0 - 0.5 / Wf.g.k;
+      if (!aSize) aSize = { w: lb.x1 - lb.x0, h: lb.y1 - lb.y0 + 1 / Wf.g.k };
     }
     const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
     const ab = A0 ? fieldBox(A0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
@@ -385,7 +413,7 @@ export const bilingual = {
       ({ it: E, F: E1 } = enAt(hh, 8, true)); eb = inkBox(E1);
     }
     // as in the reference, only the Arabic is slanted and turned: the English stays upright, standing on the ground
-    const ey = (E ? ab.y0 + eb.h / 2 : 0) + p.enY;
+    const ey = (E ? (aFloor ?? ab.y0) + eb.h / 2 : 0) + p.enY;
     // the steadiest way it rests (on a bottom edge of the outline's convex hull) and how steady: [turn, score]
     const steadiest = (P, maxT = 25 * D2R) => {
       const com = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]), hull = convexHull(P);
@@ -610,8 +638,13 @@ export const bilingual = {
     if (!(redGeo && white)) return out;
     const y0 = Math.min(...out.map(x => { x.geometry.computeBoundingBox(); return x.geometry.boundingBox.min.y; }));
     const res = assembled(out, (f, g) => upright(g).translate(0, 0, -y0)), geos = res.assembled.map(x => x.geometry);
-    // as the reference shows it: as it comes to rest on the table, standing exactly on the floor
-    if (settle(geos) > 0) {
+    // as the reference shows it: as it comes to rest on the table, standing exactly on the floor. Its centre of mass
+    // from the parts as the reference makes them: the red d1 deep; the white through the whole depth (thru), or
+    // the raised face only (cap: the red there is the Arabic's body), or on the red's face and down to the bed
+    const parts = [prismWeight(S, [[cap ? S.union(Af, Ef) : red, 0, d1]]),
+      prismWeight(S, mode === 'thru' ? [[Ef, 0, top]] : cap ? [[Ef, d1, top]] : [[over, d1, top], [enOut, 0, Af ? p.d2 : top]])];
+    const W = parts.reduce((a, q) => a + q.w, 0), cp = [0, 1, 2].map(i => parts.reduce((a, q) => a + q.m[i], 0) / W);
+    if (W > 0 && settle(geos, [cp[0], -cp[2], cp[1] - y0]) > 0) {
       const zm = Math.min(...geos.map(g => { g.computeBoundingBox(); return g.boundingBox.min.z; }));
       if (Math.abs(zm) > 1e-4) for (const g of geos) g.translate(0, 0, -zm);
     }
