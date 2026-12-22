@@ -29,15 +29,17 @@ export const twoLetters = {
     const chars = [...p.letters].filter(ch => ch.trim()).slice(0, 3);
     if (!chars.length) return [];
     await S.loadFont(p.font, chars.join(''));
-    // every letter is scaled to exactly H tall, so all of them stand on one line and end at one height
-    const items = chars.map(ch => S.textItem(ch, p.font, { height: p.H })), total = items.reduce((s, it) => s + it.w, 0) + p.gap * (items.length - 1);
+    // every letter fitted to a box exactly H tall (see letterBox), so all of them stand on one line and end at one height
+    const items = chars.map(ch => S.letterBox(ch, p.font, p.H)).filter(Boolean), total = items.reduce((s, it) => s + it.w, 0) + p.gap * (items.length - 1);
+    if (!items.length) return [];
     // the heart: its middle line hw wide (a share of the letters' width) and 0.9 × hh as tall,
     // its top `raise` mm over the letters' top, never lower than their bottom
     const hw = total * p.hw / 100, hh = hw * 0.9 * p.hh, lw = p.line, rot = -p.tilt * Math.PI / 180;
     const e = Math.max(total, hw + lw) / 2 + 4;
-    const g = S.grid({ x0: -e, y0: -p.H / 2 - 4, x1: e, y1: Math.max(p.H / 2 + p.raise, hh + lw - p.H / 2) + lw + 4 + hw * Math.abs(Math.sin(rot)) / 2 });
+    // (low enough for the whole heart before it is raised to the letters' bottom: a clipped one came out short)
+    const g = S.grid({ x0: -e, y0: Math.min(-p.H / 2, p.H / 2 + p.raise - hh - lw - hw * Math.abs(Math.sin(rot)) / 2) - 4, x1: e, y1: Math.max(p.H / 2 + p.raise, hh + lw - p.H / 2) + lw + 4 + hw * Math.abs(Math.sin(rot)) / 2 });
     let x = -total / 2;
-    const Lf = S.draw(g, c => items.forEach(it => { it.draw(c, x + it.w / 2, 0); x += it.w + p.gap; }));
+    const Lf = S.draw(g, c => items.forEach(it => { it.draw(c, x, p.H / 2); x += it.w + p.gap; }));
     // the curve 16 sin³t, 13 cos t − 5 cos 2t − 2 cos 3t − cos 4t (its top 12, bottom −17), as points from the top dip
     const curve = top => {
       const pts = [];
@@ -69,12 +71,12 @@ export const twoLetters = {
     // the letters: solid at the back, and at the front a pocket the heart presses into, fit wider all round
     const dep = p.depth, rd = Math.max(0.3, Math.min(p.pocket, dep - 3, p.ht - 0.6));
     const letters = S.merge([S.extrude(Lf, 0, dep - rd), S.extrude(S.subtract(Lf, S.offset(heart, p.fitGap)), dep - rd - SEAM, dep)]);
-    // printed as in the reference: the letters standing on their bottom edge, the heart flat in front of them
-    upright(letters).translate(0, 0, p.H / 2);
+    // printed as in the reference: the letters standing on their bottom edge (their depth centred), the heart flat in front of them
+    upright(letters).translate(0, dep / 2, p.H / 2);
     const heartG = S.extrude(heart, 0, p.ht, p.foot), hb = fieldBox(heart);
     return assembled([
       part('الحروف', 'letters', p.c1, letters, 'Letters'),
-      part('القلب (يُطبع لحاله)', 'heart', p.c2, heartG?.translate(-(hb.x0 + hb.x1) / 2, -dep - 8 - hb.y1, 0), 'Heart'),
-    ], (f, g2) => (f === 'heart' ? upright(g2.translate((hb.x0 + hb.x1) / 2, dep + 8 + hb.y1, dep - rd)).translate(0, 0, p.H / 2) : g2));
+      part('القلب (يُطبع لحاله)', 'heart', p.c2, heartG?.translate(-(hb.x0 + hb.x1) / 2, -dep / 2 - 8 - hb.y1, 0), 'Heart'),
+    ], (f, g2) => (f === 'heart' ? upright(g2.translate((hb.x0 + hb.x1) / 2, dep / 2 + 8 + hb.y1, dep - rd)).translate(0, dep / 2, p.H / 2) : g2));
   },
 };

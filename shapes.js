@@ -30,6 +30,24 @@ export async function loadFont(key, text = 'Aa اب') {
 }
 
 // ---------- text measured in mm ----------
+// One letter fitted to H mm tall as the reference fits the letters of «حرفين وقلب»: drawn 500 px tall, its ink
+// found by looking at every second pixel, and that box, 2 px longer to the right and below, made H tall. So the
+// ink sits in the box's top-left corner, a few tenths of a mm clear of its bottom (which decides what the piece
+// stands on). draw(c, left, top) puts the box there on a grid's canvas (mm, y up).
+export function letterBox(ch, fontKey, H) {
+  const S = 500, cv = document.createElement('canvas'); cv.width = 2 * S; cv.height = 1.7 * S;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.font = spec(fontKey, S); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, S, 0.85 * S);
+  const a = c.getImageData(0, 0, cv.width, cv.height).data;
+  let x0 = cv.width, x1 = -1, y0 = cv.height, y1 = -1;
+  for (let j = 0; j < cv.height; j += 2) for (let i = 0; i < cv.width; i += 2) {
+    if (a[(j * cv.width + i) * 4 + 3] > 110) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, j); y1 = Math.max(y1, j); }
+  }
+  if (x1 < 0) return null;
+  const sw = x1 - x0 + 2, sh = y1 - y0 + 2, w = sw * H / sh;
+  return { w, draw(g, left, top) { g.save(); g.translate(left, top); g.scale(1, -1); g.drawImage(cv, x0, y0, sw, sh, 0, 0, w, H); g.restore(); } };
+}
+
 // A text item scaled so its ink is `height` (or `width`) mm, optionally stretched
 // sideways by `sx` and turned by `rot` degrees (anticlockwise). Ink centre at (0,0).
 const probe = document.createElement('canvas').getContext('2d');
