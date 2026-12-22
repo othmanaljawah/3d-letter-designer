@@ -133,7 +133,7 @@ window.runSuite = async function runSuite() {
   });
   await T('F17', 'Letter: tashkeel is ignored (بَ → ب)', async () => {
     letter.maxLength = 2; await type(letter, 'بَ'); letter.maxLength = 1;
-    for (let i = 0; i < 100 && !(view.getAttribute('aria-label') || '').includes('ب'); i++) await wait(100);
+    for (let i = 0; i < 100 && !(view.getAttribute('aria-label') || '').includes('الحرف ب'); i++) await wait(100);   // (the name «اسم تجريبي» has a ب of its own)
     const ok = !visible(err()) && (view.getAttribute('aria-label') || '').includes('الحرف ب');
     await type(letter, 'A'); await wait(300); return ok || `label: ${view.getAttribute('aria-label')}`;
   });
@@ -804,10 +804,10 @@ window.runSuite = async function runSuite() {
     // put together, it is shown as it comes to rest on a table (the reference's sizes put together): مريم/Maryam,
     // whose weight is past its footing, tips over onto its side (266.9 × 142.1; 252.1 × 175.7 printed); عمر/Omar
     // rolls a little onto the English (210.1 × 186.9; 209.1 × 187.8 printed); جود/Joud, يوسف/Yousef and محمد/Mohammed
-    // stand as they are. Omar's English is joined (its O pulled onto «mar») at the very size the reference gives
+    // stand as they are, and so does ريم/Reem, whose size hangs on one pixel of the draft's height. Omar's English is joined (its O pulled onto «mar») at the very size the reference gives
     // it, which tips on a pixel: on Linux, where the fonts render a little differently, all within 3 mm
     for (const [ar, en, w, h] of [['مريم', 'Maryam', 266.9, 142.1], ['جود', 'Joud', 248.6, 99.3], ['يوسف', 'Yousef', 251.4, 84.5],
-      ['عمر', 'Omar', 210.1, 186.9], ['محمد', 'Mohammed', 234.7, 187.8]]) {
+      ['عمر', 'Omar', 210.1, 186.9], ['محمد', 'Mohammed', 234.7, 187.8], ['ريم', 'Reem', 214.1, 186.7]]) {
       const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S), g = parts.assembled.find(q => q.file === 'arabic').geometry;
       g.computeBoundingBox(); const B = g.boundingBox, aw = B.max.x - B.min.x, ah = B.max.z - B.min.z, t = linux ? 3 : 0.6;
       if (!near(aw, w, t) || !near(ah, h, t)) bad.push(`${en} put together: ${aw.toFixed(1)} × ${ah.toFixed(1)} (ref ${w} × ${h})`);

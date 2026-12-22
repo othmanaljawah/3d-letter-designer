@@ -151,14 +151,14 @@ function placeField(S, F, g, tx, ty, a) {
   }
   return S.coverage(g, cov);
 }
-// A field sheared upright (y → y + v·x), resampled into grid g: the letters stay upright and the line slopes.
-function shearField(S, F, g, v) {
+// A field sheared upright (y → y + v·x + dy), resampled into grid g: the letters stay upright and the line slopes.
+function shearField(S, F, g, v, dy = 0) {
   const s = F.g, src = covOf(F), { W, H, k, ox, oy } = g, cov = new Float32Array(W * H);
   const at = (i, r) => (i < 0 || r < 0 || i >= s.W || r >= s.H ? 0 : src[r * s.W + i]);
   for (let r = 0; r < H; r++) {
     const y = oy + (H - r - 0.5) / k;
     for (let i = 0; i < W; i++) {
-      const x = ox + (i + 0.5) / k, w = y - v * x;
+      const x = ox + (i + 0.5) / k, w = y - v * x - dy;
       const fx = (x - s.ox) * s.k - 0.5, fy = s.H - (w - s.oy) * s.k - 0.5, i0 = Math.floor(fx), r0 = Math.floor(fy), tx = fx - i0, ty = fy - r0;
       cov[r * W + i] = (at(i0, r0) * (1 - tx) + at(i0 + 1, r0) * tx) * (1 - ty) + (at(i0, r0 + 1) * (1 - tx) + at(i0 + 1, r0 + 1) * tx) * ty;
     }
@@ -339,11 +339,18 @@ export const bilingual = {
       const want = Math.tan((slantOf[p.tilt] ?? 0) * D2R) - shear, s0 = lineSlope(draft()), level = p.tilt !== 'N' && Math.abs(s0) < Math.tan(30 * D2R);
       if (level) v = want - s0;
       // as in the reference, the line is set on the finished (joined) shape: measured again and put right
-      const slanted = (U, g = gA) => { let F = shearField(S, U, g, v);
-        for (let i = 0; level && i < 3; i++) { const e = want - lineSlope(F); if (Math.abs(e) < 0.001) break; v += e; F = shearField(S, U, g, v); }
+      const slanted = (U, g = gA, dy = () => 0) => { let F = shearField(S, U, g, v, dy());
+        for (let i = 0; level && i < 3; i++) { const e = want - lineSlope(F); if (Math.abs(e) < 0.001) break; v += e; F = shearField(S, U, g, v, dy()); }
         return F; };
+      // a draft is sheared about the middle of its ink, as the reference shears it (its column number, so half a pixel
+      // left of the column's centre): only the part of a pixel this moves it by is kept, for its height is read in whole
+      // pixels of 0.45 mm and one more or less makes the whole name smaller or bigger (ريم)
+      const slantedDraft = D => { const { W, H, k, ox } = D.g; let n = 0, sx = 0;
+        for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (D.f[r * W + i] > 0) { n++; sx += i; }
+        const X = n ? ox + sx / n / k : 0;
+        return slanted(D, D.g, () => { const t = -v * X * k; return (t - Math.round(t)) / k; }); };
       for (let pass = 0; pass < 3; pass++) {
-        const D = draft(), b = fieldBox(slanted(D, D.g)), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0 + 1 / D.g.k));
+        const D = draft(), b = fieldBox(slantedDraft(D)), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0 + 1 / D.g.k));
         if (Math.abs(f - 1) < 0.015) break;
         sc *= f;
       }
@@ -354,11 +361,11 @@ export const bilingual = {
       // font writes climbing steeply (محمد) stays as written. Turned, it is sized again (if 2% off), and the English
       // is then sized on the name as it was before the turn, drawn coarse with its pieces still loose.
       if (p.stand && !p._k) {
-        const v0 = v, D0 = draft(), A1 = slanted(D0, D0.g), range = { L: [-0.5, 15.5], R: [-15.5, 0.5], C: [-3, 3] }[p.tilt] ?? [-90, 90];
+        const v0 = v, D0 = draft(), A1 = slantedDraft(D0), range = { L: [-0.5, 15.5], R: [-15.5, 0.5], C: [-3, 3] }[p.tilt] ?? [-90, 90];
         let best = { r: 0, m: restScore(A1), v };
         if (Math.atan(lineSlope(A1)) / D2R < 30) {
           for (const r of [...new Set(restAngles(A1))].filter(r => r && Math.abs(r) <= 4)) {
-            v = v0; const D = draft(r * D2R), A = slanted(D, D.g), sl = Math.atan(lineSlope(A)) / D2R;
+            v = v0; const D = draft(r * D2R), A = slantedDraft(D), sl = Math.atan(lineSlope(A)) / D2R;
             if (sl < range[0] || sl > range[1]) continue;
             const m = restScore(A) - 0.01 * Math.abs(r);
             if (m > best.m) best = { r, m, v };
@@ -366,10 +373,10 @@ export const bilingual = {
         }
         v = best.v; rot = best.r * D2R;
         if (rot) {
-          const D = draft(rot), b = fieldBox(slanted(D, D.g)), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0 + 1 / D.g.k));
+          const D = draft(rot), b = fieldBox(slantedDraft(D)), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0 + 1 / D.g.k));
           if (Math.abs(f - 1) > 0.02) sc *= f;
           const vr = v; v = v0;
-          const L = one ? arPx(true) : arField(gD, 0), Ls = slanted(L, L.g), lb = fieldBox(Ls);
+          const L = one ? arPx(true) : arField(gD, 0), Ls = slantedDraft(L), lb = fieldBox(Ls);
           aSize = { w: lb.x1 - lb.x0, h: lb.y1 - lb.y0 + 1 / L.g.k };
           v = vr;
         }
