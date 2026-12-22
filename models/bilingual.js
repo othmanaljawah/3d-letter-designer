@@ -438,7 +438,8 @@ export const bilingual = {
       const Wh = whole(rot);
       let Wf, lift = 0;
       if (one && level) { Wf = deslope(Wh); lift = v * (Wh.g.ox + meanCol(Wh) / Wh.g.k); A0 = { ...Wf, g: { ...Wf.g, oy: Wf.g.oy + lift } }; }
-      else { A0 = slanted(Wh); Wf = shearField(S, Wh, Wh.g, v); }
+      // (a name in one piece keeps its own pixels: لمى, written steeply, was copied onto a grid of 1.6 px/mm)
+      else { Wf = shearField(S, Wh, Wh.g, v); A0 = one ? Wf : slanted(Wh); }
       const lb = fieldBox(Wf);
       aFloor = lb.y0 - 0.5 / Wf.g.k + lift;
       if (one) aPx = Wf;

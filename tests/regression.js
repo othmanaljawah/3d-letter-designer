@@ -950,11 +950,13 @@ window.runSuite = async function runSuite() {
     const ok = $$('#hist li').length === Math.min(n + 1, 6) && /24/.test($('#hist li').textContent);
     await setVal(D, saved.d); return ok || `history: ${$('#hist li')?.textContent}`;
   });
-  await T('C06', 'Stand test: A stands; و (balanced on its tail) is flagged', async () => {
-    await setVal(letter, 'A'); await wait(300); $('#stand').click(); await wait(50); const a = toastText();
-    await setVal(letter, 'و'); await wait(1500); $('#stand').click(); await wait(50); const w = toastText();
+  await T('C06', 'Stand test: A stands (120 mm tall on 20 mm it takes only 10° front and back, so it is warned of); و (balanced on its tail) falls; the panel shows the pushes and closes', async () => {
+    const head = () => $('#physout p')?.textContent ?? '';
+    await setVal(letter, 'A'); await wait(300); $('#stand').click(); await wait(50); const a = head(), bars = $$('#physout .physbar').length, shown = !$('#physpanel').hidden;
+    await setVal(letter, 'و'); await wait(1500); $('#stand').click(); await wait(50); const w = head();
+    $('#physclose').click(); const closed = $('#physpanel').hidden;
     await setVal(letter, 'A'); await wait(300);
-    return (a.startsWith('✓') && !w.startsWith('✓')) || `A: ${a} | و: ${w}`;
+    return (/^[✓⚠]/.test(a) && w.startsWith('✗') && bars >= 4 && shown && closed) || `A: ${a} (${bars} pushes, shown ${shown}) | و: ${w} | closed ${closed}`;
   });
   await T('C07', 'Printer menu: fit check updates and remembers the printer', async () => {
     const mk = $('#maker'), pr = $('#printer');

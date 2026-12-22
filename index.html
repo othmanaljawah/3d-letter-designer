@@ -171,7 +171,7 @@
         <button type="button" class="vbtn vphys" id="tlbtn" title="فيديو طباعة واقعي للمجسم الحالي" data-i18n="tb.tl" data-i18n-attr="title:tb.tl.title">تايم لابس</button>
         <button type="button" class="vbtn" id="fit" title="أرجع الكاميرا لعرض النموذج كاملًا" data-i18n="tb.fit" data-i18n-attr="title:tb.fit.title">ملاءمة</button>
         <button type="button" class="vbtn" id="spin" aria-pressed="false" data-i18n="tb.asm" hidden>عرض بعد التركيب ▶</button>
-        <button type="button" class="vbtn vphys" id="stand" data-i18n="tb.stand">⚖ اختبار الوقوف</button>
+        <button type="button" class="vbtn vphys" id="stand" title="يحسب مركز الثقل ومنطقة الارتكاز ثم يدفع المجسم من كل جهة ويتركه للجاذبية" data-i18n="tb.stand" data-i18n-attr="title:tb.stand.title">⚖ اختبار الوقوف</button>
         <span class="prn">
           <select class="vsel" id="printer" aria-label="الطابعة" data-i18n-attr="aria-label:tb.printer;title:tb.printer"></select>
           <select class="vsel" id="maker" aria-label="الشركة المصنعة" data-i18n-attr="aria-label:tb.maker;title:tb.maker"></select>
@@ -179,6 +179,7 @@
       </div>
 
       <div class="inset" id="inset"><span data-i18n="inset">بعد التركيب</span></div>
+      <div class="physpanel" id="physpanel" role="status" hidden><button type="button" id="physclose" aria-label="إغلاق" data-i18n-attr="aria-label:dlg.close">✕</button><div id="physout"></div></div>
 
       <div class="vcube" aria-hidden="true">
         <div class="cube"><i class="f-top">TOP</i><i class="f-front">FRONT</i><i class="f-right"></i></div>

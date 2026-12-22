@@ -251,6 +251,26 @@ button { cursor: pointer; }
 .vsel { height: 32px; margin-top: 2px; padding: 5px 8px; }
 .prn { display: flex; gap: 4px; }
 .vphys { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; font-weight: 700; }
+/* the stand test's results, over the bottom of the stage */
+.physpanel {
+  position: absolute; left: 12px; bottom: 72px; z-index: 4;   /* above the name-list dock */
+  width: min(400px, calc(100% - 24px)); max-height: 62%; overflow: auto;
+  padding: 12px 14px 10px; border: 1px solid var(--line-2); border-radius: var(--r-xl);
+  background: rgba(9, 18, 20, .92); color: var(--text); font-size: 13px; line-height: 1.6;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .5);
+}
+.physpanel[hidden] { display: none; }
+.physpanel .note { margin: 4px 0; color: var(--text); }
+.physpanel .note.good { color: #3fae6a; }
+.physpanel .note.bad { color: #ff7b6e; }
+#physclose { position: absolute; top: 6px; left: 8px; border: 0; background: transparent; color: #9fb8b2; font-size: 16px; cursor: pointer; }
+.physbar { display: flex; align-items: center; gap: 6px; margin: 2px 0; font-size: 12px; }
+.physbar .nm { width: 96px; }
+.physbar .track { flex: 1; height: 8px; overflow: hidden; border-radius: 4px; background: var(--line-2); }
+.physbar .track i { display: block; height: 100%; }
+.physbar .track i.good { background: #3fae6a; }
+.physbar .track i.bad { background: #d9534f; }
+.physbar .deg { width: 34px; text-align: end; }
 
 .inset {
   position: absolute; top: 52px; right: 12px; z-index: 2;
@@ -356,6 +376,7 @@ button { cursor: pointer; }
   .toast { bottom: 76px; }
   .vtools { top: 8px; left: 8px; right: 8px; }
   .vcube, .hint, .inset { display: none; }
+  .physpanel { left: 8px; bottom: 60px; width: calc(100% - 16px); max-height: 34%; padding: 8px 10px 6px; font-size: 12px; line-height: 1.5; }   /* the model stays in sight above it */
   .btdock { bottom: 6px; }
 
   .fly { border: 0; }

@@ -3,6 +3,7 @@ import { t, getLang, setLang } from './i18n.js';
 import { MODELS, DEFAULT_MODEL, COLORS, PRINTERS, DEFAULT_DESIGN, TEMPLATES, FONTS as KIT_FONTS } from './data.js';
 import { KITS, kitDefaults, KIT_IMAGES, KIT_FOUND } from './kits.js';
 import { LETTER_OK, cleanDesign, loadSettings, saveSettings } from './store.js';
+import { analyse as standAnalyse, step as standStep, side as standSide } from './stand.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -781,7 +782,7 @@ if (!THREE) {
   // the two in the main view. A model without it shows neither the button nor the inset.
   const spinBtn = $('#spin');
   let asmView = false;
-  spinBtn.addEventListener('click', () => { asmView = !asmView; applyAsm(); fitKit(); });
+  spinBtn.addEventListener('click', () => { physClose(); asmView = !asmView; applyAsm(); fitKit(); });
 
   // ---- letter model (built in scene units; UNIT_MM converts to millimetres) ----
   const SIZE = 3;
@@ -799,9 +800,21 @@ if (!THREE) {
   scene.add(asmGroup);
   let kitParts = [], kitEmptyMsg, kitBox = new THREE.Box3(), kitGen = 0, kitBuilding = Promise.resolve(), kitTimer = 0, kitFitted = '';
   let kitOn = false, kitAsm = null, asmBox = new THREE.Box3(), asmKit = '';
+  // the stand test's moving model and what it draws on it (the footing and the centre of mass), in mm, z up
+  let physRun = 0, physObj = null, physBase = null;
+  const physLayer = new THREE.Group(), physMm = new THREE.Group();
+  physMm.matrixAutoUpdate = false;
+  physLayer.add(physMm); scene.add(physLayer);
+  function physStop() {
+    cancelAnimationFrame(physRun); physRun = 0;
+    if (physObj) { physObj.position.copy(physBase.p); physObj.quaternion.copy(physBase.q); physObj = null; }
+    physLayer.position.set(0, 0, 0); physLayer.quaternion.identity();
+    physMm.children.slice().forEach(o => { physMm.remove(o); o.geometry.dispose(); o.material.dispose(); });
+  }
+  function physClose() { physStop(); $('#physpanel').hidden = true; $('#physout').replaceChildren(); }
   const insetTarget = new THREE.Vector3(0.6, 1.2, 0);
   let insetR = 8;
-  function showKit(on) { group.visible = !on; label.visible = !on; kitOn = on; shadow.visible = on; applyAsm(); }
+  function showKit(on) { physClose(); group.visible = !on; label.visible = !on; kitOn = on; shadow.visible = on; applyAsm(); }
   // which of the print layout and the assembled model the main view and the inset show
   function applyAsm() {
     const has = kitOn && !!kitAsm, main = has && asmView;
@@ -836,6 +849,7 @@ if (!THREE) {
       asm.forEach(x => x.geometry.translate(-c.x, -c.y, 0));
       a.translate(c.negate());
     }
+    physClose();                                // a new build ends the stand test, as in the reference
     kitParts.forEach(x => x.geometry.dispose()); kitAsm?.forEach(x => x.geometry.dispose());
     for (const G of [kitGroup, asmGroup]) G.children.slice().forEach(o => { G.remove(o); o.material.dispose(); });
     kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg; kitAsm = asm; asmBox = a;
@@ -948,7 +962,6 @@ if (!THREE) {
   }
   const letterBox = new THREE.Box3();
   let bodyGeo = null, dotMatrices = [];
-  let lastShapes = [], lastXf = { s: 1, dx: 0, dy: 0 };
 
   function fallbackShapes() {
     const S = 0.03, P = (x, y) => new THREE.Vector2(x * S, y * S);
@@ -1021,6 +1034,7 @@ if (!THREE) {
   };
 
   function buildLetter() {
+    physClose();
     group.children.slice().forEach(o => { group.remove(o); if (o.geometry !== dotGeo) o.geometry?.dispose?.(); });
     const f = currentFont();
     const shapes = cleanShapes(f ? f.generateShapes(letter, SIZE) : fallbackShapes());
@@ -1036,7 +1050,6 @@ if (!THREE) {
     geo.computeBoundingBox();
     letterBox.copy(geo.boundingBox);
     bodyGeo = geo;
-    lastShapes = shapes; lastXf = { s, dx, dy };
     group.add(new THREE.Mesh(geo, bodyMat));
 
     const face = new THREE.ShapeGeometry(shapes, 8).scale(s, s, 1).translate(dx, dy, z / 2 + 0.002);
@@ -1129,72 +1142,93 @@ if (!THREE) {
   printerSel.addEventListener('change', onPrinter);
   makerSel.addEventListener('change', () => { renderPrinters(); onPrinter(); });
 
-  // ⚖ stand test: would the letter stand upright on its own base?
-  // Uses the 2D outline: centre of mass (uniform material) vs the contact with the table.
-  let standTimer = 0;
+  // ⚖ stand test, as the reference's: the model as it stands (put together, when it has that view; else as it is
+  // shown), its centre of mass against what it stands on, and how far it tilts each way before it falls. Then it is
+  // pushed that far towards each side in turn and let go under gravity (slowed down), and comes back or falls over.
   function standTest() {
-    if (activeKit !== 'letterName') {
-      // a model that works out its own standing report (e.g. the bilingual name) shows it in its panel
-      const c = kitControls(activeKit).find(x => x.k === 'standOn');
-      if (!c) { showToast(t('stand.na')); return { status: 'na' }; }
-      kitState[activeKit].standOn = kitState[activeKit].standOn ? 0 : 1;
-      renderKitPanel(KITS[activeKit].tabs.findIndex(tb => tb.c.includes(c)));
-      kitRebuild();
-      return { status: 'report', on: kitState[activeKit].standOn === 1 };
-    }
-    const { s, dx, dy } = lastXf;
-    const mm = p => ({ x: (p.x * s + dx) * UNIT_MM, y: (p.y * s + dy) * UNIT_MM });
-    const polyStats = pts => {         // signed area and centroid (shoelace)
-      let A = 0, cx = 0, cy = 0;
-      for (let i = 0; i < pts.length; i++) {
-        const a = pts[i], b = pts[(i + 1) % pts.length], c = a.x * b.y - b.x * a.y;
-        A += c; cx += (a.x + b.x) * c; cy += (a.y + b.y) * c;
-      }
-      A /= 2;
-      return { A: Math.abs(A), cx: cx / (6 * A || 1), cy: cy / (6 * A || 1) };
-    };
-    const pieces = lastShapes.map(sh => {
-      const { shape, holes } = sh.extractPoints(8);
-      const outer = shape.map(mm), o = polyStats(outer);
-      let A = o.A, mx = o.A * o.cx, my = o.A * o.cy;
-      holes.forEach(h => { const hs = polyStats(h.map(mm)); A -= hs.A; mx -= hs.A * hs.cx; my -= hs.A * hs.cy; });
-      return { outer, A, cx: mx / A, cy: my / A };
+    physClose();
+    if (kitOn && kitAsm && !asmView) { asmView = true; applyAsm(); fitKit(); }
+    const obj = !kitOn ? group : asmGroup.visible ? asmGroup : kitGroup, list = !kitOn ? null : obj === asmGroup ? kitAsm : kitParts;
+    // the solid parts (not a see-through part shown only for the fit), in mm with z up, as the view shows them
+    const meshes = !kitOn ? obj.children.filter(m => m.geometry === bodyGeo) : obj.children.filter((m, i) => !list[i]?.view);
+    // read in the model's own frame (mm, z up, its front towards −y), not as the view happens to turn it (the
+    // first-version letter is shown turned a little): W takes that frame to the scene
+    obj.updateMatrixWorld(true);
+    const U = 1 / UNIT_MM, W = kitOn ? obj.matrixWorld.clone() : obj.matrixWorld.clone().multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2).scale(new THREE.Vector3(U, U, U)));
+    const Wi = W.clone().invert(), v = new THREE.Vector3(), arrays = meshes.map(m => {
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, P = g.attributes.position.array, out = new Float64Array(P.length);
+      for (let i = 0; i < P.length; i += 3) { v.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(m.matrixWorld).applyMatrix4(Wi); out[i] = v.x; out[i + 1] = v.y; out[i + 2] = v.z; }
+      if (g !== m.geometry) g.dispose();
+      return out;
     });
-    const main = pieces.reduce((a, b) => (b.A > a.A ? b : a));
-    const minY = Math.min(...main.outer.map(p => p.y)), maxY = Math.max(...main.outer.map(p => p.y));
-    const contact = main.outer.filter(p => p.y <= minY + 0.5).map(p => p.x);
-    const cmin = Math.min(...contact), cmax = Math.max(...contact), cw = cmax - cmin;
-    const W = (letterBox.max.x - letterBox.min.x) * UNIT_MM;
-    const H = maxY - minY, depth = +depthIn.value;
-    let status, text;
-    const f1 = v => v.toFixed(1);
-    if (cw < 2) { status = 'fall'; text = t('stand.rock', { c: f1(cw) }); }
-    else if (main.cx < cmin || main.cx > cmax) { status = 'fall'; text = t('stand.fall', { m: f1(Math.min(Math.abs(main.cx - cmin), Math.abs(main.cx - cmax))) }); }
-    else {
-      const m = Math.min(main.cx - cmin, cmax - main.cx);
-      status = m < Math.max(2, 0.05 * W) ? 'edge' : 'ok';
-      text = t(status === 'ok' ? 'stand.ok' : 'stand.edge', { m: f1(m) });
+    const need = activeKit === 'bilingual' ? +kitState.bilingual.stAng || 15 : 15, R = standAnalyse(arrays, need);
+    const panel = $('#physpanel'), out = $('#physout');
+    const sideTxt = s => s.map(k => t('stand.side.' + k)).join(t('stand.side.and')) || '—';
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    panel.hidden = false;
+    const fix = el('p', 'note', t(activeKit === 'bilingual' ? 'stand.fixBi' : 'stand.fix'));
+    if (R.point) {
+      out.append(el('p', 'note bad', t('stand.point')), fix);
+      return { status: 'fall', text: out.textContent };
     }
-    if (H / depth > 6) {          // the default A (120 mm tall, 20 mm deep) is 6× and stands fine
-      if (status === 'ok') { status = 'edge'; text = t('stand.tallOnly', { r: f1(H / depth) }); }
-      else text += t('stand.tall', { r: f1(H / depth) });
+    const ok = R.inside && R.ok, status = !R.inside ? 'fall' : ok ? 'ok' : 'edge';
+    const head = el('p', 'note ' + (ok ? 'good' : 'bad')), b = el('b', null, !R.inside ? t('stand.falls', { s: sideTxt(R.weak.side) }) : ok ? t('stand.stands') : t('stand.push', { s: sideTxt(R.weak.side) }));
+    head.append(b, ' — ' + (R.offL < 1 ? t('stand.mid') : t('stand.off', { s: sideTxt(standSide(R.off[0] / R.offL, R.off[1] / R.offL)), m: R.offL.toFixed(1) }))
+      + t('stand.facts', { h: R.zc.toFixed(0), g: (R.V / 1000 * 1.24).toFixed(0), a: R.area.toFixed(0) }));
+    out.append(head);
+    if (R.inside) {
+      out.append(el('p', 'note', t('stand.tilts', { n: need.toFixed(0) })));
+      for (const q of R.tests) {
+        const row = el('div', 'physbar'), bar = el('span', 'track'), fill = el('i');
+        fill.style.width = Math.min(100, q.deg / 45 * 100) + '%'; fill.className = q.deg >= need ? 'good' : 'bad'; bar.append(fill);
+        row.append(el('span', 'nm', sideTxt(q.side) + (q === R.weak ? t('stand.weakest') : '')), bar, el('span', 'deg', q.deg.toFixed(0) + '°'));
+        out.append(row);
+      }
     }
-    if (pieces.length > 1) text += t('stand.pieces', { n: pieces.length });
-
-    // show it: an arrow from the centre of mass down to the table, and the contact line
-    buildLetter();
-    const col = asGiven({ ok: 0x3bbfa8, edge: 0xe0b84c, fall: 0xff6b5b }[status]);
-    const toScene = v => v / UNIT_MM, zf = letterBox.max.z + 0.02;
-    const from = new THREE.Vector3(toScene(main.cx), toScene(main.cy), zf);
-    const len = toScene(main.cy - minY);
-    group.add(new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), from, Math.max(len, 0.05), col, 0.18, 0.12));
-    const lineG = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(toScene(cmin), toScene(minY), zf), new THREE.Vector3(toScene(cmax), toScene(minY), zf)]);
-    group.add(new THREE.Line(lineG, new THREE.LineBasicMaterial({ color: col, linewidth: 2 })));
-    clearTimeout(standTimer);
-    standTimer = setTimeout(buildLetter, 6000);
-    showToast(text, 7000);
-    return { status, text, cx: main.cx, cmin, cmax, pieces: pieces.length };
+    const say = el('p', 'note'); out.append(say);
+    if (!ok) out.append(fix);
+    // the footing (green) and the centre of mass (a yellow ball, with a line down to the table), moving with the model
+    const foot = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(R.hull.map(([x, y]) => new THREE.Vector2(x, y)))),
+      new THREE.MeshBasicMaterial({ color: asGiven(0x2ecc71), transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthTest: false }));
+    foot.position.z = R.z0 + 0.1; foot.renderOrder = 5;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 12), new THREE.MeshBasicMaterial({ color: asGiven(0xffd23f), depthTest: false }));
+    ball.position.set(...R.cm); ball.renderOrder = 6;
+    const drop = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...R.cm), new THREE.Vector3(R.cm[0], R.cm[1], R.z0)]), new THREE.LineBasicMaterial({ color: asGiven(0xffd23f), depthTest: false }));
+    drop.renderOrder = 6;
+    physMm.matrix.copy(W); physMm.add(foot, ball, drop);
+    physObj = obj; physBase = { p: obj.position.clone(), q: obj.quaternion.clone() };
+    const tilt = (q, th) => {
+      // turned about the edge it is pushed over, its top towards the outside of the footing
+      const P = new THREE.Vector3(q.F[0], q.F[1], R.z0).applyMatrix4(W), r = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-q.n[1], q.n[0], 0).transformDirection(W), th);
+      obj.quaternion.copy(r).multiply(physBase.q); obj.position.copy(physBase.p).sub(P).applyQuaternion(r).add(P);
+      physLayer.quaternion.copy(r); physLayer.position.copy(P).sub(P.clone().applyQuaternion(r));
+    };
+    const SLOW = 0.35, push = need * Math.PI / 180;
+    let k = 0, phase = R.inside ? 'push' : 'let', s = { th: 0, w: 0 }, t0 = performance.now(), last = t0;
+    const frame = now => {
+      const q = R.tests[k], dt = Math.min(0.05, (now - last) / 1000) * SLOW; last = now;
+      if (phase === 'push') {
+        const u = Math.min(1, (now - t0) / 700); s.th = push * u * u;
+        say.textContent = t('stand.pushing', { s: sideTxt(q.side), n: need.toFixed(0) });
+        if (u >= 1) { phase = 'let'; s.w = 0; }
+      } else if (phase === 'let') {
+        if (!R.inside) say.textContent = t('stand.released');
+        standStep(q, R, s, dt);
+        if (s.done) {
+          say.textContent = s.done === 'fell' ? t(R.inside ? 'stand.fell' : 'stand.fellAlone', { s: sideTxt(q.side), d: q.deg.toFixed(0) }) : t('stand.stood', { s: sideTxt(q.side) });
+          phase = 'rest'; t0 = now;
+        }
+      } else if (now - t0 > 1100) {
+        if (!R.inside || ++k >= R.tests.length) { tilt(q, 0); physRun = 0; say.textContent += t('stand.done'); return; }   // upright again, the footing still shown
+        phase = 'push'; s = { th: 0, w: 0 }; t0 = now;
+      }
+      tilt(R.tests[k], s.th);
+      physRun = requestAnimationFrame(frame);
+    };
+    physRun = requestAnimationFrame(frame);
+    return { status, text: out.textContent, R };
   }
+  $('#physclose').addEventListener('click', physClose);
   $('#stand').addEventListener('click', standTest);
   app.standTest = standTest;
   app.fitCheck = () => fitCheck(activeKit === 'letterName' ? undefined : kitPlate());
