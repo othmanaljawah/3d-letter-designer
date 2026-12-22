@@ -398,13 +398,17 @@ window.runSuite = async function runSuite() {
     const back = $('#tabs [data-sec=text]').checkVisibility() && !$('[data-kit]');   // back on the design saved with the first panel
     return (tabsOk && partsOk && undoH && back) || `tabs ${tabsOk} (${shownTabs()}), parts ${meshes.map(m => `${m.name} ${m.y.toFixed(1)}×${m.z.toFixed(2)}`)}, undo ${undoH}, back ${back}`;
   });
-  await T('C17', 'Every model with its own panel exports the expected parts, all closed (watertight)', async () => {
+  await T('C17', 'Every model with its own panel exports the expected parts, all closed (watertight), every face turned outwards', async () => {
     const { mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.js');
     const THREE = await import('three');
     const openEdges = g => {
       const m = mergeVertices(new THREE.BufferGeometry().setAttribute('position', g.getAttribute('position')), 1e-4), ix = m.index.array, c = new Map();
-      for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const a = ix[i + k], b = ix[i + (k + 1) % 3], key = a < b ? `${a}_${b}` : `${b}_${a}`; c.set(key, (c.get(key) || 0) + 1); }
-      let n = 0; for (const v of c.values()) if (v !== 2) n++; return n;
+      // an edge's two faces must cross it in opposite directions: two the same way means one face is turned
+      // inwards (as the walls of a hole were, when it ran the same way round as its outline)
+      const d = new Map(); let same = 0;
+      for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const a = ix[i + k], b = ix[i + (k + 1) % 3], key = a < b ? `${a}_${b}` : `${b}_${a}`; c.set(key, (c.get(key) || 0) + 1);
+        const dk = a + '>' + b; if (d.has(dk)) same++; else d.set(dk, 1); }
+      let n = 0; for (const v of c.values()) if (v !== 2) n++; return [n, same];
     };
     const bad = [];
     // [row, parts]: letter-and-name group, flat plates, QR plaque and car plate, then group D
@@ -416,7 +420,7 @@ window.runSuite = async function runSuite() {
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
       const ms = []; new ThreeMFLoader().parse(await blob.arrayBuffer()).traverse(o => o.isMesh && ms.push(o));
       if (ms.length !== n) bad.push(`${i}: ${ms.length} parts`);
-      for (const m of ms) { const e = openEdges(m.geometry); if (e) bad.push(`${i} ${m.name}: ${e} open edges`); }
+      for (const m of ms) { const [e, w] = openEdges(m.geometry); if (e) bad.push(`${i} ${m.name}: ${e} open edges`); if (w) bad.push(`${i} ${m.name}: ${w} faces turned inwards`); }
     }
     await pickModel(DEF);
     return !bad.length || bad.join(', ');

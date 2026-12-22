@@ -404,7 +404,13 @@ export function shapes(a) {
   const v = ([x, y]) => { n++; return new THREE.Vector2(x + ((n * 7919) % 101 - 50) * 1e-5, y + ((n * 104729) % 103 - 51) * 1e-5); };
   const out = new Map();
   for (const p of info) if (p.depth % 2 === 0) out.set(p, new THREE.Shape(p.l.map(v)));
-  for (const p of info) if (p.depth % 2 === 1 && out.has(p.parent)) out.get(p.parent).holes.push(new THREE.Path(p.l.map(v)));
+  // a hole must run the other way round from its outline: three.js turns a hole round only when it turns the
+  // outline round, so a hole running the same way as an outline that is already the right way round got walls
+  // facing into the solid (the mesh's volume came out too big, and a slicer can misread the hole)
+  for (const p of info) if (p.depth % 2 === 1 && out.has(p.parent)) {
+    const pts = p.l.map(v); if (Math.sign(area(p.l)) === Math.sign(area(p.parent.l))) pts.reverse();
+    out.get(p.parent).holes.push(new THREE.Path(pts));
+  }
   return [...out.values()];
 }
 // Field from z0 to z1 (mm) → geometry, or null if empty. `foot` > 0 shrinks the
