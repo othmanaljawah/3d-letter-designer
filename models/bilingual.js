@@ -55,6 +55,9 @@ function inkStats(F) {
   for (let r = b.y0; r <= b.y1; r++) for (let i = b.x0; i <= b.x1; i++) if (F.f[r * W + i] > 0) { n++; sx += i + 0.5; sy += r + 0.5; if (r >= band) { cl = Math.min(cl, i); cr = Math.max(cr, i); } }
   return { area: n / k / k, cx: (sx / n - xc) / k, cz: (b.y1 + 1 - sy / n) / k, cL: (cl - xc) / k, cR: (cr + 1 - xc) / k };
 }
+// The piece's outlines are rounded as the reference rounds this model's (4 passes, see soften in shapes.js), so
+// its letters have no pixel steps on their walls; a step of 0.3 mm at the bottom tipped how مريم comes to rest.
+const SOFT = 4;
 // How a part made of prisms ([field, z0, z1], printed face up) weighs, as the reference weighs it: as a solid
 // (its volume). Read from the outlines themselves (area and middle of every outline).
 // Returns its weight (in mm³) and that times its middle.
@@ -63,7 +66,7 @@ function prismWeight(S, list) {
   for (const [F, z0, z1] of list) {
     if (!F || z1 - z0 < 1e-6) continue;
     const D = z1 - z0;
-    for (const sh of S.shapes(F)) for (const [pts, sg] of [[sh.getPoints(), 1], ...sh.holes.map(h => [h.getPoints(), -1])]) {
+    for (const sh of S.shapes(F, SOFT)) for (const [pts, sg] of [[sh.getPoints(), 1], ...sh.holes.map(h => [h.getPoints(), -1])]) {
       let a = 0, mx = 0, my = 0;
       for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length], c = p.x * q.y - q.x * p.y;
         a += c; mx += (p.x + q.x) * c; my += (p.y + q.y) * c; }
@@ -434,7 +437,7 @@ export const bilingual = {
       // (sheared there about the middle of its ink, here about x = 0: `lift` is how much higher that sets it)
       const Wh = whole(rot);
       let Wf, lift = 0;
-      if (one && level) { Wf = deslope(Wh); lift = v * (Wh.g.ox + meanCol(Wh) / Wh.g.k); A0 = shearField(S, Wh, gA, v); }
+      if (one && level) { Wf = deslope(Wh); lift = v * (Wh.g.ox + meanCol(Wh) / Wh.g.k); A0 = { ...Wf, g: { ...Wf.g, oy: Wf.g.oy + lift } }; }
       else { A0 = slanted(Wh); Wf = shearField(S, Wh, Wh.g, v); }
       const lb = fieldBox(Wf);
       aFloor = lb.y0 - 0.5 / Wf.g.k + lift;
@@ -565,9 +568,18 @@ export const bilingual = {
       }
       ex = acx + fx;
     } else ex += p.enX;
-    // one square grid round everything, so turning the whole piece never leaves it
+    // a picture: one square grid round everything, so turning it to stand never leaves it
     const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2 + Math.abs(v) * E.bw / 2) : 0) + 4;
-    const g = S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg });
+    // A name (not turned to stand) is made on its own pixels, as fine and lined up with them, so the piece is the name
+    // as drawn and not a coarser copy of it, as the reference makes the piece from the name's canvas: a copy rounds
+    // the bottom of the letters by a few tenths of a mm, and that tips how the piece comes to rest
+    const onPx = A0 && !pic, g = !onPx ? S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg }) : (() => {
+      const t = p.stand ? 0 : p.arRot * D2R, cs = Math.cos(t), sn = Math.sin(t), X = [], Y = [], k = A0.g.k;
+      for (const x of [ab.x0, ab.x1]) for (const y of [ab.y0, ab.y1]) { X.push(x * cs - y * sn); Y.push(x * sn + y * cs); }
+      if (E1) { const b = fieldBox(E1), mx = ex * cs - ey * sn - eb.cx, my = ex * sn + ey * cs - eb.cy; X.push(b.x0 + mx, b.x1 + mx); Y.push(b.y0 + my, b.y1 + my); }
+      const i0 = Math.floor((Math.min(...X) - 4 - A0.g.ox) * k), i1 = Math.ceil((Math.max(...X) + 4 - A0.g.ox) * k);
+      const j0 = Math.floor((Math.min(...Y) - 4 - A0.g.oy) * k), j1 = Math.ceil((Math.max(...Y) + 4 - A0.g.oy) * k);
+      return { k, W: i1 - i0, H: j1 - j0, ox: A0.g.ox + i0 / k, oy: A0.g.oy + j0 / k }; })();
     // th turns the Arabic to stand; phi then turns the whole piece (the English too) as it settles
     // the English (joined above) set with the middle of its ink at (ex, ey)
     const fields = (th, phi = 0) => {
@@ -658,11 +670,11 @@ export const bilingual = {
     // «يكمل بالأحمر للأخير»: as in the reference, the whole English gets a red body as deep as the Arabic,
     // and only its raised face (the «بروز» in front) is white
     const cap = mode === 'cap' && Af && Ef;
-    const white = cap ? S.extrude(Ef, d1, top, 0) : Ef && S.merge([
-      over ? S.extrude(S.offset(over, SEAM), mode === 'thru' ? 0 : d1, top, p.foot) : null,
-      enOut ? S.extrude(enOut, 0, mode === 'after' && Af ? p.d2 : top, p.foot) : null,
+    const white = cap ? S.extrude(Ef, d1, top, 0, SOFT) : Ef && S.merge([
+      over ? S.extrude(S.offset(over, SEAM), mode === 'thru' ? 0 : d1, top, p.foot, SOFT) : null,
+      enOut ? S.extrude(enOut, 0, mode === 'after' && Af ? p.d2 : top, p.foot, SOFT) : null,
     ].filter(Boolean));
-    const redGeo = red && S.extrude(cap ? S.union(Af, Ef) : red, 0, d1, p.foot);
+    const redGeo = red && S.extrude(cap ? S.union(Af, Ef) : red, 0, d1, p.foot, SOFT);
     const out = [
       redGeo && part('الاسم العربي', 'arabic', p.c1, redGeo),
       white && part('الاسم الإنجليزي', 'english', p.c2, white),

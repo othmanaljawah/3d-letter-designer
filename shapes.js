@@ -392,10 +392,18 @@ const inside = ([x, y], poly) => {
   }
   return c;
 };
-// Field → THREE.Shape[] (outer outlines with their holes), in mm.
-export function shapes(a) {
+// Rounds an outline's pixel steps: each pass puts every point at half itself and a quarter of each neighbour
+// (outlines of more than 12 points; a smaller one is left as it is).
+function soften(l, passes) {
+  if (l.length <= 12) return l;
+  for (let p = 0; p < passes; p++) { const s = l, n = s.length;
+    l = s.map((c, i) => { const a = s[(i + n - 1) % n], b = s[(i + 1) % n]; return [0.25 * a[0] + 0.5 * c[0] + 0.25 * b[0], 0.25 * a[1] + 0.5 * c[1] + 0.25 * b[1]]; }); }
+  return l;
+}
+// Field → THREE.Shape[] (outer outlines with their holes), in mm; `passes`: see soften.
+export function shapes(a, passes = 0) {
   const k = a.g.k, minA = (1.5 / k) ** 2;
-  const loops = contours(a).map(l => simplify(l, 0.12 / k)).filter(l => l.length >= 3 && Math.abs(area(l)) > minA);
+  const loops = contours(a).map(l => simplify(soften(l, passes), 0.12 / k)).filter(l => l.length >= 3 && Math.abs(area(l)) > minA);
   const info = loops.map(l => ({ l, A: Math.abs(area(l)), depth: 0, parent: null }));
   for (const p of info) for (const q of info) if (p !== q && q.A > p.A && inside(p.l[0], q.l)) {
     p.depth++;
@@ -418,11 +426,11 @@ export function shapes(a) {
   return [...out.values()];
 }
 // Field from z0 to z1 (mm) → geometry, or null if empty. `foot` > 0 shrinks the
-// first 0.2 mm by that much (elephant-foot compensation) when z0 is 0.
-export function extrude(a, z0, z1, foot = 0) {
+// first 0.2 mm by that much (elephant-foot compensation) when z0 is 0. `passes`: see soften.
+export function extrude(a, z0, z1, foot = 0, passes = 0) {
   if (z1 - z0 < 1e-3 || isEmpty(a)) return null;
   const one = (fld, lo, hi) => {
-    const sh = shapes(fld); if (!sh.length) return null;
+    const sh = shapes(fld, passes); if (!sh.length) return null;
     return new THREE.ExtrudeGeometry(sh, { depth: hi - lo, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, lo);
   };
   if (foot > 0 && z0 === 0 && z1 > 0.4) {
