@@ -826,6 +826,31 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return !bad.length || bad.join('; ');
   });
+  await T('C35', 'Bilingual name: with its fonts drawn a little differently (as on other computers), it makes the reference\'s choices, as the reference does with the same change', async () => {
+    // Fonts are drawn a few pixels differently on each kind of computer (Linux, Android, ...), and near choices tip
+    // with them: how a name rests, how big it is, where its English stands and joins. Here all the text is drawn a
+    // little smaller (0.4%), lower (0.37 px) or further right (0.31 px), and the names come out as the reference made
+    // them with the very same change: نورة stays unturned, أحمد rests on its other side, سارة's English moves 4 mm,
+    // the J of Joud joins where the reference's does. Measured on Windows: on Linux the fonts differ already.
+    // (Even the graphics card counts: lowered 0.37 px, نورة turns in the reference when canvases are drawn in software,
+    // as these tests draw them, and stays unturned on a graphics card; ours does the same both ways, so it isn't here)
+    if (/Linux/.test(navigator.platform)) return true;
+    const K = await import('../kits.js'), S = await import('../shapes.js'), bad = [];
+    const pr = CanvasRenderingContext2D.prototype, font = Object.getOwnPropertyDescriptor(pr, 'font'), fill = pr.fillText, stroke = pr.strokeText;
+    // printed: the Arabic's width and height, the English's, and the English's left end from the Arabic's (mm)
+    const measure = async (ar, en) => { const P = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S);
+      const box = f => { const g = P.find(q => q.file === f).geometry; g.computeBoundingBox(); return g.boundingBox; }, A = box('arabic'), E = box('english');
+      return [A.max.x - A.min.x, A.max.y - A.min.y, E.max.x - E.min.x, E.max.y - E.min.y, E.min.x - A.min.x]; };
+    for (const [d, ar, en, ref] of [[{ s: 0.996 }, 'نورة', 'Noura', [250.4, 148.9, 138.3, 44.6, 104.4]], [{ dy: 0.37 }, 'أحمد', 'Ahmed', [250.4, 177.1, 138.1, 44.9, 104.5]], [{ dy: 0.37 }, 'سارة', 'Sara', [249.9, 151.3, 130.7, 59.0, 101.9]], [{ dx: 0.31 }, 'جود', 'Joud', [249.5, 99.9, 130.5, 69.6, -27.0]]]) {
+      Object.defineProperty(pr, 'font', { ...font, set(v) { font.set.call(this, String(v).replace(/(\d+(?:\.\d+)?)px/, (_, n) => n * (d.s || 1) + 'px')); } });
+      pr.fillText = function (t, x, y, ...r) { return fill.call(this, t, x + (d.dx || 0), y + (d.dy || 0), ...r); };
+      pr.strokeText = function (t, x, y, ...r) { return stroke.call(this, t, x + (d.dx || 0), y + (d.dy || 0), ...r); };
+      let got;
+      try { got = await measure(ar, en); } finally { Object.defineProperty(pr, 'font', font); pr.fillText = fill; pr.strokeText = stroke; }
+      if (!got.every((x, i) => Math.abs(x - ref[i]) <= 0.5)) bad.push(`${en} ${JSON.stringify(d)}: ${got.map(x => x.toFixed(1)).join(', ')} (ref ${ref.join(', ')})`);
+    }
+    return !bad.length || bad.join('; ');
+  });
   await T('C34', 'NFC stand: the buttons offer the reference\'s brand marks (Simple Icons, CC0), each a closed inlay inside the button rim; the right button is Facebook by default, as in the reference', async () => {
     await pickModel('nfcStand');
     const K = await import('../kits.js'), S = await import('../shapes.js'), bad = [];

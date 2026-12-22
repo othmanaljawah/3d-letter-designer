@@ -77,15 +77,17 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
     },
     // drawn as the reference draws text on its canvas: at its real pixel size (px per mm: kpx), centred as canvas
     // text centres it at canvas pixel (px, py), with a pen `pen` mm wide; no scaling, so its edges fall as there.
-    // rot turns it about (px, py), anticlockwise as seen
+    // rot turns it about (px, py), anticlockwise as seen. Moved there and turned by the very steps the reference
+    // takes, then drawn at (0, 0): a big font is drawn a few pixels differently when placed by its coordinates
     drawPx(c, px, py, kpx, pen = 0, s = 1, rot = 0) {
       c.save();
       c.setTransform(1, 0, 0, 1, 0, 0); c.textRendering = 'geometricPrecision'; c.fillStyle = '#000';
       if (rot) { c.translate(px, py); c.rotate(-rot); c.translate(-px, -py); }
+      c.translate(px, py); c.rotate(0);
       c.font = spec(fontKey, 100 * k * s * kpx); c.direction = dir; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.letterSpacing = `${spacing * 100 * k * s * kpx}px`;
-      if (pen) { c.lineJoin = 'round'; c.lineWidth = pen * kpx; c.strokeStyle = c.fillStyle; c.strokeText(text, px, py); }
-      c.fillText(text, px, py);
+      if (pen) { c.lineJoin = 'round'; c.lineWidth = pen * kpx; c.strokeStyle = c.fillStyle; c.strokeText(text, 0, 0); }
+      c.fillText(text, 0, 0);
       c.restore();
     },
   };
@@ -267,8 +269,8 @@ function fromCoverage(g, cov) {
   }
   return { g, f };
 }
-// draw(ctx): fill shapes in mm, y up. Returns a field.
-export function draw(g, fn) {
+// draw(ctx): fill shapes in mm, y up. Returns a field (with keep, also the coverage the canvas had, exactly).
+export function draw(g, fn, keep = false) {
   const cv = document.createElement('canvas');
   cv.width = g.W; cv.height = g.H;
   const c = cv.getContext('2d', { willReadFrequently: true });
@@ -277,7 +279,9 @@ export function draw(g, fn) {
   fn(c);
   const a = c.getImageData(0, 0, g.W, g.H).data, cov = new Float32Array(g.W * g.H);
   for (let i = 0; i < cov.length; i++) cov[i] = a[i * 4 + 3] / 255;
-  return fromCoverage(g, cov);
+  const F = fromCoverage(g, cov);
+  if (keep) F.cov = cov;
+  return F;
 }
 export function circle(g, cx, cy, r) {
   const { W, H, k, ox, oy } = g, f = new Float32Array(W * H);

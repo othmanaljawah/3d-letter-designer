@@ -37,13 +37,23 @@ function restAngles(F) {
 // of its ink to an end of what touches the floor (its lowest 0.4 mm, at least one pixel row), over the height
 // of that middle.
 function restScore(F) {
-  const { W, H, k } = F.g; let x0 = W, x1 = -1, y1 = -1;
-  for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y1 = Math.max(y1, r); }
-  if (y1 < 0) return -Infinity;
-  const band = y1 + 1 - Math.max(1, 0.4 * k), xc = (x0 + x1) / 2; let n = 0, sx = 0, sy = 0, cl = Infinity, cr = -1;
-  for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { n++; sx += i + 0.5; sy += r + 0.5; if (r >= band) { cl = Math.min(cl, i); cr = Math.max(cr, i); } }
-  const cx = (sx / n - xc) / k, cL = (cl - xc) / k, cR = (cr + 1 - xc) / k, cz = (y1 + 1 - sy / n) / k;
-  return Math.min(cx - cL, cR - cx) / Math.max(1, cz);
+  const s = inkStats(F);
+  return s ? Math.min(s.cx - s.cL, s.cR - s.cx) / Math.max(1, s.cz) : -Infinity;
+}
+// The box of a field's ink in its pixels (columns i, rows r from the top), as the reference reads its canvas.
+function inkPx(F) {
+  const { W, H } = F.g; let x0 = W, x1 = -1, y0 = H, y1 = -1;
+  for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, r); y1 = Math.max(y1, r); }
+  return x1 < 0 ? null : { x0, x1, y0, y1 };
+}
+// How a piece stands, as the reference reads it from its pixels: its area (mm²), the middle of its ink (x from the
+// middle of its ink box, as the reference takes it: half a pixel left of the true middle; z above its bottom), and
+// the ends of what touches the floor (its lowest 0.4 mm, at least one pixel row), x from that middle too.
+function inkStats(F) {
+  const b = inkPx(F); if (!b) return null;
+  const { W, k } = F.g, band = b.y1 + 1 - Math.max(1, 0.4 * k), xc = (b.x0 + b.x1) / 2; let n = 0, sx = 0, sy = 0, cl = Infinity, cr = -1;
+  for (let r = b.y0; r <= b.y1; r++) for (let i = b.x0; i <= b.x1; i++) if (F.f[r * W + i] > 0) { n++; sx += i + 0.5; sy += r + 0.5; if (r >= band) { cl = Math.min(cl, i); cr = Math.max(cr, i); } }
+  return { area: n / k / k, cx: (sx / n - xc) / k, cz: (b.y1 + 1 - sy / n) / k, cL: (cl - xc) / k, cR: (cr + 1 - xc) / k };
 }
 // How a part made of prisms ([field, z0, z1], printed face up) weighs, as the reference weighs it: as a solid
 // (its volume). Read from the outlines themselves (area and middle of every outline).
@@ -150,6 +160,33 @@ function placeField(S, F, g, tx, ty, a) {
     }
   }
   return S.coverage(g, cov);
+}
+// A draft sheared upright as the reference shears its canvas: the browser draws it again through the transform
+// (1, -s, 0, 1, 0, s·X) (pixels, y down: about column X), smoothed at «high», so the pixels are the reference's own.
+function shearPx(S, F, s, X) {
+  // (from a copy, as there: an ordinary canvas the piece is drawn onto)
+  const cv = document.createElement('canvas'); cv.width = F.g.W; cv.height = F.g.H; cv.getContext('2d').drawImage(canvasOf(F), 0, 0);
+  return S.draw(F.g, d => { d.setTransform(1, -s, 0, 1, 0, s * X); d.imageSmoothingEnabled = true; d.imageSmoothingQuality = 'high'; d.drawImage(cv, 0, 0); }, true);
+}
+// A field as the reference's canvas holds it (one it reads back, so kept in memory): its coverage as the alpha of
+// its pixels (as the canvas it was drawn on had it, if kept).
+function canvasOf(F) {
+  const { W, H } = F.g, cov = F.cov || covOf(F), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d', { willReadFrequently: true }), im = c.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) im.data[i * 4 + 3] = Math.round(cov[i] * 255);
+  c.putImageData(im, 0, 0);
+  return cv;
+}
+// The reference's small copy of a piece: the box of its ink drawn by the browser into w × h cells (smoothed, as an
+// image drawn smaller is), a cell ink where it is more than half covered.
+function shrinkPx(F, w, h) {
+  const b = inkPx(F), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const c = cv.getContext('2d', { willReadFrequently: true }), m = new Uint8Array(w * h);
+  if (!b) return { m, W: w, H: h };
+  c.drawImage(canvasOf(F), b.x0, b.y0, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1, 0, 0, w, h);
+  const d = c.getImageData(0, 0, w, h).data;
+  for (let i = 0; i < w * h; i++) m[i] = d[i * 4 + 3] > 127 ? 1 : 0;
+  return { m, W: w, H: h };
 }
 // A field sheared upright (y → y + v·x + dy), resampled into grid g: the letters stay upright and the line slopes.
 function shearField(S, F, g, v, dy = 0) {
@@ -320,7 +357,7 @@ export const bilingual = {
     // as in the reference, a loose piece (a dot, a letter that doesn't join the next) is pulled onto the rest
     // until it overlaps it by 0.9–2.6 mm, more for a bigger piece (0.45·√area), in the Arabic as in the English
     const snapOver = a => Math.max(0.9, Math.min(2.6, 0.45 * Math.sqrt(a)));
-    let v = -shear, rot = 0, aSize = null, aFloor = null;
+    let v = -shear, rot = 0, aSize = null, aFloor = null, aPx = null;
     const gA = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 1500);
     let A0 = pic ? arField(gA, v) : null;
     if (items.length) {
@@ -342,13 +379,21 @@ export const bilingual = {
       const slanted = (U, g = gA, dy = () => 0) => { let F = shearField(S, U, g, v, dy());
         for (let i = 0; level && i < 3; i++) { const e = want - lineSlope(F); if (Math.abs(e) < 0.001) break; v += e; F = shearField(S, U, g, v, dy()); }
         return F; };
-      // a draft is sheared about the middle of its ink, as the reference shears it (its column number, so half a pixel
-      // left of the column's centre): only the part of a pixel this moves it by is kept, for its height is read in whole
-      // pixels of 0.45 mm and one more or less makes the whole name smaller or bigger (ريم)
-      const slantedDraft = D => { const { W, H, k, ox } = D.g; let n = 0, sx = 0;
-        for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (D.f[r * W + i] > 0) { n++; sx += i; }
-        const X = n ? ox + sx / n / k : 0;
-        return slanted(D, D.g, () => { const t = -v * X * k; return (t - Math.round(t)) / k; }); };
+      // as the reference sets the line of a name drawn on its own canvas (a draft, turned or not, or the finished
+      // name): in one step, measured on it, and not at all if it is off by less than 0.005; sheared by the browser as
+      // there, so it is the very pixels the reference reads, on any computer (fonts are drawn a little differently
+      // on each, and a step more or a smoothing of our own would tip near choices: how نورة rests, where the J of
+      // «Joud» joins)
+      const meanCol = F => { const { W, H } = F.g; let n = 0, sx = 0;
+        for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { n++; sx += i; }
+        return n ? sx / n : 0; };
+      const deslope = F => { const e = want - lineSlope(F); v = Math.abs(e) < 0.005 ? 0 : e; return v ? shearPx(S, F, v, meanCol(F)) : F; };
+      // (a draft whose line is kept, sheared by the slant asked for, is sheared about the middle of its ink too: only the
+      // part of a pixel this moves it by is kept, for its height is read in whole pixels of 0.45 mm and one more or less
+      // makes the whole name smaller or bigger, ريم)
+      const slantedDraft = D => { if (level) return deslope(D);
+        const X = D.g.ox + meanCol(D) / D.g.k;
+        return slanted(D, D.g, () => { const t = -v * X * D.g.k; return (t - Math.round(t)) / D.g.k; }); };
       for (let pass = 0; pass < 3; pass++) {
         const D = draft(), b = fieldBox(slantedDraft(D)), f = Math.min(p.arW / (b.x1 - b.x0), 0.75 * p.arW / (b.y1 - b.y0 + 1 / D.g.k));
         if (Math.abs(f - 1) < 0.015) break;
@@ -386,10 +431,14 @@ export const bilingual = {
       // land where the reference's do only at the very size the reference gives it
       // and its floor (where the English stands) is the bottom edge of its lowest ink there, as the reference
       // stands both on the floor
+      // (sheared there about the middle of its ink, here about x = 0: `lift` is how much higher that sets it)
       const Wh = whole(rot);
-      A0 = slanted(Wh);
-      const Wf = shearField(S, Wh, Wh.g, v), lb = fieldBox(Wf);
-      aFloor = lb.y0 - 0.5 / Wf.g.k;
+      let Wf, lift = 0;
+      if (one && level) { Wf = deslope(Wh); lift = v * (Wh.g.ox + meanCol(Wh) / Wh.g.k); A0 = shearField(S, Wh, gA, v); }
+      else { A0 = slanted(Wh); Wf = shearField(S, Wh, Wh.g, v); }
+      const lb = fieldBox(Wf);
+      aFloor = lb.y0 - 0.5 / Wf.g.k + lift;
+      if (one) aPx = Wf;
       if (!aSize) aSize = { w: lb.x1 - lb.x0, h: lb.y1 - lb.y0 + 1 / Wf.g.k };
     }
     const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
@@ -403,7 +452,7 @@ export const bilingual = {
     // first width; never taller than 0.87 of the Arabic (then 0.85). It is finally drawn at 8 px/mm.
     const enAt = (h, k, join) => {
       const it = S.textItem(en, enFont, { k: h / 100 }), Cm = Math.max(Math.max(it.adv, 0.6 * h) + 30, h * 2.2 + 30, 80), C = Math.round(Cm * k);
-      const F = S.draw({ k, W: C, H: C, ox: -C / 2 / k, oy: -C / 2 / k }, c => it.drawPx(c, C / 2, C / 2, k, 1));
+      const F = S.draw({ k, W: C, H: C, ox: -C / 2 / k, oy: -C / 2 / k }, c => it.drawPx(c, C / 2, C / 2, k, 1), !join);
       return { it, F: join ? attachPieces(S, F, snapOver) : F };
     };
     const inkBox = F => { const { W, H, k, ox, oy } = F.g; let i0 = W, i1 = -1, r0 = H, r1 = -1;
@@ -445,30 +494,14 @@ export const bilingual = {
     //    «زاوية الثبات», less for moving far, and less again for covering much of the Arabic letters.
     let ex = (ab.x0 + ab.x1) / 2;
     if (p.auto && A0 && E1) {
-      const acx = ex, ebx = { x0: eb.cx - eb.w / 2, x1: eb.cx + eb.w / 2, y0: eb.cy - eb.h / 2, y1: eb.cy + eb.h / 2 };
-      // a field shrunk to R px/mm over its ink's whole box (pixel edges, as the reference crops it), as an image
-      // is drawn small: each cell weighs the pixels round it by distance (a triangle as wide as two cells), and
-      // is in when more than half of that weight is ink
-      const mask = (F, Wm, Hm) => { const { W: FW, H: FH, k, ox, oy } = F.g, fb = fieldBox(F), b = { x0: fb.x0 - 0.5 / k, x1: fb.x1 + 0.5 / k, y0: fb.y0 - 0.5 / k, y1: fb.y1 + 0.5 / k };
-        const w = b.x1 - b.x0, h = b.y1 - b.y0, W = Math.max(2, Wm), H = Math.max(2, Hm), m = new Uint8Array(W * H);
-        // the cells (and weights) a pixel at u (mm from the box's start) counts towards, cell size cs
-        const taps = (u, n, cs) => { const out = [], c0 = Math.floor(u / cs - 0.5); for (let c = c0 - 1; c <= c0 + 2; c++) { if (c < 0 || c >= n) continue; const t = 1 - Math.abs(u - (c + 0.5) * cs) / cs; if (t > 0) out.push(c, t); } return out; };
-        const i0 = Math.max(0, Math.floor((b.x0 - ox) * k)), i1 = Math.min(FW - 1, Math.ceil((b.x1 - ox) * k)), r0 = Math.max(0, Math.floor(FH - (b.y1 - oy) * k)), r1 = Math.min(FH - 1, Math.ceil(FH - (b.y0 - oy) * k));
-        const tx = []; for (let i = i0; i <= i1; i++) { const x = ox + (i + 0.5) / k; tx.push(x >= b.x0 && x <= b.x1 ? taps(x - b.x0, W, w / W) : []); }
-        const ink = new Float32Array(W * H), all = new Float32Array(W * H), rowI = new Float32Array(W), rowA = new Float32Array(W);
-        for (let r = r0; r <= r1; r++) { const y = oy + (FH - r - 0.5) / k; if (y < b.y0 || y > b.y1) continue;
-          const ty = taps(b.y1 - y, H, h / H); if (!ty.length) continue; rowI.fill(0); rowA.fill(0);
-          for (let i = i0; i <= i1; i++) { const t = tx[i - i0], on = F.f[r * FW + i] > 0; for (let q = 0; q < t.length; q += 2) { rowA[t[q]] += t[q + 1]; if (on) rowI[t[q]] += t[q + 1]; } }
-          for (let q = 0; q < ty.length; q += 2) { const o = ty[q] * W, wy = ty[q + 1]; for (let c = 0; c < W; c++) { all[o + c] += wy * rowA[c]; ink[o + c] += wy * rowI[c]; } } }
-        for (let q = 0; q < W * H; q++) m[q] = all[q] && ink[q] / all[q] > 0.5 ? 1 : 0;
-        return { m, W, H }; };
+      const acx = ex;
       // the English's letters over the Arabic's, its box's middle x from the Arabic's, both on the ground
       const overlap = (GA, GE, x, R) => { let n = 0; const o = Math.round(GA.W / 2 + x * R - GE.W / 2);
         for (let r = 0; r < GE.H; r++) { const ra = GA.H - GE.H + r; if (ra < 0 || ra >= GA.H) continue;
           for (let c = 0; c < GE.W; c++) { const ca = o + c; if (ca >= 0 && ca < GA.W && GE.m[r * GE.W + c] && GA.m[ra * GA.W + ca]) n++; } }
         return n; };
-      // 1.
-      // the shapes as the reference has them, at 8 px/mm (read between our pixels: the field is a distance)
+      // the pieces as the reference reads them: the Arabic and the English as made, each on its own canvas, and
+      // made small by the browser (a name drawn in parts, or a picture, is read at 8 px/mm, between our pixels)
       const fine = (F, kf = 8) => { const { W: FW, H: FH, k, ox, oy } = F.g, fb = fieldBox(F), x0 = fb.x0 - 1 / k, y0 = fb.y0 - 1 / k;
         const W = Math.ceil((fb.x1 - fb.x0 + 2 / k) * kf), H = Math.ceil((fb.y1 - fb.y0 + 2 / k) * kf), f = new Float32Array(W * H);
         const at = (i, r) => (i < 0 || r < 0 || i >= FW || r >= FH ? -1 : F.f[r * FW + i]);
@@ -476,16 +509,17 @@ export const bilingual = {
           for (let i = 0; i < W; i++) { const u = (x0 + (i + 0.5) / kf - ox) * k - 0.5, i0 = Math.floor(u), tx = u - i0;
             f[r * W + i] = (at(i0, r0) * (1 - tx) + at(i0 + 1, r0) * tx) * (1 - ty) + (at(i0, r0 + 1) * (1 - tx) + at(i0 + 1, r0 + 1) * tx) * ty; } }
         return { g: { W, H, k: kf, ox: x0, oy: y0 }, f }; };
-      const A8 = fine(A0), E8 = E1.g.k >= 8 ? E1 : fine(E1);
+      const PA = aPx || fine(A0), PE = E1.g.k >= 8 ? E1 : fine(E1), P0 = enAt(p.enH, 2.2).F;
       // sizes as the reference takes them: the width from the first to the last ink pixel (one pixel short),
       // the height whole
-      const dims = F => { const b = fieldBox(F); return { w: b.x1 - b.x0, h: b.y1 - b.y0 + 1 / F.g.k }; }, dA = dims(A8), dE = dims(E8), aw = dA.w, ew = dE.w;
-      // in step 1 the English is drawn as wide as «أكبر عرض» of the Arabic (narrower if that would make it too tall)
-      const f1 = Math.min(p.enMax / 100, 0.85 * dA.h * dE.w / (dE.h * dA.w) * 0.98), W0 = Math.round(dA.w * 1.5), H0 = Math.round(dA.h * 1.5);
-      const ew1 = Math.max(4, Math.round(f1 * dA.w * 1.5)), eh1 = Math.round(dE.h * (f1 * dA.w / dE.w) * 1.5);
-      const GA1 = mask(A8, W0, H0), GE1 = mask(E8, ew1, eh1), dx0 = -0.22 * aw, ea = GE1.m.reduce((a, q) => a + q, 0);
+      const dims = F => { const b = inkPx(F); return { w: (b.x1 - b.x0) / F.g.k, h: (b.y1 + 1 - b.y0) / F.g.k }; }, dA = dims(PA), dE = dims(PE), d0 = dims(P0), aw = dA.w, ew = dE.w;
+      // 1. the English drafted at «الحجم التقريبي» (as the reference does) and drawn as wide as «أكبر عرض» of the
+      // Arabic (narrower if that would make it too tall)
+      const f1 = Math.min(p.enMax / 100, 0.85 * dA.h * d0.w / (d0.h * dA.w) * 0.98), W0 = Math.round(dA.w * 1.5), H0 = Math.round(dA.h * 1.5);
+      const ew1 = Math.max(4, Math.round(f1 * dA.w * 1.5)), eh1 = Math.round(d0.h * (f1 * dA.w / d0.w) * 1.5), dx0 = -0.22 * aw;
       let fx = dx0;
       if (eh1 <= H0 && ew1 < W0) {
+        const GA1 = shrinkPx(PA, W0, H0), GE1 = shrinkPx(P0, ew1, eh1), ea = GE1.m.reduce((a, q) => a + q, 0);
         let bc = Infinity;
         for (let o = 0; o <= GA1.W - GE1.W; o += 2) {
           const dx = (o + GE1.W / 2 - GA1.W / 2) / 1.5, fr = ea ? overlap(GA1, GE1, dx, 1.5) / ea : 0;
@@ -495,7 +529,7 @@ export const bilingual = {
       }
       fx += p.enX;
       // 2.
-      const GA = mask(A8, Math.round(dA.w), Math.round(dA.h)), GE = mask(E8, Math.round(dE.w), Math.round(dE.h)), need = Math.min(60, 0.04 * dE.w * dE.h);
+      const GA = shrinkPx(PA, Math.max(2, Math.round(dA.w)), Math.max(2, Math.round(dA.h))), GE = shrinkPx(PE, Math.max(2, Math.round(dE.w)), Math.max(2, Math.round(dE.h))), need = Math.min(60, 0.04 * dE.w * dE.h);
       if (overlap(GA, GE, fx, 1) < need) {
         let b = null;
         for (let d = 0; d <= aw && b === null; d += 3) for (const sg of [-1, 1]) { const x = fx + sg * d; if (b === null && Math.abs(x) <= aw / 2 && overlap(GA, GE, x, 1) >= need) b = x; }
@@ -503,15 +537,7 @@ export const bilingual = {
       }
       // 3.
       if (!p.enX && !p.enY) {
-        // area (mm²), the middle of the ink (x from the box's middle, z above its bottom), and the ends of what
-        // stands on the floor (its lowest 0.4 mm)
-        const stats = (F, b) => { const { W, H, k, ox, oy } = F.g, mx = (b.x0 + b.x1) / 2; let n = 0, sx = 0, sy = 0, cl = Infinity, cr = -Infinity;
-          for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) {
-            const x = ox + (i + 0.5) / k, y = oy + (H - r - 0.5) / k; n++; sx += x; sy += y;
-            if (y < b.y0 + 0.4) { cl = Math.min(cl, x - 0.5 / k); cr = Math.max(cr, x + 0.5 / k); }
-          }
-          return { area: n / k / k, cx: sx / n - mx, cz: sy / n - b.y0, cL: cl - mx, cR: cr - mx }; };
-        const sA = stats(A8, ab), sE = stats(E8, ebx), DA = p.d1, gp = p.lift;
+        const sA = inkStats(PA), sE = inkStats(PE), DA = p.d1, gp = p.lift;
         const tipAt = x => {
           const DE = p.mode === 'thru' ? DA + gp : Math.max(1.2, gp), yE = -(DA / 2 + gp) + DE / 2;
           const P = [{ m: sA.area * DA, x: sA.cx, y: 0, z: sA.cz, r: [sA.cL, sA.cR, -DA / 2, DA / 2] },
