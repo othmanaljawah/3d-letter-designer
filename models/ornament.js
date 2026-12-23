@@ -3,7 +3,7 @@ import { SEAM, chk, col, font, part, rng, sel, tab, txt } from './shared.js';
 
 // «زينة مستديرة بالاسم»: a lace mandala in four colours: the base, light lace pieces on it, raised lines
 // round and through them, and the name raised over all with a clear space round it. Five layouts.
-// Sizes and layers follow the reference; the drawing is our own.
+// The drawing is our own.
 
 // ---- drawing helpers, on a canvas in mm with y up, the mandala's middle at (0, 0) ----
 // A petal along +y from r0 to r1, w at its widest.

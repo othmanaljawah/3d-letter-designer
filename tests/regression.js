@@ -535,7 +535,7 @@ window.runSuite = async function runSuite() {
     await kitSet('style', 'stand'); await pickModel(DEF);
     return (shown && hidden && names === 'جسم الحرف|وجه الحرف|الاسم|البيانات والرسومات') || `shown ${shown}, hidden ${hidden}, parts ${names}`;
   });
-  await T('C22', 'Standing sign: a lower bend angle makes the writing thinner from front to back; the automatic backing comes, as in the reference, only for two lines set apart or letters with dots', async () => {
+  await T('C22', 'Standing sign: a lower bend angle makes the writing thinner from front to back; the automatic backing comes only for two lines set apart or letters with dots', async () => {
     await pickModel('standSign');
     const depth = async () => (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'الحروف').y;
     const d88 = await depth();
@@ -623,12 +623,12 @@ window.runSuite = async function runSuite() {
     const same = Math.abs(a.b.x - t.b.x) < 0.2 && Math.abs(a.b.y - t.b.y) < 0.2 && Math.abs(a.b.z - t.b.z) < 0.01;
     return (opts === 9 && t.xml > a.xml * 2 && same && t.ms.length === a.ms.length) || `options ${opts}, file ${a.xml} → ${t.xml}, base ${a.b.x.toFixed(1)}×${a.b.y.toFixed(1)} → ${t.b.x.toFixed(1)}×${t.b.y.toFixed(1)}, parts ${a.ms.length} → ${t.ms.length}`;
   });
-  await T('C27', 'Car plate fonts: the original\'s Latin and Arabic font lists, every new font builds; Arabic digits drawn or from the font', async () => {
+  await T('C27', 'Car plate fonts: the Latin and Arabic font lists, every new font builds; Arabic digits drawn or from the font', async () => {
     await pickModel('carPlate');
     const opts = k => [...$(`[data-kit] [data-k="${k}"]`).options].map(o => o.value);
     const lat = opts('latin'), ara = opts('arabic'), want = ['barlowc', 'archivo', 'roboto', 'inter', 'cairo', 'kufi', 'kufi4', 'kufi9', 'kufi8', 'plexar', 'almarai', 'reemkufi'];
     const listed = want.every(f => lat.includes(f) || ara.includes(f));
-    // the defaults draw like the reference's plate: condensed Latin, Noto Kufi, Arabic digits from the font
+    // the defaults: condensed Latin, Noto Kufi, Arabic digits from the font
     const defs = $('[data-kit] [data-k="latin"]').value === 'barlowc' && $('[data-kit] [data-k="arabic"]').value === 'kufi' && $('[data-kit] [data-k="adig"]').value === 'font';
     const bad = [];
     for (const [k, list] of [['latin', ['archivo', 'roboto', 'inter']], ['arabic', ['kufi4', 'kufi9', 'kufi8', 'plexar', 'almarai']]]) {
@@ -644,11 +644,11 @@ window.runSuite = async function runSuite() {
     const otherOk = !$$('[data-kit] [data-k] option').some(o => o.value === 'kufi4');
     return (listed && defs && !bad.length && drawn !== fromFont && otherOk) || `listed ${listed}, defaults ${defs}, failed ${bad}, drawn ${drawn} vs font ${fromFont}, other list clean ${otherOk}`;
   });
-  await T('C28', 'Bilingual name: the original\'s tabs; the standing test reports four tilt angles; automatic thickness, the bottom cuts and the third white-layer mode work', async () => {
+  await T('C28', 'Bilingual name: its tabs; the standing test reports four tilt angles; automatic thickness, the bottom cuts and the third white-layer mode work', async () => {
     await pickModel('bilingual');
     const tabs = shownTabs().join('|');
     const vis = k => !$(`[data-kit] [data-k="${k}"]`).closest('label').hidden;
-    const rotHidden = vis('arRot');          // as in the reference, always shown
+    const rotHidden = vis('arRot');          // always shown
     await kitSet('stand', false); const rotShown = vis('arRot'); await kitSet('stand', true);
     const get = async () => (await parse3MF(await press('#exp'))).meshes;
     const m0 = await get(), red0 = m0.find(m => m.name === 'الاسم العربي');
@@ -674,7 +674,7 @@ window.runSuite = async function runSuite() {
       && deep.z > red0.z + 2 && cutM.y < flat0.y - 1 && capOk;
     return ok || `tabs ${tabs}; manual turn hidden ${rotHidden} shown ${rotShown}; parts ${m0.length}; report hidden ${repHidden} shown ${repShown} four ${fourDirs}; depth ${red0.z.toFixed(1)} → ${deep.z.toFixed(1)}; height ${flat0.y.toFixed(1)} → cut ${cutM.y.toFixed(1)}; cap ${capOk}`;
   });
-  await T('C29', 'Matched to the reference: font lists, newborn backing body, letter keychain stroke controls and two-piece mode, big letter style tabs', async () => {
+  await T('C29', 'Font lists, newborn backing body, letter keychain stroke controls and two-piece mode, big letter style tabs', async () => {
     const K = await import('../kits.js'), D = await import('../data.js');
     const badFonts = Object.entries(K.KITS).flatMap(([kit, def]) => def.tabs.flatMap(tb => tb.c)
       .filter(c => c.type === 'font' && (!c.opts.every(f => D.FONTS[f]) || !c.opts.includes(c.def))).map(c => `${kit}.${c.k}`));
@@ -697,7 +697,7 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (!badFonts.length && nbOk && kcOk && blOk) || `fonts ${badFonts.join(',')}; newborn ${nb.length} ${body?.y} ${face?.y} ${body?.x} ${face?.x}; keychain ${thick?.x} vs ${thin?.x} gap ${gapHidden}/${gapShown} two ${two.length}; big letter [${t1}] [${t2}]`;
   });
-  await T('C30', 'Clicker as in the reference: an MX switch shown for the fit and the exploded view never reach the file; the fit test prints two small pieces; two switches add a second stem and hole', async () => {
+  await T('C30', 'Clicker: an MX switch shown for the fit and the exploded view never reach the file; the fit test prints two small pieces; two switches add a second stem and hole', async () => {
     await pickModel('clicker');
     const get = async () => (await parse3MF(await press('#exp'))).meshes;
     const a = await get();
@@ -716,7 +716,7 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (viewOk && testOk && two > one) || `view ${viewOk} (${a.length} → ${b.length}, button z0 ${btn?.z0}), test ${testOk} (${t.map(m => m.name)}), file ${one} → ${two}`;
   });
-  await T('C31', '«اسم فوق حرف» as in the reference: its seven tabs; a template changes the look and keeps letter and name; bad letters are refused; the name prints beside the letter or seated in its pocket; an empty name leaves the letter; a name list gives one file per name', async () => {
+  await T('C31', '«اسم فوق حرف»: its seven tabs; a template changes the look and keeps letter and name; bad letters are refused; the name prints beside the letter or seated in its pocket; an empty name leaves the letter; a name list gives one file per name', async () => {
     await pickModel(DEF);
     const tabsOk = shownTabs().join('|') === 'قوالب جاهزة|النص|الشكل والمقاس|الحفر والتركيب|الزخرفة|الألوان|تحسينات الطباعة';
     const get = async () => (await parse3MF(await press('#exp'))).meshes;
@@ -747,7 +747,7 @@ window.runSuite = async function runSuite() {
     return (tabsOk && partsOk && seatOk && tplOk && undoOk && badOk && aloneOk && listOk)
       || `tabs ${tabsOk} (${shownTabs()}), parts ${partsOk} (${a.map(m => `${m.name} ${m.x.toFixed(1)}×${m.y.toFixed(1)}×${m.z.toFixed(1)}@${m.z0.toFixed(1)}`)}), seated ${seatOk} (${seated?.z0}), template ${tplOk}, undo ${undoOk}, bad letter ${badOk}, alone ${aloneOk}, list ${listOk} (${files})`;
   });
-  await T('C32', 'Bilingual name sized as in the reference: the English is about half as wide as the Arabic whatever its height setting, it joins the Arabic (stands through its thickness), and a tall name is kept to ¾ of its width', async () => {
+  await T('C32', 'Bilingual name sizes: the English is about half as wide as the Arabic whatever its height setting, it joins the Arabic (stands through its thickness), and a tall name is kept to ¾ of its width', async () => {
     await pickModel('bilingual');
     const get = async () => { const m = (await parse3MF(await press('#exp'))).meshes; return [m.find(x => x.name === 'الاسم العربي'), m.find(x => x.name === 'الاسم الإنجليزي')]; };
     // measured with the white on top («after»): in «thru» the red loses the white's volume, so its width
@@ -760,15 +760,15 @@ window.runSuite = async function runSuite() {
     }
     await kitSet('ar', 'جود'); await kitSet('en', 'Joud'); await kitSet('enH', 32); await kitSet('mode', 'thru');
     await pickModel(DEF);
-    // (محمد in the reference: 234.7 × 187.8, h/w 0.80)
+    // (محمد: 234.7 × 187.8, h/w 0.80)
     const ok = out.every(o => o.ratio > 0.45 && o.ratio < 0.62 && o.joined && o.tall < 0.81) && Math.abs(out[0].ratio - out[1].ratio) < 0.02;
     return ok || out.map(o => `${o.ar}/${o.enH}: en/ar ${o.ratio.toFixed(2)}, joined ${o.joined}, h/w ${o.tall.toFixed(2)}`).join('; ');
   });
-  await T('C33', 'Bilingual name: the red and white parts\' depth (Z) in every design mode, and the sizes of جود/Joud, سارة/Sara and عبدالله/Abdullah and where their English stands, as in the reference', async () => {
+  await T('C33', 'Bilingual name: the red and white parts\' depth (Z) in every design mode, and the sizes of جود/Joud, سارة/Sara and عبدالله/Abdullah and where their English stands', async () => {
     await pickModel('bilingual');
     const get = async () => { const m = (await parse3MF(await press('#exp'))).meshes; return [m.find(x => x.name === 'الاسم العربي'), m.find(x => x.name === 'الاسم الإنجليزي')]; };
     const near = (a, b, t) => Math.abs(a - b) <= t, z1 = m => m.z0 + m.z, bad = [], show = m => `${m.x.toFixed(1)}×${m.y.toFixed(1)}×${m.z.toFixed(1)}@${m.z0.toFixed(1)}`;
-    // as in the reference: the red is 0–20 mm deep; the white goes 0–22.5 (through), or ends 22.5 (after: its
+    // the red is 0–20 mm deep; the white goes 0–22.5 (through), or ends 22.5 (after: its
     // part beyond the Arabic stands on the bed so it prints), or is only the 2.5 mm face on top (cap)
     for (const [mode, w0, w1] of [['thru', 0, 22.5], ['after', 0, 22.5], ['cap', 20, 22.5]]) {
       await kitSet('mode', mode);
@@ -777,8 +777,8 @@ window.runSuite = async function runSuite() {
     }
     // sizes measured with the white on top («after»), so the red is whole (in «thru» it loses the white's volume)
     await kitSet('mode', 'after');
-    // sizes (mm) measured in the reference: Arabic 248.6 × 99.3 / Joud 129.2 × 69.6; سارة 249.8 × 151.3 / Sara 130.6 × 58.9;
-    // عبدالله 249.8 × 99.8 / Abdullah 138.2 × 35.5; نورة 248.7 × 149.7 / Noura 145.4 × 46.9, a name the reference turns
+    // sizes (mm): Arabic 248.6 × 99.3 / Joud 129.2 × 69.6; سارة 249.8 × 151.3 / Sara 130.6 × 58.9;
+    // عبدالله 249.8 × 99.8 / Abdullah 138.2 × 35.5; نورة 248.7 × 149.7 / Noura 145.4 × 46.9, a name that turns
     // a little to rest on two low points, sizing the English on the name before the turn (the Arabic within 4 mm,
     // the English within 3 mm). For نورة that turn (0.7°) wins by 0.006 in its steadiness score: on Linux the
     // fonts render a little differently and it can stay unturned, so there its English is checked within 10 mm
@@ -791,7 +791,7 @@ window.runSuite = async function runSuite() {
       if (!near(A.x, a[0], 4) || !near(A.y, a[1], 4) || !near(E.x, e[0], te) || !near(E.y, e[1], te)) bad.push(`${ar}: ${show(A)} (ref ${a.join('×')}), ${en}: ${show(E)} (ref ${e.join('×')})`);
     }
     await kitSet('mode', 'thru');
-    // where the English stands (its middle from the Arabic's, mm), as the reference places it by default:
+    // where the English stands (its middle from the Arabic's, mm), by default:
     // Joud −86.4, Sara +46.3, Mohammed +21.7, Abdullah +76.5. The choice is made every 4 mm and tips on
     // fractions of a millimetre in the letters, so it can land a step or two away. On Linux the fonts render
     // a little differently and for Sara every place from +46 to +82 scores within 0.1 of the others: there
@@ -805,7 +805,7 @@ window.runSuite = async function runSuite() {
       if (linux ? Math.sign(at) !== Math.sign(want) || Math.abs(at) > 125 : !near(at, want, tol)) bad.push(`${en} stands at ${at.toFixed(1)} (ref ${want})`);
     }
     await kitSet('ar', 'جود'); await kitSet('en', 'Joud');
-    // as in the reference, in «thru» the whole English is as deep as the Arabic and stands out in front of it:
+    // in «thru» the whole English is as deep as the Arabic and stands out in front of it:
     // every upward face of the white above the first layers is its front at 22.5 mm, also where it runs past
     // the Arabic (مريم/Maryam)
     for (const [ar, en] of [['جود', 'Joud'], ['مريم', 'Maryam']]) {
@@ -817,18 +817,18 @@ window.runSuite = async function runSuite() {
       }
       if ([...zs].some(z => !near(z, 22.5, 0.05))) bad.push(`${en}: white faces up at ${[...zs].sort((x, y) => x - y).join(', ')} mm`);
     }
-    // put together, it is shown as it comes to rest on a table (the reference's sizes put together): مريم/Maryam,
+    // put together, it is shown as it comes to rest on a table (the sizes put together): مريم/Maryam,
     // whose weight is past its footing, tips over onto its side (266.9 × 142.1; 252.1 × 175.7 printed: the angle
-    // hangs on the bottom of the letters, made on the name's own pixels and rounded as there); عمر/Omar
+    // hangs on the bottom of the letters, made on the name's own pixels and rounded); عمر/Omar
     // rolls a little onto the English (210.1 × 186.9; 209.1 × 187.8 printed); جود/Joud, يوسف/Yousef and محمد/Mohammed
-    // stand as they are, and so does ريم/Reem, whose size hangs on one pixel of the draft's height. Omar's English is joined (its O pulled onto «mar») at the very size the reference gives
-    // it, which tips on a pixel: on Linux, where the fonts render a little differently, all within 3 mm
+    // stand as they are, and so does ريم/Reem, whose size hangs on one pixel of the draft's height. Omar's English is joined (its O pulled onto «mar») at the very size it is given
+    // which tips on a pixel: on Linux, where the fonts render a little differently, all within 3 mm
     for (const [ar, en, w, h] of [['مريم', 'Maryam', 266.9, 142.1], ['جود', 'Joud', 248.6, 99.3], ['يوسف', 'Yousef', 251.4, 84.5],
       ['عمر', 'Omar', 210.1, 186.9], ['محمد', 'Mohammed', 234.7, 187.8], ['ريم', 'Reem', 214.1, 186.7]]) {
       const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S), g = parts.assembled.find(q => q.file === 'arabic').geometry;
       g.computeBoundingBox(); const B = g.boundingBox, aw = B.max.x - B.min.x, ah = B.max.z - B.min.z, t = linux ? 3 : 0.3;
       if (!near(aw, w, t) || !near(ah, h, t)) bad.push(`${en} put together: ${aw.toFixed(1)} × ${ah.toFixed(1)} (ref ${w} × ${h})`);
-      // printed, the English stands on the floor with the Arabic, as in the reference
+      // printed, the English stands on the floor with the Arabic
       const lowY = f => { const q = parts.find(x => x.file === f).geometry; q.computeBoundingBox(); return q.boundingBox.min.y; }, dz = lowY('english') - lowY('arabic');
       if (Math.abs(dz) > (linux ? 0.4 : 0.15)) bad.push(`${en}: the English stands ${dz.toFixed(2)} mm off the Arabic's floor`);
     }
@@ -839,14 +839,14 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return !bad.length || bad.join('; ');
   });
-  await T('C35', 'Bilingual name: with its fonts drawn a little differently (as on other computers), it makes the reference\'s choices, as the reference does with the same change', async () => {
+  await T('C35', 'Bilingual name: with its fonts drawn a little differently (as on other computers), it makes the same choices each time', async () => {
     // Fonts are drawn a few pixels differently on each kind of computer (Linux, Android, ...), and near choices tip
     // with them: how a name rests, how big it is, where its English stands and joins. Here all the text is drawn a
-    // little smaller (0.4%), lower (0.37 px) or further right (0.31 px), and the names come out as the reference made
-    // them with the very same change: نورة stays unturned, أحمد rests on its other side, سارة's English moves 4 mm,
-    // the J of Joud joins where the reference's does. Measured on Windows: on Linux the fonts differ already.
-    // (Even the graphics card counts: lowered 0.37 px, نورة turns in the reference when canvases are drawn in software,
-    // as these tests draw them, and stays unturned on a graphics card; ours does the same both ways, so it isn't here)
+    // little smaller (0.4%), lower (0.37 px) or further right (0.31 px), and the names come out
+    // so: نورة stays unturned, أحمد rests on its other side, سارة's English moves 4 mm,
+    // the J of Joud joins in its place. Measured on Windows: on Linux the fonts differ already.
+    // (The graphics card is not tested here: lowered 0.37 px, نورة comes out the same whether canvases are drawn in
+    // software, as these tests draw them, or on a graphics card)
     if (/Linux/.test(navigator.platform)) return true;
     const K = await import('../kits.js'), S = await import('../shapes.js'), bad = [];
     const pr = CanvasRenderingContext2D.prototype, font = Object.getOwnPropertyDescriptor(pr, 'font'), fill = pr.fillText, stroke = pr.strokeText;
@@ -864,7 +864,7 @@ window.runSuite = async function runSuite() {
     }
     return !bad.length || bad.join('; ');
   });
-  await T('C34', 'NFC stand: the buttons offer the reference\'s brand marks (Simple Icons, CC0), each a closed inlay inside the button rim; the right button is Facebook by default, as in the reference', async () => {
+  await T('C34', 'NFC stand: the buttons offer brand marks (Simple Icons, CC0), each a closed inlay inside the button rim; the right button is Facebook by default', async () => {
     await pickModel('nfcStand');
     const K = await import('../kits.js'), S = await import('../shapes.js'), bad = [];
     const THREE = await import('three'), { mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.js');

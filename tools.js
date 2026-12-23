@@ -516,7 +516,7 @@ function openSplitter(app) {
   const later = e => { clearTimeout(tm); const re = ['spTurn', 'spScale'].includes(e?.target?.id); tm = setTimeout(() => compute(re), 250); };
   ['spTurn', 'spScale', 'spBx', 'spBy', 'spBz', 'spAuto', 'spBest', 'spMode', 'spX', 'spY', 'spZ', 'spPin', 'spCount', 'spFlip', 'spSize', 'spFit'].forEach(id => $d(id).addEventListener('change', later));
   ['spShow', 'spNums', 'spGap', 'spGuide'].forEach(id => $d(id).addEventListener('input', () => show(id === 'spShow')));
-  // ---- as in the reference: drag a line across the model; the cut is the plane through that line, facing you ----
+  // ---- drag a line across the model; the cut is the plane through that line, facing you ----
   const cv = V.renderer.domElement, ray = new THREE.Raycaster();
   const rayAt = e => { const r = cv.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), V.camera); return ray.ray.clone(); };
   let drawing = false, a = null, line = null, drag = null;

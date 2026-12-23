@@ -33,7 +33,7 @@ export const vase = {
       { ...rng('floor', 'سماكة الأرضية (مم)', 'Floor (mm)', 2.4, 1.2, 6, 0.2), when: p => p.type === 'hollow' || p.type === 'hold' }),
     tab('اللون', 'Colour', col('c1', 'اللون', 'Colour', '#e9e4d8')),
   ],
-  // As the reference turns it: the outside is the profile less the pattern depth plus the pattern (so the
+  // The outside is the profile less the pattern depth plus the pattern (so the
   // ribs' tops are the diameter); the inside is the plain profile a wall in (no pattern), from the floor
   // up; a tea-light holder is at most 45 mm, with a 40.4 mm pocket 17 mm deep.
   build(p, S) {

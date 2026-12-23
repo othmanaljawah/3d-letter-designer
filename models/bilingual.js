@@ -2,10 +2,10 @@ import { Matrix4, Vector3 } from 'three';
 import { KIT_FOUND, KIT_IMAGES, PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, font, img, part, rng, sel, tab, txt, upright } from './shared.js';
 
 const LATIN_SCRIPT = ['pacifico', 'lobster', 'dancing', 'kaushan'];
-// the bilingual name's Arabic list, as in the original (Latin fonts fall back to Tajawal for Arabic letters)
+// the bilingual name's Arabic list (Latin fonts fall back to Tajawal for Arabic letters)
 const BILINGUAL_AR = ['rakkas', 'abril', 'playfair', 'cinzel', 'lobster', 'pacifico', 'ruqaa', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'mada', 'tinos', 'marhey', 'baloobh', 'lemonada'];
 // The box round a field's inside, in mm; and the farthest inside point from (cx, cy).
-// How a name's written line runs (dy/dx), as in the reference: a line through the middle of the ink of every
+// How a name's written line runs (dy/dx): a line through the middle of the ink of every
 // column, each column weighted by how much ink it has.
 function lineSlope(F) {
   const { W, H, k, ox, oy } = F.g; let Wt = 0, sx = 0, sy = 0; const cols = [];
@@ -18,7 +18,7 @@ function lineSlope(F) {
   for (const [x, m, n] of cols) { num += n * (x - X) * (m - Y); den += n * (x - X) * (x - X); }
   return den ? num / den : 0;
 }
-// As the reference finds the angles a name can rest at: the bottom of every column of ink, the lower convex
+// The angles a name can rest at: the bottom of every column of ink, the lower convex
 // hull of those points, and for each of its edges at least a fifth of the ink's width long the turn (degrees,
 // anticlockwise, to 0.1°) that lays it on the floor, if it is within 20°.
 function restAngles(F) {
@@ -33,21 +33,21 @@ function restAngles(F) {
   }
   return out;
 }
-// How steadily a name stands as drawn, as the reference scores a resting angle: the shorter way from the middle
+// How steadily a name stands as drawn, the score of a resting angle: the shorter way from the middle
 // of its ink to an end of what touches the floor (its lowest 0.4 mm, at least one pixel row), over the height
 // of that middle.
 function restScore(F) {
   const s = inkStats(F);
   return s ? Math.min(s.cx - s.cL, s.cR - s.cx) / Math.max(1, s.cz) : -Infinity;
 }
-// The box of a field's ink in its pixels (columns i, rows r from the top), as the reference reads its canvas.
+// The box of a field's ink in its pixels (columns i, rows r from the top), as a canvas is read.
 function inkPx(F) {
   const { W, H } = F.g; let x0 = W, x1 = -1, y0 = H, y1 = -1;
   for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, r); y1 = Math.max(y1, r); }
   return x1 < 0 ? null : { x0, x1, y0, y1 };
 }
-// How a piece stands, as the reference reads it from its pixels: its area (mm²), the middle of its ink (x from the
-// middle of its ink box, as the reference takes it: half a pixel left of the true middle; z above its bottom), and
+// How a piece stands, read from its pixels: its area (mm²), the middle of its ink (x from the
+// middle of its ink box, taken as half a pixel left of the true middle; z above its bottom), and
 // the ends of what touches the floor (its lowest 0.4 mm, at least one pixel row), x from that middle too.
 function inkStats(F) {
   const b = inkPx(F); if (!b) return null;
@@ -55,10 +55,10 @@ function inkStats(F) {
   for (let r = b.y0; r <= b.y1; r++) for (let i = b.x0; i <= b.x1; i++) if (F.f[r * W + i] > 0) { n++; sx += i + 0.5; sy += r + 0.5; if (r >= band) { cl = Math.min(cl, i); cr = Math.max(cr, i); } }
   return { area: n / k / k, cx: (sx / n - xc) / k, cz: (b.y1 + 1 - sy / n) / k, cL: (cl - xc) / k, cR: (cr + 1 - xc) / k };
 }
-// The piece's outlines are rounded as the reference rounds this model's (4 passes, see soften in shapes.js), so
+// The piece's outlines are rounded (4 passes, see soften in shapes.js), so
 // its letters have no pixel steps on their walls; a step of 0.3 mm at the bottom tipped how مريم comes to rest.
 const SOFT = 4;
-// How a part made of prisms ([field, z0, z1], printed face up) weighs, as the reference weighs it: as a solid
+// How a part made of prisms ([field, z0, z1], printed face up) weighs: as a solid
 // (its volume). Read from the outlines themselves (area and middle of every outline).
 // Returns its weight (in mm³) and that times its middle.
 function prismWeight(S, list) {
@@ -77,11 +77,11 @@ function prismWeight(S, list) {
   }
   return V > 0 ? { w: V, m } : { w: 0, m: [0, 0, 0] };
 }
-// As the reference shows the put-together piece: as it really comes to rest on a table. While its centre of mass
+// The put-together piece is shown as it really comes to rest on a table. While its centre of mass
 // cm0 (z up) is outside what touches the floor (points within 0.3 mm of the lowest), it rolls over the edge it
 // is past until another point touches; at most 0.6 rad in all, or it is left as it stands. geos: z up, on z = 0.
 // The floor is read along the outline as well as at its corners (a point every 0.5 mm on the edges round the
-// faces), so a rounded letter rests on the whole of its flattest part, as on the reference's finer outline.
+// faces), so a rounded letter rests on the whole of its flattest part, as on a finer outline.
 function settle(geos, cm0) {
   const S = [];
   for (const g of geos) {
@@ -164,14 +164,14 @@ function placeField(S, F, g, tx, ty, a) {
   }
   return S.coverage(g, cov);
 }
-// A draft sheared upright as the reference shears its canvas: the browser draws it again through the transform
-// (1, -s, 0, 1, 0, s·X) (pixels, y down: about column X), smoothed at «high», so the pixels are the reference's own.
+// A draft sheared upright on its canvas: the browser draws it again through the transform
+// (1, -s, 0, 1, 0, s·X) (pixels, y down: about column X), smoothed at «high», so the pixels are the browser's own.
 function shearPx(S, F, s, X) {
   // (from a copy, as there: an ordinary canvas the piece is drawn onto)
   const cv = document.createElement('canvas'); cv.width = F.g.W; cv.height = F.g.H; cv.getContext('2d').drawImage(canvasOf(F), 0, 0);
   return S.draw(F.g, d => { d.setTransform(1, -s, 0, 1, 0, s * X); d.imageSmoothingEnabled = true; d.imageSmoothingQuality = 'high'; d.drawImage(cv, 0, 0); }, true);
 }
-// A field as the reference's canvas holds it (one it reads back, so kept in memory): its coverage as the alpha of
+// A field as a canvas holds it (one it reads back, so kept in memory): its coverage as the alpha of
 // its pixels (as the canvas it was drawn on had it, if kept).
 function canvasOf(F) {
   const { W, H } = F.g, cov = F.cov || covOf(F), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -180,7 +180,7 @@ function canvasOf(F) {
   c.putImageData(im, 0, 0);
   return cv;
 }
-// The reference's small copy of a piece: the box of its ink drawn by the browser into w × h cells (smoothed, as an
+// A small copy of a piece: the box of its ink drawn by the browser into w × h cells (smoothed, as an
 // image drawn smaller is), a cell ink where it is more than half covered.
 function shrinkPx(F, w, h) {
   const b = inkPx(F), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
@@ -209,7 +209,7 @@ function shearField(S, F, g, v, dy = 0) {
 // rest, nearest first, until each overlaps it by `over` mm (or by over(area in mm²) for each piece): the
 // name prints as one piece.
 function attachPieces(S, F, over = 1.2) {
-  // as the reference does it: the pieces are found (8-connected, more than half covered); the loose piece
+  // the pieces are found (8-connected, more than half covered); the loose piece
   // nearest the biggest one (nearest pair among evenly spaced samples of their outlines, taken in scan order:
   // 2500 on the biggest, 300 on each loose one) is pulled along that line until it overlaps it by `over` mm
   // (a function of the piece's area in mm²), taking its soft edge with it; then all is looked at again,
@@ -328,7 +328,7 @@ export const bilingual = {
     else if (ar) {
       const parts = p.mada && [...ar].length > 1 ? (() => { const L = ar.match(/.[\u064B-\u065F\u0670]*/gu); return [L[0] + '\u200D', '\u200D' + L.slice(1).join('')]; })() : [ar];
       const Lm = parts.length > 1 ? p.arW * p.madaL / 100 : 0;
-      // sized by the width, in the font's own proportions (all pieces share one scale). As in the reference, a
+      // sized by the width, in the font's own proportions (all pieces share one scale). A
       // name in one piece starts with the font's advance (the width the font gives it) at the width asked for
       const one = parts.map(t => S.textItem(t, p.arFont, { k: 1 })), k0 = (p.arW - Lm) / one.reduce((a, it) => a + (parts.length > 1 ? it.w : it.adv), 0);
       const its = parts.map(t => S.textItem(t, p.arFont, { k: k0 }));
@@ -339,7 +339,7 @@ export const bilingual = {
         items.push([it, x - it.w / 2]); x -= it.w;
       });
     }
-    // as in the reference, the Arabic is drawn with a 0.8 mm pen (0.4 mm all round); sc is undone so the pen stays 0.8 mm
+    // the Arabic is drawn with a 0.8 mm pen (0.4 mm all round); sc is undone so the pen stays 0.8 mm
     const drawAr = c => { for (const [it, x] of items) it.draw(c, x, it.base, 0.8 / sc); if (bar) c.fillRect(...bar); };
     // the slant is a vertical shear (the letters stay upright and the line falls), and so is the line-fall
     // fix; v is the shear: y → y + v·x. sc shrinks a tall name so it is at most ¾ as tall as its width.
@@ -353,38 +353,38 @@ export const bilingual = {
     // «مايل لليسار / لليمين / مستقيم» shear it to a slight slope (or level); a name the font writes steeply
     // (such as محمد in Ruqaa) stays as it is written.
     // ---- the Arabic, unturned: one piece, at most ¾ as tall as wide ----
-    // As in the reference, the name is drawn level, its loose pieces (dots, letters that don't join) are pulled
+    // The name is drawn level, its loose pieces (dots, letters that don't join) are pulled
     // onto it, and only then is it sheared so its line runs at the slope asked for (measured on the joined name).
     // A name the font writes steeply (محمد in Ruqaa) stays as written. It is joined on a finer grid than the
-    // rest (the reference works finer still): on a coarse one the dots land a little off.
-    // as in the reference, a loose piece (a dot, a letter that doesn't join the next) is pulled onto the rest
+    // rest: on a coarse one the dots land a little off.
+    // a loose piece (a dot, a letter that doesn't join the next) is pulled onto the rest
     // until it overlaps it by 0.9–2.6 mm, more for a bigger piece (0.45·√area), in the Arabic as in the English
     const snapOver = a => Math.max(0.9, Math.min(2.6, 0.45 * Math.sqrt(a)));
     let v = -shear, rot = 0, aSize = null, aFloor = null, aPx = null;
     const gA = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 1500);
     let A0 = pic ? arField(gA, v) : null;
     if (items.length) {
-      // as in the reference, the name is sized on a coarse draft (2.2 px/mm), drawn and joined as the finished one,
+      // the name is sized on a coarse draft (2.2 px/mm), drawn and joined as the finished one,
       // its width read from its first to its last ink pixel; a draft within 1.5% of the width asked for is kept,
       // and only then is the name made at full detail
-      // A name in one piece is drawn as the reference draws it: at its real pixel size on a square canvas
+      // A name in one piece is drawn at its real pixel size on a square canvas
       // round it (2.2 px/mm for the draft, 6–8 for the name), centred as canvas text is, so its edges fall
       // on the same pixels and its pieces are pulled together by the same steps
       const one = items.length === 1 && !bar, gD = S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, Math.round(2 * R0 * 2.2));
-      // (turned by rot, as the reference turns its canvas before it draws: on a canvas big enough for the turned name)
+      // (turned by rot, the canvas turned before it draws: on a canvas big enough for the turned name)
       const arPx = (lo, rot = 0) => { const [it, x] = items[0], h = 100 * it.k * sc, wm = Math.max(it.adv * sc, 0.6 * h), Cm = Math.max(wm + 30, h * 2.2 + 30, 80, rot ? Math.hypot(wm, h) + 30 : 0);
         const kp = lo ? 2.2 : Math.max(6, Math.min(8, 2400 / Cm)), C = Math.round(Cm * kp), ax = (x - it.mid[0]) * sc, ay = (it.base - it.mid[1]) * sc;
         return S.draw({ k: kp, W: C, H: C, ox: ax - C / 2 / kp, oy: ay - C / 2 / kp }, c => it.drawPx(c, C / 2, C / 2, kp, 0.8, sc, rot)); };
       const draft = (rot = 0) => attachPieces(S, one ? arPx(true, rot) : arField(gD, 0, rot), snapOver), whole = (rot = 0) => attachPieces(S, one ? arPx(false, rot) : arField(gA, 0, rot), snapOver);
       const want = Math.tan((slantOf[p.tilt] ?? 0) * D2R) - shear, s0 = lineSlope(draft()), level = p.tilt !== 'N' && Math.abs(s0) < Math.tan(30 * D2R);
       if (level) v = want - s0;
-      // as in the reference, the line is set on the finished (joined) shape: measured again and put right
+      // the line is set on the finished (joined) shape: measured again and put right
       const slanted = (U, g = gA, dy = () => 0) => { let F = shearField(S, U, g, v, dy());
         for (let i = 0; level && i < 3; i++) { const e = want - lineSlope(F); if (Math.abs(e) < 0.001) break; v += e; F = shearField(S, U, g, v, dy()); }
         return F; };
-      // as the reference sets the line of a name drawn on its own canvas (a draft, turned or not, or the finished
+      // the line of a name drawn on its own canvas is set (a draft, turned or not, or the finished
       // name): in one step, measured on it, and not at all if it is off by less than 0.005; sheared by the browser as
-      // there, so it is the very pixels the reference reads, on any computer (fonts are drawn a little differently
+      // a canvas does, so it is the very same pixels on any computer (fonts are drawn a little differently
       // on each, and a step more or a smoothing of our own would tip near choices: how نورة rests, where the J of
       // «Joud» joins)
       const meanCol = F => { const { W, H } = F.g; let n = 0, sx = 0;
@@ -403,7 +403,7 @@ export const bilingual = {
         sc *= f;
       }
       if (p._k) sc *= p._k;
-      // «أوقف الاسم على أثبت زاوية»: as in the reference, the name may be turned a little (at most 4°) so it rests on
+      // «أوقف الاسم على أثبت زاوية»: the name may be turned a little (at most 4°) so it rests on
       // two of its own low points: of the angles that lay an edge of its lower hull on the floor, the one where it
       // stands steadiest (less 0.01 a degree), its line set again to the slope asked for afterwards. A name the
       // font writes climbing steeply (محمد) stays as written. Turned, it is sized again (if 2% off), and the English
@@ -429,11 +429,11 @@ export const bilingual = {
           v = vr;
         }
       }
-      // unturned, the English is sized on the name as made, read on its own fine grid as the reference reads it
+      // unturned, the English is sized on the name as made, read on its own fine grid
       // (not on the coarser grid of the whole piece): the English's size moves with it, and its loose letters
-      // land where the reference's do only at the very size the reference gives it
-      // and its floor (where the English stands) is the bottom edge of its lowest ink there, as the reference
-      // stands both on the floor
+      // land in place only at that very size
+      // and its floor (where the English stands) is the bottom edge of its lowest ink there, so
+      // both stand on the floor
       // (sheared there about the middle of its ink, here about x = 0: `lift` is how much higher that sets it)
       const Wh = whole(rot);
       let Wf, lift = 0;
@@ -448,10 +448,10 @@ export const bilingual = {
     const toWorld = (x, y, th) => { const y1 = y + v * x; return [x * Math.cos(th) - y1 * Math.sin(th), x * Math.sin(th) + y1 * Math.cos(th)]; };
     const ab = A0 ? fieldBox(A0) : { x0: -p.arW / 2, x1: p.arW / 2, y0: -p.arH / 2, y1: p.arH / 2 };
     // ---- the English: as wide as «أكبر عرض للإنجليزي» of the Arabic, standing on the ground ----
-    // As in the reference, the English is drawn with a 1 mm pen (0.5 mm all round) on a square canvas round
+    // The English is drawn with a 1 mm pen (0.5 mm all round) on a square canvas round
     // it, centred as canvas text is; its letters that don't join (the J of «Joud») are then pulled onto the
     // rest until they overlap it by 0.9–2.6 mm, more for a bigger piece (0.45·√area): one piece.
-    // Its size, as in the reference: drawn first at «الحجم التقريبي» (em enH mm) on a coarse 2.2 px/mm canvas,
+    // Its size: drawn first at «الحجم التقريبي» (em enH mm) on a coarse 2.2 px/mm canvas,
     // then at em hh so that its width is «أكبر عرض» of the Arabic's: hh = enH · Arabic width · enMax / that
     // first width; never taller than 0.87 of the Arabic (then 0.85). It is finally drawn at 8 px/mm.
     const enAt = (h, k, join) => {
@@ -472,7 +472,7 @@ export const bilingual = {
       }
       ({ it: E, F: E1 } = enAt(hh, 8, true)); eb = inkBox(E1);
     }
-    // as in the reference, only the Arabic is slanted and turned: the English stays upright, standing on the ground
+    // only the Arabic is slanted and turned: the English stays upright, standing on the ground
     const ey = (E ? (aFloor ?? ab.y0) + eb.h / 2 : 0) + p.enY;
     // the steadiest way it rests (on a bottom edge of the outline's convex hull) and how steady: [turn, score]
     const steadiest = (P, maxT = 25 * D2R) => {
@@ -488,7 +488,7 @@ export const bilingual = {
       }
       return [th, best];
     };
-    // automatic, as in the reference, in three steps (the English standing on the ground):
+    // automatic, in three steps (the English standing on the ground):
     // 1. along the bottom of the Arabic, near 22% of its width left of its middle and covering about a fifth
     //    to a third of the English with the Arabic's letters (both shrunk to 1.5 px/mm to compare);
     // 2. if they don't overlap enough to join (4% of the English's box, at most 60 mm²), the nearest place
@@ -504,7 +504,7 @@ export const bilingual = {
         for (let r = 0; r < GE.H; r++) { const ra = GA.H - GE.H + r; if (ra < 0 || ra >= GA.H) continue;
           for (let c = 0; c < GE.W; c++) { const ca = o + c; if (ca >= 0 && ca < GA.W && GE.m[r * GE.W + c] && GA.m[ra * GA.W + ca]) n++; } }
         return n; };
-      // the pieces as the reference reads them: the Arabic and the English as made, each on its own canvas, and
+      // the pieces as read: the Arabic and the English as made, each on its own canvas, and
       // made small by the browser (a name drawn in parts, or a picture, is read at 8 px/mm, between our pixels)
       const fine = (F, kf = 8) => { const { W: FW, H: FH, k, ox, oy } = F.g, fb = fieldBox(F), x0 = fb.x0 - 1 / k, y0 = fb.y0 - 1 / k;
         const W = Math.ceil((fb.x1 - fb.x0 + 2 / k) * kf), H = Math.ceil((fb.y1 - fb.y0 + 2 / k) * kf), f = new Float32Array(W * H);
@@ -514,10 +514,10 @@ export const bilingual = {
             f[r * W + i] = (at(i0, r0) * (1 - tx) + at(i0 + 1, r0) * tx) * (1 - ty) + (at(i0, r0 + 1) * (1 - tx) + at(i0 + 1, r0 + 1) * tx) * ty; } }
         return { g: { W, H, k: kf, ox: x0, oy: y0 }, f }; };
       const PA = aPx || fine(A0), PE = E1.g.k >= 8 ? E1 : fine(E1), P0 = enAt(p.enH, 2.2).F;
-      // sizes as the reference takes them: the width from the first to the last ink pixel (one pixel short),
+      // sizes: the width from the first to the last ink pixel (one pixel short),
       // the height whole
       const dims = F => { const b = inkPx(F); return { w: (b.x1 - b.x0) / F.g.k, h: (b.y1 + 1 - b.y0) / F.g.k }; }, dA = dims(PA), dE = dims(PE), d0 = dims(P0), aw = dA.w, ew = dE.w;
-      // 1. the English drafted at «الحجم التقريبي» (as the reference does) and drawn as wide as «أكبر عرض» of the
+      // 1. the English drafted at «الحجم التقريبي» and drawn as wide as «أكبر عرض» of the
       // Arabic (narrower if that would make it too tall)
       const f1 = Math.min(p.enMax / 100, 0.85 * dA.h * d0.w / (d0.h * dA.w) * 0.98), W0 = Math.round(dA.w * 1.5), H0 = Math.round(dA.h * 1.5);
       const ew1 = Math.max(4, Math.round(f1 * dA.w * 1.5)), eh1 = Math.round(d0.h * (f1 * dA.w / d0.w) * 1.5), dx0 = -0.22 * aw;
@@ -572,7 +572,7 @@ export const bilingual = {
     // a picture: one square grid round everything, so turning it to stand never leaves it
     const Rg = Math.max(Math.hypot(Math.max(-ab.x0, ab.x1), Math.max(-ab.y0, ab.y1)), E ? Math.hypot(Math.abs(ex) + E.bw / 2, Math.abs(ey) + E.bh / 2 + Math.abs(v) * E.bw / 2) : 0) + 4;
     // A name (not turned to stand) is made on its own pixels, as fine and lined up with them, so the piece is the name
-    // as drawn and not a coarser copy of it, as the reference makes the piece from the name's canvas: a copy rounds
+    // as drawn and not a coarser copy of it, the piece made from the name's canvas: a copy rounds
     // the bottom of the letters by a few tenths of a mm, and that tips how the piece comes to rest
     const onPx = A0 && !pic, g = !onPx ? S.grid({ x0: -Rg, y0: -Rg, x1: Rg, y1: Rg }) : (() => {
       const t = p.stand ? 0 : p.arRot * D2R, cs = Math.cos(t), sn = Math.sin(t), X = [], Y = [], k = A0.g.k;
@@ -594,13 +594,13 @@ export const bilingual = {
       return out; };
     // ---- stand at the steadiest angle ----
     let th = p.stand ? 0 : p.arRot * D2R;
-    // as in the reference, a name is not turned to stand: its line stays at the slant asked for (6° for
+    // a name is not turned to stand: its line stays at the slant asked for (6° for
     // «مايل لليسار»); only a picture is turned to rest on its steadiest edge
     if (p.stand && pic) {
       const f0 = fields(0), U = f0.A && f0.E ? S.union(f0.A, f0.E) : f0.A ?? f0.E;
       th = steadiest(pts(U, 2), 4 * D2R)[0];
     }
-    // as in the reference, the width asked for is the width of the name as it stands (turned), and a
+    // the width asked for is the width of the name as it stands (turned), and a
     // narrow tall name stays at most ¾ as tall as that width: one more round at the right scale
     if (A0 && !pic && th && !p._k) {
       const tb = fieldBox(turnField(S, A0, g, th)), f = Math.min(p.arW / (tb.x1 - tb.x0), 0.75 * p.arW / (tb.y1 - tb.y0));
@@ -637,7 +637,7 @@ export const bilingual = {
     if (!Af && !Ef) return [];
     // ---- thickness, and how steadily it stands ----
     const over = Af && Ef ? S.intersect(Ef, Af) : null, enOut = Ef ? (Af ? S.subtract(Ef, Af) : Ef) : null;
-    // as in the reference, the whole English is as deep as the Arabic and stands out «بروز» in front of it; only
+    // the whole English is as deep as the Arabic and stands out «بروز» in front of it; only
     // «بعد انتهاء الأحمر» keeps the letters outside the Arabic at «سماكة الإنجليزي» (they print on the bed)
     const enD = d1 => (Af && p.mode === 'after' ? p.d2 : d1 + p.lift);
     const depthOf = d1 => [[Af && over ? S.subtract(Af, over) : Af, d1], [over, d1 + p.lift], [enOut, enD(d1)]];
@@ -668,7 +668,7 @@ export const bilingual = {
     // ---- parts: the white is joined into the red and printed as one piece ----
     const top = d1 + p.lift, mode = p.mode;
     const red = Af && (over && mode === 'thru' ? S.subtract(Af, over) : Af);
-    // «يكمل بالأحمر للأخير»: as in the reference, the whole English gets a red body as deep as the Arabic,
+    // «يكمل بالأحمر للأخير»: the whole English gets a red body as deep as the Arabic,
     // and only its raised face (the «بروز» in front) is white
     const cap = mode === 'cap' && Af && Ef;
     const white = cap ? S.extrude(Ef, d1, top, 0, SOFT) : Ef && S.merge([
@@ -680,12 +680,12 @@ export const bilingual = {
       redGeo && part('الاسم العربي', 'arabic', p.c1, redGeo),
       white && part('الاسم الإنجليزي', 'english', p.c2, white),
     ].filter(Boolean);
-    // put together (with both names, as the reference): standing on its bottom edge, as it is displayed
+    // put together (with both names): standing on its bottom edge, as it is displayed
     if (!(redGeo && white)) return out;
     const y0 = Math.min(...out.map(x => { x.geometry.computeBoundingBox(); return x.geometry.boundingBox.min.y; }));
     const res = assembled(out, (f, g) => upright(g).translate(0, 0, -y0)), geos = res.assembled.map(x => x.geometry);
-    // as the reference shows it: as it comes to rest on the table, standing exactly on the floor. Its centre of mass
-    // from the parts as the reference makes them: the red d1 deep; the white through the whole depth (thru), or
+    // shown as it comes to rest on the table, standing exactly on the floor. Its centre of mass
+    // from the parts as made: the red d1 deep; the white through the whole depth (thru), or
     // the raised face only (cap: the red there is the Arabic's body), or on the red's face and down to the bed
     const parts = [prismWeight(S, [[cap ? S.union(Af, Ef) : red, 0, d1]]),
       prismWeight(S, mode === 'thru' ? [[Ef, 0, top]] : cap ? [[Ef, d1, top]] : [[over, d1, top], [enOut, 0, Af ? p.d2 : top]])];

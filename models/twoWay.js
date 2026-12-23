@@ -4,7 +4,7 @@ import { SEAM, chk, col, fieldBox, font, part, rng, sel, tab, txt } from './shar
 // «اسم يُقرأ من الجانبين»: each block is the overlap of a letter of the first name and a letter of the second,
 // standing at right angles: from the front-left you read one name, from the front-right the other.
 // Each block is one smooth surface (a distance field meshed whole), not stacked layers. The blocks
-// are spaced so the gap between letters is the same in both views, as in the reference.
+// are spaced so the gap between letters is the same in both views.
 const FILL = '*';                                   // a place the filler shape takes
 const c45 = Math.SQRT1_2;
 
@@ -39,13 +39,13 @@ export const twoWay = {
     const AA = pad(A), BB = pad(B), H = p.H, v = { normal: 0.5, high: 0.38, vhigh: 0.3 }[p.res] ?? 0.38;
     // each letter (or the filler) as a field: its ink exactly H tall from 0, centred on 0 across
     const cache = new Map();
-    // As the reference sizes them: each letter drawn at 420 px, its ink box found on every other pixel and
+    // Each letter drawn at 420 px, its ink box found on every other pixel and
     // given a pixel's margin all round, then scaled so that box is H tall; the box's width is the letter's.
     const glyph = ch => {
       if (cache.has(ch)) return cache.get(ch);
       let f, w;
       if (ch === FILL) {
-        // our own shapes; the heart as wide for its height as the reference's (32.4 for 30)
+        // our own shapes; the heart as wide for its height as 32.4 for 30
         const sxh = p.filler === 'heart' ? 1.05 : 1, g0 = S.grid({ x0: -H, y0: -H, x1: H, y1: H }, 500, 10);
         const draw = (gg, s, x, y) => (p.filler === 'dot' ? S.circle(gg, x, y, s * 0.4) : S.symbol(gg, p.filler, [[x, y]], s, 0, sxh));
         const b = fieldBox(draw(g0, H, 0, 0)), sc = H / (b.y1 - b.y0);

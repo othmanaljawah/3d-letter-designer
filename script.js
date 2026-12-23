@@ -61,7 +61,7 @@ function renderModels() {
   sortFavs();
   filterModels();
 }
-// As in the reference, the favourites come first (each group in its usual order).
+// The favourites come first (each group in its usual order).
 function sortFavs() {
   const rows = [...mods.children].sort((a, b) => a.dataset.i - b.dataset.i);
   mods.append(...rows.filter(r => favs.has(+r.dataset.i)), ...rows.filter(r => !favs.has(+r.dataset.i)));
@@ -728,20 +728,20 @@ if (!THREE) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });   // the stage's gradient shows behind
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  // Drawn as the reference draws its models (three.js r128): every colour used exactly as given, with no
-  // colour conversion on the way in or out, and its lights at their strengths there (×π: r128's units)
+  // Drawn as three.js r128 draws: every colour used exactly as given, with no
+  // colour conversion on the way in or out, and its lights at r128's strengths (×π: r128's units)
   const LIN = THREE.LinearSRGBColorSpace, asGiven = c => (typeof c === 'number' ? new THREE.Color().setHex(c, LIN) : new THREE.Color().setStyle(c, LIN));
   renderer.outputColorSpace = LIN;
   renderer.setClearColor(0x000000, 0);
 
   const scene = new THREE.Scene();
-  // the reference's lights: sky and ground, a key light from the front right, a cool fill from the left,
+  // the lights: sky and ground, a key light from the front right, a cool fill from the left,
   // a soft one from behind, and one from below (for when the camera goes under the bed)
   scene.add(new THREE.HemisphereLight(asGiven(0xffffff), asGiven(0x445566), 0.55 * Math.PI));
   for (const [c, i, x, y, z] of [[0xffffff, 0.78, 80, 200, 160], [0x9fc8d6, 0.35, -120, 80, 60], [0xffffff, 0.25, 0, 60, -160], [0xffffff, 0.8, 40, -200, 60]]) {
     const l = new THREE.DirectionalLight(asGiven(c), i * Math.PI); l.position.set(x, y, z); scene.add(l);
   }
-  // the chosen printer's bed, as the reference draws it: a line every 10 mm, its edge, a faint plate
+  // the chosen printer's bed: a line every 10 mm, its edge, a faint plate
   const bed = new THREE.Group(), grid = new THREE.Group();
   bed.add(grid); scene.add(bed);
   const lines = (v, c) => new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v.map(q => q / UNIT_MM), 3)), new THREE.LineBasicMaterial({ color: asGiven(c) }));
@@ -766,7 +766,7 @@ if (!THREE) {
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.05 / UNIT_MM; shadow.visible = false;
   scene.add(shadow);
 
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);      // the reference's lens
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);      // the lens
   const insetCam = camera.clone();
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -859,7 +859,7 @@ if (!THREE) {
       asm.forEach(x => x.geometry.translate(-c.x, -c.y, 0));
       a.translate(c.negate());
     }
-    physClose();                                // a new build ends the stand test, as in the reference
+    physClose();                                // a new build ends the stand test
     kitParts.forEach(x => x.geometry.dispose()); kitAsm?.forEach(x => x.geometry.dispose());
     for (const G of [kitGroup, asmGroup]) G.children.slice().forEach(o => { G.remove(o); o.material.dispose(); });
     kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg; kitAsm = asm; asmBox = a;
@@ -872,7 +872,7 @@ if (!THREE) {
     if (asm && parts.openAssembled && asmKit !== kit) asmView = true;
     asmKit = kit;
     applyAsm();
-    // framed again for a new model, or (as the reference does) when it grew or shrank past 1.8 times
+    // framed again for a new model, or when it grew or shrank past 1.8 times
     const r = parts.length ? Math.max(...sizeOf(asmGroup.visible ? asmBox : kitBox).toArray()) : 0;
     if (parts.length && (kitFitted !== kit || r > fitR * 1.8 || r < fitR / 1.8)) { kitFitted = kit; fitKit(); }
     else if (asm) aimInset();
@@ -881,7 +881,7 @@ if (!THREE) {
   const kitNow = () => { clearTimeout(kitTimer); kitTimer = 0; kitBuilding = buildKit(); return kitBuilding; };
   kitRebuild = () => { clearTimeout(kitTimer); kitTimer = setTimeout(kitNow, 160); };
   const sizeOf = box => box.getSize(new THREE.Vector3()).multiplyScalar(1 / UNIT_MM);
-  // Framed as the reference frames a model: its middle seen from the front right, 2.3 times its largest
+  // Framed so: its middle seen from the front right, 2.3 times its largest
   // side away (40 mm at least); further on a narrow (phone) screen so it fits across
   const KIT_VIEW = new THREE.Vector3(Math.sin(0.35) * Math.cos(0.85), Math.sin(0.85), Math.cos(0.35) * Math.cos(0.85));
   let fitR = 0;
@@ -1152,7 +1152,7 @@ if (!THREE) {
   printerSel.addEventListener('change', onPrinter);
   makerSel.addEventListener('change', () => { renderPrinters(); onPrinter(); });
 
-  // ⚖ stand test, as the reference's: the model as it stands (put together, when it has that view; else as it is
+  // ⚖ stand test: the model as it stands (put together, when it has that view; else as it is
   // shown), its centre of mass against what it stands on, and how far it tilts each way before it falls. Then it is
   // pushed that far towards each side in turn and let go under gravity (slowed down), and comes back or falls over.
   function standTest() {
@@ -1435,7 +1435,7 @@ if (!THREE) {
       const r = inset.getBoundingClientRect(), s = stage.getBoundingClientRect();
       const x = r.left - s.left, y = s.bottom - r.bottom;
       insetCam.aspect = r.width / r.height;
-      // a model's inset stands still, as the reference's; the first-version letter's turns slowly
+      // a model's inset stands still; the first-version letter's turns slowly
       if (kitOn) insetCam.position.copy(insetTarget).addScaledVector(INSET_VIEW, insetR);
       else { const a = reducedMotion.matches ? 0.6 : time / 3000; insetCam.position.set(Math.sin(a) * insetR + insetTarget.x, insetTarget.y + insetR / 2, Math.cos(a) * insetR + insetTarget.z); }
       insetCam.lookAt(insetTarget);

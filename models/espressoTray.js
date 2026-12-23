@@ -37,7 +37,7 @@ export const espressoTray = {
   ],
   async build(p, S) {
     const rows = Math.ceil(p.cups / p.perRow), per = Math.min(p.perRow, p.cups), d = p.cupD, gp = p.gap;
-    // the size from the cups, as the reference works it out: a cup and a gap each, 28 mm more, and a band for the writing
+    // the size from the cups: a cup and a gap each, 28 mm more, and a band for the writing
     const band = p.text.trim() ? p.tsize + 8 : 0;
     const L = p.auto ? per * (d + gp) + 28 : p.L, W = p.auto ? rows * (d + gp) + 28 + band : p.Wd;
     const g = S.grid({ x0: -L / 2 - 2, y0: -W / 2 - 2, x1: L / 2 + 2, y1: W / 2 + 2 });

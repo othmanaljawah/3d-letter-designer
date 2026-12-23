@@ -57,7 +57,7 @@ function band(S, outer, inner) {
 }
 
 // «ميدالية بأزرار كيبورد»: a keychain case with one keyboard key switch per letter, and a key per letter
-// that clips onto its switch. Measured on the reference: 19 mm between keys, 18 mm keys with a smooth
+// that clips onto its switch. Sizes: 19 mm between keys, 18 mm keys with a smooth
 // curved side, legends raised on their flat tops.
 export const keyName = {
   nameKey: 'name',

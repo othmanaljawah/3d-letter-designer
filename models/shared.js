@@ -70,7 +70,7 @@ export function smoothField(S, a, mm) {
 }
 // Thickens (+) or thins (−) strokes by their direction: upright strokes by `up` mm and slanted ones by
 // `slant` mm on each side (horizontal strokes keep their width). The weights change smoothly with the
-// edge's direction as the reference's do: upright fully below 8°, none past 20°; slanted fully from 28°
+// edge's direction: upright fully below 8°, none past 20°; slanted fully from 28°
 // to 62°, none below 12° or past 78°.
 export function strokeBold(S, a, up, slant) {
   if (!up && !slant) return a;
@@ -96,7 +96,7 @@ export const SYMBOLS = [['none', 'بدون', 'None'], ['heart', 'قلب', 'Heart
   ['butterfly', 'فراشة', 'Butterfly'], ['bow', 'فيونكة', 'Bow'], ['tulip', 'توليب', 'Tulip'], ['plane', 'طائرة', 'Plane'], ['book', 'كتاب', 'Book'],
   ['coffee', 'فنجان قهوة', 'Coffee cup'], ['gamepad', 'يد تحكم', 'Game controller'], ['ball', 'كرة', 'Ball'], ['chat', 'فقاعة رسالة', 'Chat bubble']];
 export const symSel = (k, ar, en, def) => sel(k, ar, en, def, SYMBOLS);
-// The reference's 127 icons for the sign and the clicker (Tabler, filled): [key, Arabic, English]
+// The 127 icons for the sign and the clicker (Tabler, filled): [key, Arabic, English]
 export const TABLER_ICONS = [
   ["t-heart", "قلب", "Heart"], ["t-star", "نجمة", "Star"], ["t-moon", "هلال", "Moon"], ["t-sun", "شمس", "Sun"],
   ["t-crown", "تاج", "Crown"], ["t-diamond", "ألماس", "Diamond"], ["t-flower", "وردة", "Flower"], ["t-leaf", "ورقة شجر", "Leaf"],
@@ -172,9 +172,9 @@ export async function nameTag(S, o) {
   const name = (o.caps ? o.name.toUpperCase() : o.name).trim();
   if (!name) return [];
   await S.loadFont(o.font, name);
-  // o.ref (the classic medallion): the name drawn with a pen at least 0.7 mm wide, half of it outside, as the reference
+  // o.ref (the classic medallion): the name drawn with a pen at least 0.7 mm wide, half of it outside
   const puff = o.style === 'puffy' ? o.puff : 0, grow = o.ref ? Math.max(o.bold, 0.7) / 2 : o.bold + puff;
-  // the size is the font size, as in the reference (the letters' own height is a little less)
+  // the size is the font size (the letters' own height is a little less)
   const N = S.textItem(name, o.font, { k: o.size / 100, spacing: o.spacing });
   const drop = /[\u0600-\u06FF]/.test(name) && name.length > 1 ? o.drop ?? 0 : 0;
   const symS = o.sym && o.sym !== 'none' ? o.size * o.symPct / 100 : 0;
@@ -221,7 +221,7 @@ export async function nameTag(S, o) {
   if (lettersOnly && o.bar) base = S.union(base, sq(S, g, 0, 0, N.w, Math.max(1.4, o.size * 0.12)));
   if (clip) return cablePieces(S, o, g, Tf, base);
   if (rc && o.ref && where !== 'top') {
-    // as the reference: the ring's hole 1.5 mm past the ink's end (its wall 1 mm into the name without a
+    // the ring's hole 1.5 mm past the ink's end (its wall 1 mm into the name without a
     // base), level with the ink's middle, and a line from its centre to the nearest ink holds it on
     const ib = fieldBox(Tf), sd = where === 'right' ? 1 : -1, off = lettersOnly ? R - 1 : hole + 1.5;
     const rx = sd > 0 ? ib.x1 + off : ib.x0 - off, ry = (ib.y0 + ib.y1) / 2;
@@ -294,7 +294,7 @@ export function cablePieces(S, o, g, Tf, outline) {
   const nameF = S.intersect(Tf, S.offset(outline, -0.5)), up = o.style === 'sticker' ? 0.6 : o.relief * (o.style === 'puffy' ? 1.6 : 1);
   const nameG0 = S.extrude(nameF, zt - SEAM, zt + up);
   // laid out for printing: the cap beside the base, slot down on the bed; or lifted over the base to show the fit
-  const [dy, dz] = o.explode ? [0, 12] : [2 * ob.y0 - 4, -(tb + fit)];      // as the reference: 4 mm apart
+  const [dy, dz] = o.explode ? [0, 12] : [2 * ob.y0 - 4, -(tb + fit)];      // 4 mm apart
   return assembled([
     part(o.labels[0], 'base', o.c1, baseG, 'Base'),
     part(o.labels[1], 'cap', o.c1, capG0?.translate(0, dy, dz), 'Cap'),
@@ -308,11 +308,11 @@ export const PIXEL_FONT = Object.fromEntries(('Aehhvhhh Buhhuhhu Cehggghe Duhhhh
   + 'Xhha4ahh Yhhha444 Zv1248gv 0ehjlphe 14c4444e 2eh1248v 3v2421he 426aiv22 5vgu11he 668guhhe 7v124888 8ehhehhe 9ehhf12c '
   + '-000v000 .0000004 !4444404 ?eh12404')
   .split(' ').map(s => [s[0], [...s.slice(1)].map(ch => parseInt(ch, 32))]));
-// Block letters laid out on the reference's measures: a letter is 32 units tall (digits and ! ? 25, standing
+// Block letters laid out on these measures: a letter is 32 units tall (digits and ! ? 25, standing
 // on the same line), each character as many units wide as there (M and W wide, I narrow), a unit H/32 mm
 // tall and `wx` times that wide, and `gap` × 4 units between characters. Our own 5 × 7 designs fill each
 // box, each square grown by `bold` of itself on every side (kept inside the box), so the strokes are
-// as heavy as the reference's stone letters and diagonals join. Returns the cells (x, y, w, h: mm,
+// heavy and diagonals join. Returns the cells (x, y, w, h: mm,
 // y up, the name centred) per character, the runs of its bottom row, and the total width.
 const PIX_W = { A: 20, B: 20, C: 19, D: 20, E: 20, F: 20, G: 20, H: 20, I: 8, J: 20, K: 20, L: 17, M: 28, N: 23, O: 19, P: 19,
   Q: 23, R: 20, S: 20, T: 19, U: 19, V: 19, W: 29, X: 19, Y: 20, Z: 20, 1: 11, 4: 20, '!': 6, '?': 15, ' ': 10, '-': 12, '.': 7 };

@@ -30,7 +30,7 @@ export async function loadFont(key, text = 'Aa اب') {
 }
 
 // ---------- text measured in mm ----------
-// One letter fitted to H mm tall as the reference fits the letters of «حرفان يتوسطهما قلب»: drawn 500 px tall, its ink
+// One letter fitted to H mm tall (as in «حرفان يتوسطهما قلب»): drawn 500 px tall, its ink
 // found by looking at every second pixel, and that box, 2 px longer to the right and below, made H tall. So the
 // ink sits in the box's top-left corner, a few tenths of a mm clear of its bottom (which decides what the piece
 // stands on). draw(c, left, top) puts the box there on a grid's canvas (mm, y up).
@@ -53,8 +53,8 @@ export function letterBox(ch, fontKey, H) {
 const probe = document.createElement('canvas').getContext('2d');
 // spacing: extra space between letters, as a fraction of the font size.
 // `k` (mm per 100 px of font) fixes the scale instead, so separate items can share one size.
-// precise: measured and drawn as canvas text with geometric precision, as the reference draws some of its
-// text (Chrome shapes some fonts narrower that way: Aref Ruqaa's advance is 8% shorter)
+// precise: measured and drawn as canvas text with geometric precision
+// (Chrome shapes some fonts narrower that way: Aref Ruqaa's advance is 8% shorter)
 export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot = 0, spacing = 0, precise = false }) {
   const strong = text.match(/[A-Za-z\u0600-\u06FF]/)?.[0] ?? 'A';
   const dir = /[\u0600-\u06FF]/.test(strong) ? 'rtl' : 'ltr';
@@ -82,7 +82,7 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
     draw(c, cx, cy, pen = 0, boxed = false) {
       c.save();
       c.translate(cx, cy); c.rotate(a); c.scale(k * sx, -k);       // the grid is y-up; text is drawn y-down
-      // with a pen, drawn as the reference draws it: at the exact size (no rounding of small text to whole pixels),
+      // with a pen, drawn at the exact size (no rounding of small text to whole pixels),
       // and in black (the browser smooths light text's edges differently, a pixel wider)
       if (pen || precise) c.textRendering = 'geometricPrecision';
       if (pen) c.fillStyle = '#000';
@@ -93,10 +93,10 @@ export function textItem(text, fontKey, { height, width, k: fixedK, sx = 1, rot 
       c.fillText(text, tx, ty);
       c.restore();
     },
-    // drawn as the reference draws text on its canvas: at its real pixel size (px per mm: kpx), centred as canvas
-    // text centres it at canvas pixel (px, py), with a pen `pen` mm wide; no scaling, so its edges fall as there.
-    // rot turns it about (px, py), anticlockwise as seen. Moved there and turned by the very steps the reference
-    // takes, then drawn at (0, 0): a big font is drawn a few pixels differently when placed by its coordinates
+    // drawn as text on a canvas: at its real pixel size (px per mm: kpx), centred as canvas
+    // text centres it at canvas pixel (px, py), with a pen `pen` mm wide; no scaling, so its edges fall as on the canvas.
+    // rot turns it about (px, py), anticlockwise as seen. Moved there and turned step by step,
+    // then drawn at (0, 0): a big font is drawn a few pixels differently when placed by its coordinates
     drawPx(c, px, py, kpx, pen = 0, s = 1, rot = 0) {
       c.save();
       c.setTransform(1, 0, 0, 1, 0, 0); c.textRendering = 'geometricPrecision'; c.fillStyle = '#000';

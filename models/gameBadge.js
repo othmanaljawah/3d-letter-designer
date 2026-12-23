@@ -39,7 +39,7 @@ export const gameBadge = {
       rng('relief', 'بروز الكتابة (مم)', 'Text relief (mm)', 1.6, 0.8, 3, 0.2)),
     tab('الألوان', 'Colours', col('c1', 'القاعدة', 'Base', '#16161a'), col('c3', 'الاسم', 'Name', '#f4f4f4'), col('c2', 'السطر الثاني', 'Line 2', '#2fb36b'), col('c4', 'النجوم', 'Stars', '#ffc21a')),
   ],
-  // as the reference: the name's capitals are 0.8 of its size and line 2 is 0.62 of it, the rows (stars,
+  // the name's capitals are 0.8 of its size and line 2 is 0.62 of it, the rows (stars,
   // name, line 2) 2.6 mm apart; the tilt slants the letters; the dark base is everything grown by the
   // frame and thickened down and right by the shadow, in one piece, with a round loop by the name
   async build(p, S) {
@@ -55,7 +55,7 @@ export const gameBadge = {
     let y = H / 2, y1 = 0;
     for (const r of rows) { r.y = y - r.h / 2; r.x = r.k === 't1' ? 0 : p.align === 'l' ? -W / 2 + r.w / 2 : p.align === 'r' ? W / 2 - r.w / 2 : 0; if (r.k === 't1') y1 = r.y; y -= r.h + gp; }
     const m = Math.max(W, H) / 2 + od + p.shadow + 14, g = S.grid({ x0: -m, y0: -m, x1: m, y1: m }), tn = Math.tan(p.tilt * Math.PI / 180);
-    // each row slanted about its own centre, as the reference does
+    // each row slanted about its own centre
     const rowsFn = {
       t1: c => t1.draw(c, 0, 0, 0.5), t2: c => t2.draw(c, 0, 0, 0.5),
       st: (c, r) => {

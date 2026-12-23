@@ -4,7 +4,7 @@ import { col, fieldBox, font, letter, part, rng, sel, tab, txt } from './shared.
 // «حرف مفرّغ يعبره اسم»: a hollow letter outline with a name across the middle, one flat piece: the name
 // lies on a dark base joined to the letter's rim, and only its coloured face stands out on top.
 
-// Our own wide block M (the reference's default M is drawn too, not taken from a font): as wide as 1.2 × its
+// Our own wide block M (the default M is drawn too, not taken from a font): as wide as 1.2 × its
 // height like there; our proportions: stems 0.27 of the width, the top notch a point at 0.6 of the height, the
 // middle V a point 0.22 above the foot, the stems' inner sides 0.5 high. Points in units of the height, centred.
 function blockM(c, H) {

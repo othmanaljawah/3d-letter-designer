@@ -53,7 +53,7 @@ export const carPlate = {
     tab('الدولة والأرقام', 'Country & numbers',
       { ...sel('country', 'الدولة', 'Country', 'sa', [['sa', 'السعودية', 'Saudi Arabia'], ['us', 'أمريكية', 'United States'],
         ['sport', 'سعودية رياضية (أرقام وحروف لاتينية كبيرة)', 'Saudi sport (large Latin digits and letters)'], ['qa', 'قطر', 'Qatar'], ['kw', 'الكويت', 'Kuwait'], ['ae', 'الإمارات', 'UAE']]),
-        // choosing a country sets its numbers and colours, as the reference does
+        // choosing a country sets its numbers and colours
         presets: COUNTRY_PRESETS },
       txt('num', 'الأرقام', 'Numbers', '1234', 7),
       { ...sel('lmode', 'أكتب حروف اللوحة بـ', 'Type the plate letters in', 'ar', [['ar', 'العربي (والإنجليزي يطلع تلقائياً)', 'Arabic (the Latin twins are added)'],
@@ -115,10 +115,10 @@ export const carPlate = {
   ],
   async build(p, S) {
     const sa = p.country === 'sa', sport = p.country === 'sport', num = toLatinDigits(p.num), H = p.W * p.hp / 100;
-    // the Saudi plate thickens its characters by half the setting, as the reference does with its plate letters
+    // the Saudi plate thickens its characters by half the setting
     const bold = sa ? p.bold * 0.5 : p.bold;
-    // as in the reference, the width is that of the numbers and letters; the Saudi strip is added beside them
-    // as in the reference, a Saudi plate with four digits grows by a third of its digits' room, so they keep their size
+    // the width is that of the numbers and letters; the Saudi strip is added beside them
+    // a Saudi plate with four digits grows by a third of its digits' room, so they keep their size
     const fi = p.fi, thinL = Math.max(0.6, p.fl * 0.5), m = fi + p.fl + 1.2 + (p.double ? 0.8 + thinL : 0), UU0 = p.W - (fi + p.fl) - m;
     const PEX = sa && p.stripPos !== 'middle' && num.length >= 4 ? UU0 * 0.86 * 4 / 7 / 3 : 0, W = p.W + PEX;
     const free = sa && p.lmode === 'free';
@@ -166,7 +166,7 @@ export const carPlate = {
       } else {
         ar = [...p.saLetters.replace(/\s/g, '')].map(ch => SA_ALIASES[ch] ?? ch).filter(ch => SA_LETTERS[ch]).slice(0, 3); la = ar.map(ch => SA_LETTERS[ch]);
       }
-      // the reference's layout: the digits take 4/7 of the room beside the strip, the letters the rest; every
+      // the layout: the digits take 4/7 of the room beside the strip, the letters the rest; every
       // digit and letter has its own column, the Arabic one over its Latin one, all of a row one height
       const mid = p.stripPos === 'middle', Hi = yt - yb, fe = W / 2 - fi - p.fl, UU = mid ? xr - xl : fe - xl;
       const sw = PEX ? UU0 * 0.14 : UU * (mid ? 0.12 : 0.14), R = UU - sw, dw = PEX ? UU0 * 0.86 * 4 / 7 * 4 / 3 : R * 4 / 7, lw = R - dw;
@@ -182,7 +182,7 @@ export const carPlate = {
         if (p.adig === 'font') one(inkD, toArabicDigits(d), p.arabic, x, rows[0], HD * 0.72, cwD * 0.92);
         else inkD.push(c => strokeDigit(c, d, x, rows[0], HD * 0.87 - 2 * gD, HD * 0.15));
       });
-      // Arabic letters share one size (an alef 0.74 of the row's letter height, as the reference's are) and one
+      // Arabic letters share one size (an alef 0.74 of the row's letter height) and one
       // baseline, the row's ink centred on the row
       const arabicRow = (chars, xs, h, w) => {
         const alef = S.textItem('ا', p.arabic, { height: h * 0.74 - 2 * gL });
@@ -274,7 +274,7 @@ export const carPlate = {
     const mr = Math.max(1.5, Math.min(2.5, H * 0.06));
     const mount = p.mount ? S.draw(g, c => [-1, 1].forEach(sx => { c.beginPath(); c.arc(sx * (xr - xl) * 0.3, 0, mr, 0, Math.PI * 2); c.fill(); })) : null;
     const cutAll = holeF && mount ? S.union(holeF, mount) : holeF ?? mount;
-    // a strip in the plate's own colour is no separate piece (the reference's default Saudi strip)
+    // a strip in the plate's own colour is no separate piece (the default Saudi strip)
     const stripF = strips.length && p.c3.toLowerCase() !== p.c1.toLowerCase() ? S.draw(g, c => strips.forEach(([x, y, w, h]) => c.fillRect(x, y, w, h))) : null;
     let stripText = drawAll(stripInk);
     if (stripText && p.bold) stripText = S.intersect(S.offset(stripText, p.bold * 0.6), S.offset(stripF, -0.4));

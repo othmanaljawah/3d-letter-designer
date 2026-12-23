@@ -120,7 +120,7 @@ function edgedStack(S, at, z0, z1, bot, top, breaks = [], foot = 0) {
 }
 
 const isMode = (...m) => p => m.includes(p.mode);
-// An MX-style switch as the reference fits it (mm): the plate's hole and lip (1.4 thick, its top at height 0),
+// An MX-style switch as it is fitted (mm): the plate's hole and lip (1.4 thick, its top at height 0),
 // the hollow under it for the switch's body, the floor; the button's skirt foot and stem (flared where it
 // meets the slab), the cross socket, the room each switch needs, the face standing PROUD over the walls.
 const HOLE = 13.86, CAV = 15.5, CAV_R = 1.8, LIP = 1.4, CHAMF = 0.53, DEEP = 7.85, FLOOR = 1.6;
@@ -307,7 +307,7 @@ export const clicker = {
     if (shp === 'outline') cap = S.close(S.union(cap, atSw(CLEAR + 2 * TOL + 0.2, CLEAR + 2 * TOL + 0.2, CLEAR_R + TOL + 0.3)), 2);
     const face = S.offset(cap, -(ow ? 0.35 : margin));               // where the design's colours lie
 
-    // ---- heights, from the top of the switch plate (the reference's): the cap's skirt and stems from
+    // ---- heights, from the top of the switch plate: the cap's skirt and stems from
     // STEM_BOT to STEM_TOP, its slab above with the colours set flush in its top `cd` mm; the base from
     // its floor up to PROUD below the button's face
     const slabB = STEM_TOP, imgB = slabB + p.top, slabT = imgB + p.cd, bodyT = slabT - PROUD, bodyB = -(DEEP + FLOOR), Hb = bodyT - bodyB;

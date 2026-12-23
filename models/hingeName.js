@@ -12,7 +12,7 @@ export const hingeName = {
       chk('ring', 'حلقة مفاتيح', 'Keyring loop', true)),
     tab('الألوان', 'Colours', col('c1', 'وجه الحروف', 'Letter faces', '#f4f4f4'), col('c2', 'جسم الحروف', 'Letter bodies', '#d9442b')),
   ],
-  // Sized and spaced as the reference: capitals `h` tall, letters thickened to 4.7 mm stems, the edges of
+  // Sized and spaced: capitals `h` tall, letters thickened to 4.7 mm stems, the edges of
   // neighbours 1.2 mm apart at mid height (0.9 at least anywhere), 10 mm thick with a 1 mm face. The
   // joints are our own print-in-place hinge: a vertical pin on the right letter turns in a fork of the
   // left one (two plates, 0–3.2 and 6.4–9 mm), its own plate between them (3.6–6 mm), 0.4 mm clear all round.

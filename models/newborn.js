@@ -101,7 +101,7 @@ async function bigLetter(S, p, name, nameFont, details) {
   ].filter(Boolean);
 }
 
-// Text sized as the reference sizes it: by its font size, the largest that keeps its advance within
+// Text sized by its font size, the largest that keeps its advance within
 // `w` and its em within `h`; drawn centred as canvas text is.
 const boxFit = (S, t, f, w, h) => {
   if (!t) return null;
@@ -181,7 +181,7 @@ function infoIcon(c, kind, x, y, s) {
   c.restore();
 }
 
-// «لوحة ترحيب بالمولود», standing style, as the reference builds it: the name (its backing closed round it and
+// «لوحة ترحيب بالمولود», standing style: the name (its backing closed round it and
 // shifted, the front name raised on it) standing on a long base whose front carries the birth details:
 // the time under a clock, the date over the length, the weight under two feet. One piece: the base is
 // exactly as deep as the name and the name sinks 0.6 mm into it; two pieces: a tab under the name goes

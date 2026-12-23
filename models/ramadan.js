@@ -5,7 +5,7 @@ import { assembled, chk, col, font, part, rng, sel, tab, txt } from './shared.js
 // one element of an Eid scene (the sky, the crescent, hills, minarets, the mosque, lanterns, clouds, palms, a curtain,
 // and on the last the Eid phrase), so the scene is whole on Eid. Every element touches its slide's frame: it stands on
 // the bottom bar, hangs on a thread from the top bar, or is tied to the frame by a thin bridge. The number tabs rise
-// toward the back so all 30 stay readable. Sizes follow the reference (a 134 × 98 slide, grooves every t + 1.9 mm);
+// toward the back so all 30 stay readable. Sizes: a 134 × 98 slide, grooves every t + 1.9 mm;
 // the drawings are our own.
 const NAMES = [['السماء', 'Sky'], ['سماء الغروب بالنجوم', 'Sunset sky with stars'], ['الهلال الكبير', 'The big crescent'], ['هلال صغير بنجمة', 'Small crescent and star'],
   ['هضاب بعيدة', 'Far mesas'], ['تلال', 'Hills'], ['منارة بعيدة يسار', 'Far minaret, left'], ['منارة بعيدة يمين', 'Far minaret, right'], ['كثبان', 'Dunes'],
@@ -270,7 +270,7 @@ export const ramadan = {
     });
     G.push(S.extrude(front, 0, 3).rotateX(Math.PI / 2));
     const boxGeo = S.merge(G);
-    // ---- print layout, as the reference: two slides to a bed, the second turned half round above the first
+    // ---- print layout: two slides to a bed, the second turned half round above the first
     // so their number tabs sit side by side (the middle pair's moved 22 mm clear), four beds to a row, the box
     // at the left; each slide stays its own object
     const step = W + 60, out = [part('الصندوق (يُطبع واقفاً)', 'box', p.c1, boxGeo.clone().translate(-1.5 * step - Wb - 60, -yBack / 2, 0))];
@@ -283,7 +283,7 @@ export const ramadan = {
       B.translate(i % 6 === 2 ? 22 : 0, aTop + Math.max(tA, tB) + 2 - tB - B.boundingBox.min.y, 0);
       out.push(slide(i, A.translate(gx, gy - aTop, 0)), slide(i + 1, B.translate(gx, gy - aTop, 0)));
     }
-    // after assembly: each slide stands in its groove, the days left on the shelf shown; opens on this view, as the reference
+    // after assembly: each slide stands in its groove, the days left on the shelf shown; opens on this view
     return assembled(out, file => {
       if (file === 'box') return boxGeo.clone();
       const i = +file.slice(4) - 1;

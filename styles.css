@@ -4,7 +4,7 @@
 @font-face { font-family: "Tajawal"; font-weight: 700; font-display: swap; src: url("vendor/fonts/Tajawal-Bold.ttf") format("truetype"); }
 @font-face { font-family: "Tajawal"; font-weight: 800; font-display: swap; src: url("vendor/fonts/Tajawal-ExtraBold.ttf") format("truetype"); }
 
-/* ===== Design tokens (taken from the reference) ===== */
+/* ===== Design tokens ===== */
 :root {
   --bg: #0d1417;
   --panel: #121c1f;
@@ -16,7 +16,7 @@
   --muted: #7f9791;
   --accent: #3bbfa8;
   --accent-ink: #06201b;
-  --accent-dark: #267a6a;   /* darkened from the reference so white text passes 4.5:1 */
+  --accent-dark: #267a6a;   /* dark enough that white text passes 4.5:1 */
 
   --nav-h: 52px;
   --rail-w: 320px;
@@ -529,7 +529,7 @@ dialog.tooldlg:not([open]) { display: none; }
   .tside { border-inline-start: 0; border-top: 1px solid var(--line); }
 }
 
-/* splitter: hand cuts drawn on the model, as in the reference */
+/* splitter: hand cuts drawn on the model */
 .tcutbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .tcuts { display: grid; gap: 6px; margin-top: 8px; }
 .tcut { display: grid; grid-template-columns: auto 74px 1fr auto; gap: 6px; align-items: center; font-size: 13px; }

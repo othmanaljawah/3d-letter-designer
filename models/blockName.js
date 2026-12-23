@@ -20,7 +20,7 @@ export const blockName = {
     tab('الألوان', 'Colours', col('c1', 'الحروف', 'Letters', '#8e8e8e'), col('c2', 'العشب', 'Grass', '#4fa845'), col('c3', 'التراب', 'Dirt', '#8b6a45')),
     PRINT_TAB,
   ],
-  // as the reference: the name lies on its back to print, its front face up, the edges softened in two
+  // the name lies on its back to print, its front face up, the edges softened in two
   // steps and the cracks 0.8 mm deep; a thinner tab under each letter's foot goes into a slot in the
   // base. The base is tan dirt under a green grass layer with small raised squares on it.
   build(p, S) {

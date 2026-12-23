@@ -89,7 +89,7 @@ export const qrPlaque = {
   nameKey: 'title',
   tabs: [
     tab('جاهز للاستخدام', 'Ready to use',
-      // one button per ready-made design, as in the reference: it fills several fields, then adjust them
+      // one button per ready-made design: it fills several fields, then adjust them
       ...[['cafe', 'منيو الكافيه', 'Café menu'], ['restaurant', 'منيو المطعم', 'Restaurant menu'], ['wifi', 'واي فاي', 'Wi-Fi'], ['review', 'تقييم قوقل', 'Map review'], ['whatsapp', 'واتساب', 'WhatsApp'], ['social', 'حسابات التواصل', 'Social accounts'], ['table', 'أرقام الطاولات', 'Table numbers'], ['contact', 'بطاقة اتصال', 'Contact card'], ['location', 'موقع المحل', 'Shop location'], ['property', 'لوحة عقار', 'Property sign'], ['wedding', 'زواج ومناسبات', 'Weddings and events'], ['saudi', 'طابع سعودي', 'Saudi style'], ['wall', 'لوحة جدار', 'Wall plaque'], ['keychain', 'ميدالية', 'Keychain'], ['magnet', 'مغناطيس ثلاجة', 'Fridge magnet'], ['coaster', 'كوستر واي فاي', 'Wi-Fi coaster'], ['pay', 'ادفع هنا', 'Pay here'], ['stamp', 'ختم المقهى', 'Café stamp'], ['bubble', 'فقاعة رسالة', 'Message bubble'], ['capsule', 'بطاقة كبسولة', 'Capsule card']]
         .map(([k, ar, en]) => btn(`qp-${k}`, ar, en, () => ({ ...QR_PRESETS[k] })))),
     tab('المحتوى', 'Content',
@@ -193,7 +193,7 @@ export const qrPlaque = {
         shape(1.5 * m, 0.7 * m);
       }
     });
-    // as the reference, the eyes are a part of their own, so they can take their own colour
+    // the eyes are a part of their own, so they can take their own colour
     let code = mods, eyeF = eyes;
     if (zone) { code = S.subtract(code, S.offset(zone, m * 0.5)); eyeF = S.subtract(eyeF, S.offset(zone, m * 0.5)); }
     // holes in the top strip

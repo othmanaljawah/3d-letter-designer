@@ -4,8 +4,8 @@ import { SEAM, col, fieldBox, font, part, rng, sel, tab, txt } from './shared.js
 // «علبة على شكل حلوى»: a wrapped sweet as an open bowl, in one piece: a hollow body (a rounded square in
 // section) with soft wrinkles, an opening on top with a full-thickness lip, pleats gathering into
 // closed necks, and ruffled wrapper ends that stand on the table. The name is a piece of its own,
-// either set in a recess on the front or a tag with a loop to tie on the neck. Sizes follow the
-// reference; the surface is our own field, meshed whole (no layers, nothing loose).
+// either set in a recess on the front or a tag with a loop to tie on the neck.
+// The surface is our own field, meshed whole (no layers, nothing loose).
 const PD = 1.6, PC = 0.3;                            // the name's recess: depth, clearance round the piece
 const clamp = v => Math.min(1, Math.max(0, v)), smooth = u => { u = clamp(u); return u * u * (3 - 2 * u); };
 
@@ -49,7 +49,7 @@ export const sweetBox = {
     if (text && p.place !== 'none') {
       await S.loadFont(p.font, text);
       const W = side ? Math.min(p.tagW, 2 * Lb - 14) : p.tagW, Hh = side ? Math.min(W * 0.42, a * 1.05) : W * 0.42;
-      // as the reference: the font size is the box's height, or less to keep within its width; a 0.5 mm pen;
+      // the font size is the box's height, or less to keep within its width; a 0.5 mm pen;
       // drawn 0.3 of the height below the middle
       const t1 = S.textItem(text, p.font, { k: 1 }), NT = S.textItem(text, p.font, { k: Math.min(Hh / 100, W / Math.max(t1.adv, 1e-3)) });
       const g = S.grid({ x0: -W / 2 - 14, y0: -Hh - 12, x1: W / 2 + 22, y1: Hh / 2 + 12 }, 1100, 10);
@@ -126,7 +126,7 @@ export const sweetBox = {
     const body = S.merge([shell]);
     out.push(part('الحلاوة', 'body', p.c1, body));
     if (piece) {
-      // the name piece lies flat in front of the sweet, as far off as the reference puts it
+      // the name piece lies flat in front of the sweet, a little way off
       const dy = -(b + piece.Hh * 0.8 + 18);
       for (const g of [piece.plate, piece.letters]) g.translate(0, dy, 0);
       out.push(part(side ? 'قطعة الاسم' : 'ميدالية الاسم', 'tag', p.c3, piece.plate), part('الاسم', 'name', p.c2, piece.letters));

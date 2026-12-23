@@ -47,7 +47,7 @@ export const markers = {
       if (symS) top = S.union(top, S.symbol(g, p.sym, [[sx, 0]], symS));
       top = S.intersect(top, S.offset(head, -(p.frame ? 2.6 : 1.4)));
       if (p.frame) top = S.union(top, S.subtract(S.offset(head, -0.9), S.offset(head, -1.9)));
-      // as the reference: 6 mm apart both ways, the whole bed centred
+      // 6 mm apart both ways, the whole bed centred
       const dx = (i % cols - (cols - 1) / 2) * (W + 6), dy = (rows * (H + L + 6) - 6) / 2 - Math.floor(i / cols) * (H + L + 6) - H / 2;
       bodies.push(S.extrude(S.union(head, stake), 0, T, p.foot)?.translate(dx, dy, 0));
       tops.push(S.extrude(top, T - SEAM, T + p.tH)?.translate(dx, dy, 0));

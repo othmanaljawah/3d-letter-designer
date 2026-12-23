@@ -31,7 +31,7 @@ export const standSign = {
     const it = [fit(S, p.l1, p.font, p.h1, 0, { spacing: p.spacing }), fit(S, p.l2, p.font, p.h2, 0, { spacing: p.spacing })];
     if (!it[0] && !it[1]) return [];
     const ys = stack(it, p.lg), tw = Math.max(...it.map(x => x?.bw ?? 0)), iS = p.isz, icon = p.icon !== 'none';
-    // as in the reference, the icon stands on the writing's bottom line
+    // the icon stands on the writing's bottom line
     const low = Math.min(...it.map((x, i) => (x ? ys[i] - x.bh / 2 : Infinity)));
     const places = !icon ? [] : (p.ipos === 'both' ? [-1, 1] : [p.ipos === 'left' ? -1 : 1]).map(s => [s * (tw / 2 + 3 + iS / 2), low + iS / 2]);
     const xmin = Math.min(-tw / 2, ...places.map(([x]) => x - iS / 2)), xmax = Math.max(tw / 2, ...places.map(([x]) => x + iS / 2));
@@ -39,10 +39,10 @@ export const standSign = {
     const pad = p.bold + p.margin + p.smooth + 3;
     const g = S.grid({ x0: xmin - pad, y0: bot - pad, x1: xmax + pad, y1: top + pad });
     let text = S.draw(g, c => it.forEach((x, i) => x?.draw(c, 0, ys[i])));
-    if (p.bold) text = S.offset(text, p.bold / 2);              // a pen `bold` wide, half of it outside, as the reference
+    if (p.bold) text = S.offset(text, p.bold / 2);              // a pen `bold` wide, half of it outside
     const iconF = icon ? S.subtract(S.symbol(g, p.icon, places, iS), S.offset(text, 0.6)) : null;
     // backing: the letters merged into one piece, with a flat bottom edge to stand on. Every piece reaches
-    // the base through its own bend, so «auto» adds it as the reference does: for two lines set apart, and for
+    // the base through its own bend, so «auto» adds it: for two lines set apart, and for
     // dots (Arabic, i, j), which hold better on it.
     const yb = bot - p.margin - p.bold / 2, ink = iconF ? S.union(text, iconF) : text;
     const none = p.backing === 'none' || (p.backing === 'auto' && !((it[0] && it[1] && p.lg > 0) || /[\u0600-\u06FF]|[ij]/.test(p.l1 + p.l2)));
@@ -52,7 +52,7 @@ export const standSign = {
       back = S.intersect(back, S.draw(g, c => c.fillRect(xmin - pad, yb, xmax - xmin + 2 * pad, top + pad - yb)));
       back = S.subtract(back, ink);                   // the letters and icon go right through it, in their own colours
     }
-    // as in the reference, the writing is bent back round a line 1.6 mm under its bottom edge: the front
+    // the writing is bent back round a line 1.6 mm under its bottom edge: the front
     // leans back by «lean», the back lies at the bend angle
     const lean = Math.min(p.lean, p.bend - 10) * Math.PI / 180, t1 = p.bend * Math.PI / 180;
     const r0 = 1.6, yAx = (none ? bot - p.bold / 2 : yb) - r0;

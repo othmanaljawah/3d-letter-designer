@@ -3,7 +3,7 @@ import { SEAM, assembled, chk, col, font, letter, part, rng, sel, tab, upright }
 
 // «حرف يمشي على قدمين»: a thick letter printed standing, one print: two legs that swing from the first
 // print (hip, knee and ankle hinges printed in place), shoes, arms with hands that rest on the shelf, and
-// a bow. Set on the edge of a shelf, the legs hang down. Sizes follow the reference; the hinges, shoes,
+// a bow. Set on the edge of a shelf, the legs hang down. The hinges, shoes,
 // hands and bows are our own design.
 const FONTS = ['lemonada', 'fredoka', 'lilita', 'titan', 'luckiest', 'bungee', 'bebas', 'anton', 'righteous', 'russo', 'chewy', 'bangers', 'poppins', 'rubik', 'baloo', 'shrikhand', 'lobster2', 'lobster', 'pacifico', 'marker', 'blackops', 'abril', 'playfair', 'cinzel', 'rakkas', 'lalezar', 'cairo', 'changa', 'kufam', 'baloobh', 'marhey', 'ruqaa', 'reemkufi', 'mada'];
 const CLR = 0.4;   // gap round every moving part of a hinge, mm
@@ -277,7 +277,7 @@ export const letterLegs = {
       part('الأحذية', 'shoes', p.c3, S.merge(shoeGeo)),
       part('الفيونكة', 'bow', p.c4, bowGeo),
     ].filter(Boolean);
-    // centred front to back, as the reference lays it on the bed
+    // centred front to back on the bed
     let y0 = Infinity, y1 = -Infinity;
     for (const o of out) { o.geometry.computeBoundingBox(); y0 = Math.min(y0, o.geometry.boundingBox.min.y); y1 = Math.max(y1, o.geometry.boundingBox.max.y); }
     const dyc = -(y0 + y1) / 2;

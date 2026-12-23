@@ -14,7 +14,7 @@ export const grip = {
       chk('recess', 'تجويف خلفي للتركيب (12.4 مم)', 'Recess in the back to fit it (12.4 mm)', true)),
     tab('الألوان', 'Colours', col('c1', 'القرص', 'Disc', '#f4a7c3'), col('c2', 'الحافة', 'Rim', '#d6336c'), col('c3', 'الاسم', 'Name', '#ffffff')),
   ],
-  // As the reference builds it: the flower is eight circles round a middle one (so it is a little wider than
+  // The flower is eight circles round a middle one (so it is a little wider than
   // the diameter), the name as large as 0.7 of the disc allows (two lines when it has a space and more than
   // five letters), grown 0.2 and kept 1.4 inside the rim; the name and its edge are domed in ten steps of a
   // quarter circle; the back has a round recess 12.4 across and 2 deep.

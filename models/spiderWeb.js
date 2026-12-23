@@ -49,7 +49,7 @@ export const spiderWeb = {
       }
       c.stroke();
     });
-    // as the reference: the base is a bar under the web, the web cut level just above it; the bar is red in the
+    // the base is a bar under the web, the web cut level just above it; the bar is red in the
     // web's layer and the base colour above it, deep enough to stand the piece up
     let bar = null;
     if (p.base) {
@@ -59,13 +59,13 @@ export const spiderWeb = {
     }
     let O = null, N = null;
     if (name) {
-      // as the reference: the font size is the most height, or less to keep within the most width; a 0.3 mm
+      // the font size is the most height, or less to keep within the most width; a 0.3 mm
       // pen; the dark layer grown round it and its gaps closed
       const one = S.textItem(name, p.font, { k: 1, spacing: p.sp });
       const it = S.textItem(name, p.font, { k: Math.min(p.maxH / 100, p.maxW / Math.max(one.adv, 1e-3)), spacing: p.sp });
       N = S.draw(g, c => it.draw(c, 0, 0, 0.3, true));
       O = S.close(S.offset(N, p.outline), 2.5);
-      web = S.union(web, O);                         // the red layer runs under the dark one, as the reference
+      web = S.union(web, O);                         // the red layer runs under the dark one
     }
     // laid out centred on the red piece's height
     const rb = fieldBox(web), ctr = (rb.y0 + rb.y1) / 2, top = p.webH + p.dark, mv = gg => gg.translate(0, -ctr, 0);

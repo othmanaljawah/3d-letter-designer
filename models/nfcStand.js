@@ -1,6 +1,6 @@
 import { ALL_FONTS, KIT_IMAGES, PIC_MODES, PRINT_TAB, SEAM, assembled, col, fit, font, img, part, picField, rng, sel, tab, txt } from './shared.js';
 
-// the buttons' icons, in the reference's order: the brand marks (Simple Icons, CC0; Amazon is not among them,
+// the buttons' icons, in order: the brand marks (Simple Icons, CC0; Amazon is not among them,
 // a picture of its logo can be uploaded instead), the plain icons, then a few more of ours and a picture of your own
 const ICONS = [['b-instagram', 'انستقرام', 'Instagram'], ['b-whatsapp', 'واتساب', 'WhatsApp'], ['b-tiktok', 'تيك توك', 'TikTok'], ['b-x', 'X (تويتر)', 'X (Twitter)'],
   ['globe', 'موقع (كرة أرضية)', 'Website (globe)'], ['b-facebook', 'فيسبوك', 'Facebook'], ['b-youtube', 'يوتيوب', 'YouTube'], ['b-messenger', 'ماسنجر', 'Messenger'],
@@ -10,7 +10,7 @@ const ICONS = [['b-instagram', 'انستقرام', 'Instagram'], ['b-whatsapp', 
   ['chat', 'محادثة', 'Chat'], ['camera', 'كاميرا', 'Camera'], ['note', 'نوتة موسيقية', 'Music note'], ['house', 'بيت', 'House'],
   ['sparkle', 'لمعة', 'Sparkle'], ['gem', 'جوهرة', 'Gem'], ['img', 'شعارك (صورة)', 'Your logo (picture)']];
 
-// Measured on the reference (mm): a 170 × 119 base 25 tall, with three round lobes in front holding three
+// Sizes (mm): a 170 × 119 base 25 tall, with three round lobes in front holding three
 // buttons (Ø34.8, 18.5 tall) tilted back 19.4°; a white back plate (126 × 168, 8 thick) and a coloured arch
 // (90 wide, 149 tall, 13 deep) with a Ø62 ring where the phone touches, both standing 4.8 mm into the base;
 // two half discs (Ø75 and Ø50, 5 thick) standing in front. The NFC sticker hides in a pocket 4 mm behind the
@@ -19,7 +19,7 @@ const TILT = 19.4 * Math.PI / 180, BTN_R = 17.4, BTN_H = 18.5, BTN_X = [-57, 0, 
 const TAB = 4.8, LIFT = 25 - TAB, RING = { x: 40, h: 104, ri: 28, ro: 31 };
 const PLATE = { x0: -85, x1: 41, h: 168, y: 53.5, T: 8, tabs: [[-78, -50], [-40, -12]] };
 const ARCH = { x0: -5, x1: 85, h: 149, y: 40.5, T: 13, face: 5, tabs: [[20, 75]] };
-// where the top piece lies in the print layout (as the reference: turned half round, the plate at x 154..280)
+// where the top piece lies in the print layout (turned half round, the plate at x 154..280)
 const TOP_X = 195, TOP_Y = 84;
 const CARDS = [{ r: 37.5, x: -39, y: 15.5 }, { r: 25, x: -19, y: 0 }];
 
@@ -99,7 +99,7 @@ export const nfcStand = {
     // ---- the half discs, each with a 3 mm tab standing in its slot
     const gc = S.grid({ x0: -40, y0: -1, x1: 40, y1: 42 }, 500, 8);
     const card = r => S.extrude(S.draw(gc, c => { c.fillRect(-r, 0, 2 * r, 3); c.beginPath(); c.arc(0, 3, r, 0, Math.PI); c.fill(); }), 0, 5, foot);
-    // ---- the plate and the arch, in the front view: one top piece, as the reference, printed on its back
+    // ---- the plate and the arch, in the front view: one top piece, printed on its back
     // (depth z from the back plane; the plate 8 deep, the arch 13, beside the plate and 5 in front of it)
     const gv = S.grid({ x0: -88, y0: -1, x1: 88, y1: PLATE.h + 2 }, 1100, 6);
     const tabs = (list, c) => { for (const [a, b] of list) c.fillRect(a, 0, b - a, TAB + 0.5); };

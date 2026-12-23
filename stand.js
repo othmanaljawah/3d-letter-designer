@@ -1,5 +1,5 @@
 // ⚖ Stand test: how a model stands on a table, worked out from its meshes (mm, z up, the table at its lowest point)
-// and played as a push and a release under gravity, as the reference's test does.
+// and played as a push and a release under gravity.
 //  - weight and its centre: the closed meshes as a solid of one material (sums over tetrahedra from the origin)
 //  - what it stands on: the points within 0.4 mm of its lowest, and the outline round them (convex hull)
 //  - each push: about the edge of that outline it is pushed over; it falls once its centre of mass passes the edge
@@ -80,7 +80,7 @@ export function analyse(list, need) {
     return { a, b, n, d, F: [cm[0] + d * n[0], cm[1] + d * n[1]] };
   });
   R.inside = edges.every(e => e.d >= 0);
-  // the middle of the footing: its centroid (the reference averages the outline's corner points, which hangs on
+  // the middle of the footing: its centroid (not the average of the outline's corner points, which hangs on
   // how finely its mesh is made there; the tilts above do not depend on it)
   let hx = 0, hy = 0, h2 = 0;
   for (let i = 0; i < H.length; i++) { const a = H[i], b = H[(i + 1) % H.length], c = a[0] * b[1] - b[0] * a[1]; hx += (a[0] + b[0]) * c; hy += (a[1] + b[1]) * c; h2 += c; }

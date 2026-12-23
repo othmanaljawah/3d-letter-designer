@@ -2,14 +2,14 @@ import { PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, font, letter, part
 
 // «اسم فوق حرف»: a big letter that stands up, the name set into a pocket across its face (printed beside it,
 // or in place), and raised decoration on the face: a border that follows the letter, a lattice of whole
-// motifs (or an all-over weave, or a band), a crescent and star, a palm. Laid out as the reference lays it
+// motifs (or an all-over weave, or a band), a crescent and star, a palm. Laid out
 // out: the letter as large as `size` allows, the name first and the decoration round it.
 const INLAY_PATTERNS = [['dm', 'معينات', 'Diamonds'], ['zz', 'متعرّج', 'Zigzag'], ['dt', 'نقاط', 'Dots'], ['ln', 'خطوط', 'Lines'],
   ['sadu', 'سدو سعودي (يغطي الحرف كله)', 'Saudi Sadu (covers the whole letter)'], ['najdi', 'مثلثات نجدية (يغطي الحرف كله)', 'Najdi triangles (cover the whole letter)'],
   ['wv', 'أمواج (يغطي الحرف كله)', 'Waves (cover the whole letter)'], ['dg', 'خطوط مائلة (يغطي الحرف كله)', 'Slanted lines (cover the whole letter)'],
   ['st', 'نجوم', 'Stars'], ['ht', 'قلوب', 'Hearts']];
 const ALL_OVER = ['sadu', 'najdi', 'wv', 'dg'], BANDS = ['zz', 'ln'];
-// the reference's four templates: colours, fonts, crescent and palm (the letter and the name stay)
+// the four templates: colours, fonts, crescent and palm (the letter and the name stay)
 const INLAY_TEMPLATES = [
   ['lux', 'عربي فاخر', 'Arabic luxury', { c1: '#1c1c20', c2: '#d4a843', c3: '#ffffff', lfont: 'rakkas', nfont: 'ruqaa', moon: true, palm: true }],
   ['baby', 'مولود', 'Newborn', { c1: '#5b8fb9', c2: '#f4e3b1', c3: '#ffffff', lfont: 'abril', nfont: 'lalezar', moon: true, palm: false }],
@@ -70,7 +70,7 @@ function allOver(c, kind, x0, x1, y0, y1, u) {
   }
 }
 
-// The name's size, tilt and height on the letter that keep most of it on the letter: the reference's
+// The name's size, tilt and height on the letter that keep most of it on the letter: a
 // search (5 sizes × 5 tilts × 5 heights, each scored by ink on the letter less twice the ink off it).
 const FITS = new Map();
 function autoFit(S, key, L, name, nfont, adv1, bw, bh, yc) {
@@ -205,7 +205,7 @@ export const letterInlay = {
     const brd = 1.5 * ks + rimW, bww = Math.max(p.pline * ks, 0.9), lw = Math.max(p.pline * ks, 1.2);
     const F = less(S.offset(L, -(Math.max(0.8, p.pline * ks * 0.8) + rimW)), NZ);
     const Fin = S.redist(less(S.offset(L, -(brd + bww + 1)), NZ));
-    // drawn as on a page (y down), so motifs and rows run from the letter's top as the reference's do
+    // drawn as on a page (y down), so motifs and rows run from the letter's top
     const flip = by0 + by1, down = fn => S.draw(g, c => { c.translate(0, flip); c.scale(1, -1); c.fillStyle = c.strokeStyle = '#fff'; c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = lw; fn(c); });
     const room = (x, y) => S.sample(Fin, x, flip - y);
     const pick = (tx, ty, r) => {

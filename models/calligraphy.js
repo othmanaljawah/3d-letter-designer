@@ -46,7 +46,7 @@ export const calligraphy = {
       col('c2', 'الكتابة', 'Text', '#f7f3e8'), col('c3', 'الزخرفة', 'Decoration', '#e0b84c'), col('c1', 'اللوحة', 'Plate', '#1b2a41')),
     PRINT_TAB,
   ],
-  // As the reference draws it: the frame lines are the plate's outline drawn smaller (centred on it, `fl`
+  // The frame lines are the plate's outline drawn smaller (centred on it, `fl`
   // wide), the corner ornaments sit 2 mm inside them, the lines of text are each at most their size (as the
   // font size) and as wide as the frame allows, stacked from the middle of the space under the symbol, and
   // the ornaments cut through the text where they meet. With the stand, a tongue under the plate slides into

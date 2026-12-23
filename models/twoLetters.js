@@ -71,7 +71,7 @@ export const twoLetters = {
     // the letters: solid at the back, and at the front a pocket the heart presses into, fit wider all round
     const dep = p.depth, rd = Math.max(0.3, Math.min(p.pocket, dep - 3, p.ht - 0.6));
     const letters = S.merge([S.extrude(Lf, 0, dep - rd), S.extrude(S.subtract(Lf, S.offset(heart, p.fitGap)), dep - rd - SEAM, dep)]);
-    // printed as in the reference: the letters standing on their bottom edge (their depth centred), the heart flat in front of them
+    // printed: the letters standing on their bottom edge (their depth centred), the heart flat in front of them
     upright(letters).translate(0, dep / 2, p.H / 2);
     const heartG = S.extrude(heart, 0, p.ht, p.foot), hb = fieldBox(heart);
     return assembled([

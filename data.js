@@ -148,7 +148,7 @@ export const TEMPLATES = [
 ];
 
 // Build volumes in mm (x × y × z) from the manufacturers' published specs.
-// The same makers, models and volumes the reference offers. Check them against the current spec sheets
+// Check them against the current spec sheets
 // before relying on them commercially.
 export const PRINTERS = [
   { maker: 'Bambu Lab', name: 'Bambu Lab X1 Carbon', bed: [256, 256, 256] },

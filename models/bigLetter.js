@@ -43,7 +43,7 @@ export const bigLetter = {
   ],
   async build(p, S) {
     if (p.style === 'ln') {
-      // as the reference: the letter keychain itself, its letter's pen, strokes, corners, rim and name pen
+      // the letter keychain itself, its letter's pen, strokes, corners, rim and name pen
       // grown with the height (s = H / 48, the keychain's own height), no loop
       const H = Math.max(220, p.H), s = H / 48;
       return keychain.build({ letter: p.letter, lfont: p.lf1, H, sx: p.sx1, lbold: s, rc: s, cs: 0, slant: 0.75 * s, up: -0.35 * s,

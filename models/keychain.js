@@ -33,7 +33,7 @@ export const keychain = {
       rng('hr', 'نصف قطر الثقب (مم)', 'Hole radius (mm)', 2.2, 1.5, 3.5, 0.1)),
     tab('الألوان', 'Colours', col('c1', 'الحرف', 'Letter', '#8e5bd8'), col('c2', 'خلفية الاسم', 'Name backing', '#f4f1ea'), col('c3', 'الاسم', 'Name', '#1b2a41')),
   ],
-  // As the reference builds it: the letter exactly H tall, thickened by a pen `lbold` wide (half of it
+  // The letter exactly H tall, thickened by a pen `lbold` wide (half of it
   // outside), its upright and slanted sides moved apart, its corners rounded; the name as wide as `nw`% of
   // the letter (by its advance), on a light backing grown round it and closed; heights: the letter `T`
   // with a raised rim along its edge, the backing `sh` higher, the name's colour 0.4 mm on top of it.
@@ -41,7 +41,7 @@ export const keychain = {
   async build(p, S) {
     const name = p.name.trim() || 'Name';
     await Promise.all([S.loadFont(p.lfont, p.letter), S.loadFont(p.nfont, name)]);
-    // Q, as in the reference: an O with a classic slanted tail across its lower right in place of the font's own
+    // Q: an O with a classic slanted tail across its lower right in place of the font's own
     // tail (the fonts whose Q is already like that keep it)
     const QQ = p.letter === 'Q' && !['rakkas', 'cairo', 'lalezar'].includes(p.lfont);
     if (QQ) await S.loadFont(p.lfont, 'O');

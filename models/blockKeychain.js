@@ -18,7 +18,7 @@ export const blockKeychain = {
       rng('relief', 'بروز الحروف (مم)', 'Letter relief (mm)', 2, 0.8, 3, 0.1)),
     tab('الألوان', 'Colours', col('c1', 'الحروف', 'Letters', '#58c23f'), col('c2', 'الإطار', 'Frame', '#16161a')),
   ],
-  // as the reference: the dark base is the letters grown by the frame width (rounded inside), with a
+  // the dark base is the letters grown by the frame width (rounded inside), with a
   // round loop on the left; the letters stand on it and their cracks are half as high
   build(p, S) {
     const { boxes, W } = pixelText(p.name, p.H, p.sx, p.gap);

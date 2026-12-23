@@ -114,8 +114,8 @@ function landscape(S, p, g, card, nm, nameFont, [sx0, sy0, sw, sh]) {
 }
 
 // «حامل عيدية بالاسم»: a card with a slot for the folded money (a tongue at its bottom holds the note), and,
-// raised 1 mm in one colour, a calligraphy panel of «عيد مبارك» and the name under it. Sizes as in the reference;
-// the panel is our own: the words set by a broad pen, with small marks in its empty spaces.
+// raised 1 mm in one colour, a calligraphy panel of «عيد مبارك» and the name under it.
+// The panel: the words set by a broad pen, with small marks in its empty spaces.
 export const eidCard = {
   nameKey: 'name',
   tabs: [
