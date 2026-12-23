@@ -391,7 +391,8 @@ button { cursor: pointer; }
   #physmore span + span, .physpanel.full #physmore span:first-child { display: none; }
   .physpanel.full #physmore span + span { display: inline; }
   .physbar { gap: 4px; margin: 1px 0; font-size: 11px; }
-  .physbar .nm { width: auto; max-width: 96px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .physbar .nm { width: auto; max-width: 55%; line-height: 1.25; }   /* a long name (a corner, the weakest) wraps, never cut */
+  .physbar:nth-of-type(odd):last-of-type { grid-column: 1 / -1; }   /* a fifth push (a corner) gets the whole row */
   .physbar .track { min-width: 28px; height: 7px; }
   .physbar .deg { width: 26px; }
   @media (max-height: 520px) and (min-width: 600px) { .physpanel { width: min(380px, 46%); } }   /* a phone on its side: to one side of the model */

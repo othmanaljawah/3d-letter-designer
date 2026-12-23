@@ -1231,6 +1231,7 @@ if (!THREE) {
     return { status, text: out.textContent, R };
   }
   $('#physclose').addEventListener('click', physClose);
+  document.addEventListener('langchange', () => { if (!$('#physpanel').hidden) standTest(); });   // its words follow the language
   $('#physmore').addEventListener('click', () => physFull(!$('#physpanel').classList.contains('full')));
   $('#stand').addEventListener('click', standTest);
   app.standTest = standTest;
