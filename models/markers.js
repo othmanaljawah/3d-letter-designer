@@ -1,7 +1,7 @@
 import { PRINT_TAB, SEAM, chk, col, fit, font, part, plateSel, rng, stack, symSel, tab, txt } from './shared.js';
 
 
-// «علامات نباتات»: up to 12 stakes with a named head, laid out on the bed.
+// «أوتاد أسماء للزرع»: up to 12 stakes with a named head, laid out on the bed.
 export const markers = {
   tabs: [
     tab('الأسماء', 'Names',

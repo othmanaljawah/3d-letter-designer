@@ -1,44 +1,43 @@
 // ===== Static data: models, colours, templates, printers =====
-// The model list follows the reference site's catalogue (docs/MODEL-CATALOGUE.md), in its order,
-// with generic names where the original used a brand. `kit` says which settings
+// The models in the list (docs/MODEL-CATALOGUE.md), in the order they are shown. `kit` says which settings
 // panel and 3D builder a model uses: 'letterName' is the first, simpler panel in
 // index.html (kept so designs saved with it still open), the others are in
 // kits.js, and null means not built yet.
 export const MODELS = [
   // [Arabic name, English name, version, kit]
   ['ميدالية بأزرار كيبورد', 'Key-button name keychain', '1.0', 'keyName'],
-  ['منظم مكتب بالاسم', 'Name desk organiser', '1.0', 'deskOrganiser'],
-  ['حرف إطار واسم بالوسط', 'Letter frame with a name', '1.0', 'frame'],
+  ['حامل أقلام باسمك', 'Pen holder with your name', '1.0', 'deskOrganiser'],
+  ['حرف مفرّغ يعبره اسم', 'Hollow letter crossed by a name', '1.0', 'frame'],
   ['قرص خلفي للجوال بالاسم', 'Phone grip disc with name', '1.0', 'grip'],
-  ['حرف واسم', 'Letter & name', '2.4', 'letterInlay'],
-  ['لوحة QR', 'QR plaque', '1.0', 'qrPlaque'],
-  ['ميدالية الاسم', 'Name tag keychain', '1.0', 'medallion'],
-  ['لوحة وأشكال', 'Plaque with shapes', '1.0', 'plaque'],
-  ['ميدالية لوحة سيارة', 'Car-plate keychain', '1.0', 'carPlate'],
-  ['علامات نباتات', 'Plant markers', '1.0', 'markers'],
-  ['لوحة خط عربي', 'Arabic calligraphy plaque', '1.0', 'calligraphy'],
-  ['اسم بلغتين', 'Bilingual name', '1.0', 'bilingual'],
-  ['لوحة مواليد', 'Newborn plaque', '1.0', 'newborn'],
-  ['لافتة كتابة واقفة', 'Standing word sign', '1.0', 'standSign'],
-  ['ميدالية حرف واسم', 'Letter & name keychain', '1.0', 'keychain'],
-  ['كليكر بزر كيبورد', 'Key-button clicker', '1.0', 'clicker'],
-  ['اسم على شبكة عنكبوت', 'Name on a spider web', '1.0', 'spiderWeb'],
-  ['حرف كبير مع اسم (22 سم)', 'Big letter with name (22 cm)', '1.0', 'bigLetter'],
-  ['ستاند NFC', 'NFC stand', '1.0', 'nfcStand'],
-  ['حرف برجلين متحركة', 'Letter with moving legs', '1.0', 'letterLegs'],
-  ['زخرفة دائرية بالاسم', 'Round ornament with name', '1.0', 'ornament'],
+  ['اسم فوق حرف', 'Name over a letter', '2.4', 'letterInlay'],
+  ['لوحة رمز مسح', 'Scan-code sign', '1.0', 'qrPlaque'],
+  ['ميدالية اسم بإطار', 'Framed name keychain', '1.0', 'medallion'],
+  ['لوحة اسم مع رسومات', 'Name sign with drawings', '1.0', 'plaque'],
+  ['ميدالية بشكل لوحة مركبة', 'Number-plate keychain', '1.0', 'carPlate'],
+  ['أوتاد أسماء للزرع', 'Garden name stakes', '1.0', 'markers'],
+  ['جدارية بالخط العربي', 'Arabic script wall piece', '1.0', 'calligraphy'],
+  ['اسم عربي وإنجليزي', 'Arabic-and-English name', '1.0', 'bilingual'],
+  ['لوحة ترحيب بالمولود', 'Welcome-baby sign', '1.0', 'newborn'],
+  ['كلمة قائمة على قاعدة', 'Word on a base', '1.0', 'standSign'],
+  ['ميدالية بحرفك واسمك', 'Initial-and-name keychain', '1.0', 'keychain'],
+  ['زر نقّار بالاسم', 'Name fidget clicker', '1.0', 'clicker'],
+  ['اسم في نسيج عنكبوت', 'Name in a cobweb', '1.0', 'spiderWeb'],
+  ['حرف ضخم باسم (22 سم)', 'Giant initial with name (22 cm)', '1.0', 'bigLetter'],
+  ['قاعدة لشريحة NFC', 'NFC tag base', '1.0', 'nfcStand'],
+  ['حرف يمشي على قدمين', 'Walking letter', '1.0', 'letterLegs'],
+  ['زينة مستديرة بالاسم', 'Round name decoration', '1.0', 'ornament'],
   ['اسم بحروف مكعّبة', 'Block-letter name', '1.0', 'blockName'],
-  ['الاسم من جهتين', 'Name readable both ways', '1.0', 'twoWay'],
-  ['صمّم مزهريتك', 'Design your vase', '1.0', 'vase'],
-  ['حرفين وقلب', 'Two letters and a heart', '1.0', 'twoLetters'],
-  ['صينية اسبرسو', 'Espresso tray', '1.0', 'espressoTray'],
+  ['اسم يُقرأ من الجانبين', 'Two-sided name', '1.0', 'twoWay'],
+  ['مزهرية بنقشك', 'Patterned vase', '1.0', 'vase'],
+  ['حرفان يتوسطهما قلب', 'Initials with a heart', '1.0', 'twoLetters'],
+  ['صحن قهوة بالاسم', 'Coffee tray with name', '1.0', 'espressoTray'],
   ['ميدالية بستايل الألعاب', 'Game-style badge keychain', '1.0', 'gameBadge'],
   ['ميدالية بحروف مكعّبة', 'Block-letter keychain', '1.0', 'blockKeychain'],
   ['وسم اسم للشاحن', 'Charger cable name tag', '1.0', 'cableTag'],
-  ['علبة حلاوة', 'Wrapped-sweet box', '1.0', 'sweetBox'],
+  ['علبة على شكل حلوى', 'Candy-shaped box', '1.0', 'sweetBox'],
   ['تقويم رمضان', 'Ramadan countdown calendar', '1.0', 'ramadan'],
-  ['بطاقة العيدية بالاسم', 'Eid gift card with name', '1.0', 'eidCard'],
-  ['ميدالية مفصّلية', 'Articulated name keychain', '1.0', 'hingeName'],
+  ['حامل عيدية بالاسم', 'Eid money holder with name', '1.0', 'eidCard'],
+  ['ميدالية بمفاصل متحركة', 'Jointed name keychain', '1.0', 'hingeName'],
 ];
 export const DEFAULT_MODEL = MODELS.findIndex(m => m[3] === 'letterInlay');
 
@@ -136,7 +135,7 @@ export const LIMITS = { size: [40, 220], depth: [4, 60], thickness: [0.2, 2], na
 export const DEFAULT_DESIGN = {
   letter: 'A', letterFont: 'bold', name: 'اسم تجريبي', nameFont: 'tajawal',
   thickness: 0.6, size: 120, depth: 20, color: '#1b2a41',
-  // a new design starts on «حرف واسم» with its own defaults
+  // a new design starts on «اسم فوق حرف» with its own defaults
   kit: 'letterInlay', params: null,
 };
 

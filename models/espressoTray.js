@@ -1,7 +1,7 @@
 import { KIT_IMAGES, PIC_MODES, PRINT_TAB, SEAM, chk, col, fit, font, img, part, picField, rng, sel, tab, txt } from './shared.js';
 
 
-// «صينية اسبرسو»: a tray with a rim, a shallow seat for each cup, optional writing and logo.
+// «صحن قهوة بالاسم»: a tray with a rim, a shallow seat for each cup, optional writing and logo.
 export const espressoTray = {
   nameKey: 'text',
   tabs: [

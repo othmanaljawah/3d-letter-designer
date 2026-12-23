@@ -30,7 +30,7 @@ export async function loadFont(key, text = 'Aa اب') {
 }
 
 // ---------- text measured in mm ----------
-// One letter fitted to H mm tall as the reference fits the letters of «حرفين وقلب»: drawn 500 px tall, its ink
+// One letter fitted to H mm tall as the reference fits the letters of «حرفان يتوسطهما قلب»: drawn 500 px tall, its ink
 // found by looking at every second pixel, and that box, 2 px longer to the right and below, made H tall. So the
 // ink sits in the box's top-left corner, a few tenths of a mm clear of its bottom (which decides what the piece
 // stands on). draw(c, left, top) puts the box there on a grid's canvas (mm, y up).

@@ -1,7 +1,7 @@
 import { SEAM, chk, col, font, part, rng, tab, txt } from './shared.js';
 
 
-// «ميدالية مفصّلية»: letter tiles joined by hinges that print already assembled (print in place).
+// «ميدالية بمفاصل متحركة»: letter tiles joined by hinges that print already assembled (print in place).
 export const hingeName = {
   nameKey: 'name',
   tabs: [

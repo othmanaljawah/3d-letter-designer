@@ -25,7 +25,7 @@ window.runSuite = async function runSuite() {
   const ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((p, q) => q - p); return (x + .05) / (y + .05); };
   const bgOf = e => { while (e) { const c = getComputedStyle(e).backgroundColor; if (!c.includes('rgba(0, 0, 0, 0)') && c !== 'transparent') return c; e = e.parentElement; } return 'rgb(13,20,23)'; };
 
-  // «حرف واسم» is now a model with its own panel; the first, simpler panel opens only for a design
+  // «اسم فوق حرف» is now a model with its own panel; the first, simpler panel opens only for a design
   // saved with it. The tests of that panel open such a design from «تصاميمي» first.
   const openLegacy = async () => {
     localStorage.setItem('tk.designs', JSON.stringify([{ id: 'legacy', savedAt: Date.now(), design: { letter: 'A', letterFont: 'bold', name: 'اسم تجريبي', nameFont: 'tajawal', thickness: 0.6, size: 120, depth: 20, color: '#1b2a41', kit: 'letterName', params: null } }]));
@@ -49,7 +49,7 @@ window.runSuite = async function runSuite() {
 
   if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
 
-  // DEF: the row of the model the page opens on («حرف واسم»). Every model is built, so none says «قريبًا» (soon).
+  // DEF: the row of the model the page opens on («اسم فوق حرف»). Every model is built, so none says «قريبًا» (soon).
   const DEF = (await import('../data.js')).DEFAULT_MODEL;
   await T('F02', 'Model list: every model is built (none says soon); picking one selects only that one', async () => {
     const def = $$('.mb')[DEF];
@@ -97,7 +97,7 @@ window.runSuite = async function runSuite() {
   });
   await T('F08', 'Search: Arabic spelling variants (ه/ة, أ/ا) match', async () => {
     await type(s, 'لوحه'); const a = $$('.mrow').filter(visible).length;
-    await type(s, 'اسم بلغتين'); const b = $$('.mrow').filter(visible).length;
+    await type(s, 'اسم عربي وانجليزي'); const b = $$('.mrow').filter(visible).length;   // إ typed as ا
     await type(s, 'ميداليه'); const c = $$('.mrow').filter(visible).length;
     return a > 0 && b > 0 && c > 0 || `لوحه=${a} ميداليه=${c}`;
   });
@@ -105,7 +105,7 @@ window.runSuite = async function runSuite() {
     await type(s, ''); return $$('.mrow').filter(visible).length === $$('.mrow').length || 'list not restored';
   });
 
-  if (mobile) { $('#topnav [data-tn=tools]').click(); await wait(50); }
+  if (mobile) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(50); }   // close the sheet
   await openLegacy();
 
   await T('F10', 'Sliders: value readout follows the slider', async () => {
@@ -220,6 +220,16 @@ window.runSuite = async function runSuite() {
   await T('M04', 'Mobile: nav state matches the sheet', async () => {
     const m = $('#topnav [data-tn=models]'); return m.classList.contains('on') === $('#rail').classList.contains('sheet') || 'النماذج highlighted while sheet is closed';
   }, mobile);
+  await T('M06', 'Mobile: الأدوات opens the sheet on the tools list; a second tap closes it; النماذج opens it on the models', async () => {
+    const tn = $('#topnav [data-tn=tools]'), mn = $('#topnav [data-tn=models]'), rail = $('#rail');
+    rail.classList.remove('sheet');
+    tn.click(); await wait(50);
+    const tools = rail.classList.contains('sheet') && visible($('.tlist')) && $$('.tcard').length === 2 && tn.classList.contains('on') && !mn.classList.contains('on');
+    tn.click(); await wait(50); const closed = !rail.classList.contains('sheet') && !tn.classList.contains('on');
+    mn.click(); await wait(50); const models = rail.classList.contains('sheet') && visible($('#mods')) && !visible($('.tlist')) && mn.classList.contains('on');
+    mn.click(); await wait(50);
+    return (tools && closed && models && !rail.classList.contains('sheet')) || `tools ${tools}, closed ${closed}, models ${models}`;
+  }, mobile);
   await T('M05', 'Mobile: bottom bar does not hide the last settings field', () => {
     const last = $$('.sec.on label, .sec.on .tpl, .sec.on .swatches').pop();
     document.scrollingElement.scrollTop = 1e6;
@@ -252,10 +262,10 @@ window.runSuite = async function runSuite() {
     const size = g => { g.computeBoundingBox(); const b = g.boundingBox; return { x: b.max.x - b.min.x, y: b.max.y - b.min.y, z: b.max.z - b.min.z, z0: b.min.z }; };
     return { xml, meshes: meshes.map(m => ({ name: m.name, ...size(m.geometry) })) };
   };
-  await openLegacy();          // (on phones M03 picked «حرف واسم» again)
+  await openLegacy();          // (on phones M03 picked «اسم فوق حرف» again)
   const W = $('#w'), D = $('#d'), nm = $('#nameIn');
   const saved = { w: W.value, d: D.value, n: nm.value, l: letter.value };
-  if (mobile) { $('#topnav [data-tn=tools]').click(); await wait(50); }
+  if (mobile) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(50); }   // close the sheet
 
   await T('X01', 'Download (3MF): 3 coloured parts, sizes match the sliders', async () => {
     const blob = await press('#exp'); if (!blob) return 'no file produced';
@@ -366,10 +376,12 @@ window.runSuite = async function runSuite() {
   // ---------- C: the controls that used to be placeholders ----------
   const toastText = () => $('#toast').textContent;
   await T('D01', 'Desktop: النماذج and الأدوات each give visible feedback', async () => {
+    // الأدوات shows the tools list in the side list (and lights its tab); النماذج brings the models back
     $('#topnav [data-tn=tools]').click(); await wait(30);
-    const toolsOk = $('#fly').classList.contains('flash') && document.activeElement.getAttribute('role') === 'tab';
+    const toolsOk = $('#rail').classList.contains('flash') && visible($('.tlist')) && !visible($('#mods')) && $$('.mtab')[1].classList.contains('on')
+      && document.activeElement.classList.contains('tcard') && $('#topnav [data-tn=tools]').classList.contains('on');
     $('#topnav [data-tn=models]').click(); await wait(30);
-    const modelsOk = $('#rail').classList.contains('flash') && document.activeElement === $('#msearch')
+    const modelsOk = $('#rail').classList.contains('flash') && document.activeElement === $('#msearch') && visible($('#mods')) && !visible($('.tlist'))
       && $('#topnav [data-tn=models]').classList.contains('on') && getComputedStyle($('#rail')).animationName === 'navflash';
     return (toolsOk && modelsOk) || `tools ${toolsOk}, models ${modelsOk}`;
   }, !mobile);
@@ -383,7 +395,7 @@ window.runSuite = async function runSuite() {
   };
   const kitSet = async (k, v) => { const el = $(`[data-kit] [data-k="${k}"]`); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); await kitReady(); };
   const shownTabs = () => $$('#tabs [data-sec]').filter(x => !x.hidden).map(x => x.textContent);
-  await T('C16', 'Picking «ميدالية حرف واسم» shows its own tabs; a slider changes the model; undo works', async () => {
+  await T('C16', 'Picking «ميدالية بحرفك واسمك» shows its own tabs; a slider changes the model; undo works', async () => {
     await pickModel('keychain');
     const tabsOk = shownTabs().join('|') === 'الحرف والاسم|الشكل|الألوان' && !$('#tabs [data-sec=text]').checkVisibility();
     const h0 = $('#dims').textContent;
@@ -512,7 +524,7 @@ window.runSuite = async function runSuite() {
       `tab hidden ${hiddenForLetter}, shown ${shownForPicture}, colours ${colours} (${meshes.map(m => m.name)}), pickers ${pickersOk} recolour ${recol} back ${back}, whole ${whole}, one colour ${oneColour}`;
   });
   await T('C21', 'Newborn big letter: its own controls show, the plate controls hide, and it exports body, face, name and details', async () => {
-    await pickModel($$('.mrow').findIndex(r => /مواليد/.test(r.textContent)));
+    await pickModel('newborn');
     await kitSet('style', 'letter');
     const vis = k => $(`[data-kit] [data-k="${k}"]`)?.closest('label')?.checkVisibility();
     const shown = ['lh', 'stretch', 'lRound', 'nwPct', 'npos', 'tilt', 'ld', 'rim', 'moon', 'cloud'].every(vis);
@@ -524,7 +536,7 @@ window.runSuite = async function runSuite() {
     return (shown && hidden && names === 'جسم الحرف|وجه الحرف|الاسم|البيانات والرسومات') || `shown ${shown}, hidden ${hidden}, parts ${names}`;
   });
   await T('C22', 'Standing sign: a lower bend angle makes the writing thinner from front to back; the automatic backing comes, as in the reference, only for two lines set apart or letters with dots', async () => {
-    await pickModel($$('.mrow').findIndex(r => /لافتة كتابة/.test(r.textContent)));
+    await pickModel('standSign');
     const depth = async () => (await parse3MF(await press('#exp'))).meshes.find(m => m.name === 'الحروف').y;
     const d88 = await depth();
     await kitSet('bend', 30);
@@ -563,7 +575,7 @@ window.runSuite = async function runSuite() {
     return (n2 === n0 + 2 && coloured && moved && n1 === n0 + 1) || `parts ${n0} → ${n2} → ${n1}, colours in file ${coloured}, moved up ${moved}`;
   });
   await T('C24', 'Name keychain: each style shows its own controls and starts from its own values; sticker letters stand above the base; a one-side symbol goes opposite the loop', async () => {
-    await pickModel($$('.mrow').findIndex(r => /ميدالية الاسم/.test(r.textContent)));
+    await pickModel('medallion');
     const vis = k => $(`[data-kit] [data-k="${k}"]`)?.closest('label')?.checkVisibility();
     const classic = vis('font') && !vis('bfont') && vis('sym') && !vis('caps') && !vis('puff');
     await kitSet('style', 'puffy');
@@ -612,7 +624,7 @@ window.runSuite = async function runSuite() {
     return (opts === 9 && t.xml > a.xml * 2 && same && t.ms.length === a.ms.length) || `options ${opts}, file ${a.xml} → ${t.xml}, base ${a.b.x.toFixed(1)}×${a.b.y.toFixed(1)} → ${t.b.x.toFixed(1)}×${t.b.y.toFixed(1)}, parts ${a.ms.length} → ${t.ms.length}`;
   });
   await T('C27', 'Car plate fonts: the original\'s Latin and Arabic font lists, every new font builds; Arabic digits drawn or from the font', async () => {
-    await pickModel($$('.mrow').findIndex(r => /ميدالية لوحة سيارة/.test(r.textContent)));
+    await pickModel('carPlate');
     const opts = k => [...$(`[data-kit] [data-k="${k}"]`).options].map(o => o.value);
     const lat = opts('latin'), ara = opts('arabic'), want = ['barlowc', 'archivo', 'roboto', 'inter', 'cairo', 'kufi', 'kufi4', 'kufi9', 'kufi8', 'plexar', 'almarai', 'reemkufi'];
     const listed = want.every(f => lat.includes(f) || ara.includes(f));
@@ -633,7 +645,7 @@ window.runSuite = async function runSuite() {
     return (listed && defs && !bad.length && drawn !== fromFont && otherOk) || `listed ${listed}, defaults ${defs}, failed ${bad}, drawn ${drawn} vs font ${fromFont}, other list clean ${otherOk}`;
   });
   await T('C28', 'Bilingual name: the original\'s tabs; the standing test reports four tilt angles; automatic thickness, the bottom cuts and the third white-layer mode work', async () => {
-    await pickModel($$('.mrow').findIndex(r => /اسم بلغتين/.test(r.textContent)));
+    await pickModel('bilingual');
     const tabs = shownTabs().join('|');
     const vis = k => !$(`[data-kit] [data-k="${k}"]`).closest('label').hidden;
     const rotHidden = vis('arRot');          // as in the reference, always shown
@@ -668,10 +680,10 @@ window.runSuite = async function runSuite() {
       .filter(c => c.type === 'font' && (!c.opts.every(f => D.FONTS[f]) || !c.opts.includes(c.def))).map(c => `${kit}.${c.k}`));
     const get = async () => (await parse3MF(await press('#exp'))).meshes;
     const vis = k => !$(`[data-kit] [data-k="${k}"]`).closest('label').hidden;
-    await pickModel($$('.mrow').findIndex(r => /لوحة مواليد/.test(r.textContent)));
+    await pickModel('newborn');
     const nb = await get(), body = nb.find(m => m.name === 'جسم الاسم'), face = nb.find(m => m.name === 'الاسم');
     const nbOk = nb.length === 4 && body && face && Math.abs(body.y - 20) < 0.3 && Math.abs(face.y - 2.5) < 0.3 && body.x > face.x + 3;
-    await pickModel($$('.mrow').findIndex(r => /ميدالية حرف واسم/.test(r.textContent)));
+    await pickModel('keychain');
     await kitSet('up', 2); const thick = (await get()).find(m => m.name === 'الحرف');
     await kitSet('up', -2); const thin = (await get()).find(m => m.name === 'الحرف');
     await kitSet('up', -0.35);
@@ -679,14 +691,14 @@ window.runSuite = async function runSuite() {
     const two = await get(), letter2 = two.find(m => m.name === 'الحرف'), back2 = two.find(m => m.name === 'خلفية الاسم');
     await kitSet('pmode', 'one');
     const kcOk = thick.x > thin.x + 2 && gapHidden && gapShown && two.length === 3 && back2.z0 < 0.01 && letter2.z0 < 0.01;
-    await pickModel($$('.mrow').findIndex(r => /حرف كبير مع اسم/.test(r.textContent)));
+    await pickModel('bigLetter');
     const t1 = shownTabs().join('|'); await kitSet('style', 'tr'); const t2 = shownTabs().join('|'); await kitSet('style', 'ln');
     const blOk = t1.includes('الشكل الأول') && !t1.includes('|الشكل|') && t2.includes('|الشكل|') && !t2.includes('الشكل الأول');
     await pickModel(DEF);
     return (!badFonts.length && nbOk && kcOk && blOk) || `fonts ${badFonts.join(',')}; newborn ${nb.length} ${body?.y} ${face?.y} ${body?.x} ${face?.x}; keychain ${thick?.x} vs ${thin?.x} gap ${gapHidden}/${gapShown} two ${two.length}; big letter [${t1}] [${t2}]`;
   });
   await T('C30', 'Clicker as in the reference: an MX switch shown for the fit and the exploded view never reach the file; the fit test prints two small pieces; two switches add a second stem and hole', async () => {
-    await pickModel($$('.mrow').findIndex(r => /كليكر/.test(r.textContent)));
+    await pickModel('clicker');
     const get = async () => (await parse3MF(await press('#exp'))).meshes;
     const a = await get();
     await kitSet('showMX', true); await kitSet('explode', true);
@@ -697,14 +709,14 @@ window.runSuite = async function runSuite() {
     await kitSet('test', true);
     const t = await get(); await kitSet('test', false);
     const testOk = t.length === 2 && t.every(m => /اختبار/.test(m.name) && m.x < 40);
-    await kitSet('mode', 'word'); await kitSet('size', 90);
+    await kitSet('mode', 'word'); await kitSet('word', 'تصاميمي'); await kitSet('size', 90);   // a word long enough for two switches
     await kitSet('nsw', '1'); const one = (await parse3MF(await press('#exp'))).xml.length;
     await kitSet('nsw', '2'); const two = (await parse3MF(await press('#exp'))).xml.length;
-    for (const [k, v] of [['nsw', 'auto'], ['size', 35], ['mode', 'image'], ['olOn', false]]) await kitSet(k, v);
+    for (const [k, v] of [['nsw', 'auto'], ['word', 'اسمك'], ['size', 35], ['mode', 'image'], ['olOn', false]]) await kitSet(k, v);
     await pickModel(DEF);
     return (viewOk && testOk && two > one) || `view ${viewOk} (${a.length} → ${b.length}, button z0 ${btn?.z0}), test ${testOk} (${t.map(m => m.name)}), file ${one} → ${two}`;
   });
-  await T('C31', '«حرف واسم» as in the reference: its seven tabs; a template changes the look and keeps letter and name; bad letters are refused; the name prints beside the letter or seated in its pocket; an empty name leaves the letter; a name list gives one file per name', async () => {
+  await T('C31', '«اسم فوق حرف» as in the reference: its seven tabs; a template changes the look and keeps letter and name; bad letters are refused; the name prints beside the letter or seated in its pocket; an empty name leaves the letter; a name list gives one file per name', async () => {
     await pickModel(DEF);
     const tabsOk = shownTabs().join('|') === 'قوالب جاهزة|النص|الشكل والمقاس|الحفر والتركيب|الزخرفة|الألوان|تحسينات الطباعة';
     const get = async () => (await parse3MF(await press('#exp'))).meshes;

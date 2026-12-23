@@ -2,7 +2,7 @@ import { PRINT_TAB, STYLES, chk, col, font, nameTag, rng, sel, symSel, tab, txt 
 
 const isClassic = p => p.style === 'classic', notClassic = p => p.style !== 'classic';
 
-// «ميدالية الاسم»: a name keychain whose base follows the letters.
+// «ميدالية اسم بإطار»: a name keychain whose base follows the letters.
 export const medallion = {
   nameKey: 'name',
   tabs: [

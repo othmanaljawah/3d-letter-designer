@@ -262,7 +262,7 @@ function convexHull(P) {
   for (const p of q.reverse()) { while (hi.length > 1 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
   return lo.slice(0, -1).concat(hi.slice(0, -1));
 }
-// «اسم بلغتين»: a thick Arabic name with an English script name riding on its left.
+// «اسم عربي وإنجليزي»: a thick Arabic name with an English script name riding on its left.
 export const bilingual = {
   nameKey: 'ar',
   tabs: [

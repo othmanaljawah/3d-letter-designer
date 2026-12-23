@@ -1,7 +1,7 @@
 import { SEAM, assembled, chk, col, font, letter, part, rng, sel, tab, upright } from './shared.js';
 
 
-// «حرف برجلين متحركة»: a thick letter printed standing, one print: two legs that swing from the first
+// «حرف يمشي على قدمين»: a thick letter printed standing, one print: two legs that swing from the first
 // print (hip, knee and ankle hinges printed in place), shoes, arms with hands that rest on the shelf, and
 // a bow. Set on the edge of a shelf, the legs hang down. Sizes follow the reference; the hinges, shoes,
 // hands and bows are our own design.

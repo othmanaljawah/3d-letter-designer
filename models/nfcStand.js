@@ -30,7 +30,7 @@ function plateOutline(c, x0, x1, h0, h1, r) {
 }
 const pill = (c, x0, x1, h0, h1) => { const r = (x1 - x0) / 2; c.beginPath(); c.moveTo(x0, h0); c.lineTo(x1, h0); c.lineTo(x1, h1 - r); c.arc(x0 + r, h1 - r, r, 0, Math.PI); c.closePath(); c.fill(); };
 
-// «ستاند NFC»
+// «قاعدة لشريحة NFC»
 export const nfcStand = {
   nameKey: 'title',
   tabs: [
@@ -41,7 +41,7 @@ export const nfcStand = {
       txt('title', 'أو نص على اللوحة البيضاء (لو ما فيه شعار)', 'Or a line of text on the white plate (when there is no logo)', '', 24),
       font('font', 'الخط', 'Font', 'cairo', ALL_FONTS)),
     tab('دائرة القوس', 'Arch circle',
-      sel('circle', 'داخل دائرة القوس', 'Inside the arch circle', 'none', [['none', 'فاضية مثل التصميم الأصلي', 'Empty, as the original design'], ['img', 'شعار (صورة)', 'A logo (picture)']]),
+      sel('circle', 'داخل دائرة القوس', 'Inside the arch circle', 'none', [['none', 'فاضية', 'Empty'], ['img', 'شعار (صورة)', 'A logo (picture)']]),
       { ...img('logo', 'ارفع الشعار', 'Upload the logo'), when: p => p.circle === 'img' },
       { ...sel('logoMode', 'ما يُطبع من الشعار', 'Which parts of the logo', 'dark', PIC_MODES), when: p => p.circle === 'img' && !!p.logo },
       { ...rng('logoSize', 'حجم الشعار %', 'Logo size %', 100, 30, 160), when: p => p.circle === 'img' }),

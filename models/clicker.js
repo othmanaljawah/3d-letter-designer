@@ -135,7 +135,7 @@ const samplePicture = () => (samplePic ??= (async () => {
   try { const im = new Image(); im.src = url; await im.decode(); return await createImageBitmap(im); } finally { URL.revokeObjectURL(url); }
 })());
 
-// «كليكر بزر كيبورد»: a button cap with your design over a mechanical key switch, in a small housing.
+// «زر نقّار بالاسم»: a button cap with your design over a mechanical key switch, in a small housing.
 export const clicker = {
   nameKey: 'word',
   tabs: [
@@ -144,7 +144,7 @@ export const clicker = {
         presets: { image: { olOn: false }, letter: { olOn: true }, word: { olOn: true }, symbol: { olOn: false } } },
       { ...txt('letter', 'الحرف (حرف أو حرفين)', 'The letter (one or two)', 'K', 2), when: isMode('letter') },
       { ...rng('lh', 'حجم الحرف: الارتفاع (مم) — 0 = تلقائي', 'Letter size: height (mm) — 0 = automatic', 0, 0, 80), when: isMode('letter') },
-      { ...txt('word', 'اكتب الاسم أو الكلمة (حط / عشان تنزل سطر)', 'Type the name or word (/ starts a new line)', 'تخصيص', 16), when: isMode('word') },
+      { ...txt('word', 'اكتب الاسم أو الكلمة (حط / عشان تنزل سطر)', 'Type the name or word (/ starts a new line)', 'اسمك', 16), when: isMode('word') },
       { ...sel('wpiece', 'شكل القطعة', 'Piece shape', 'auto', [['auto', 'تلقائي (حسب الكلمة)', 'Automatic (from the word)'], ['letters', 'على شكل الحروف', 'Following the letters'], ['pill', 'كبسولة أنيقة', 'Neat capsule']]), when: isMode('word') },
       { ...rng('wh', 'حجم الكلمة: ارتفاع الحروف (مم) — 0 = تلقائي', 'Word size: letter height (mm) — 0 = automatic', 0, 0, 60), when: isMode('word') },
       { ...rng('wsp', 'المسافة بين الحروف', 'Letter spacing', 0, -0.05, 0.4, 0.01), when: isMode('word') },

@@ -1,6 +1,6 @@
 # Engineering audit — round 7 (inert controls made to work)
 
-Date: 18 December 2026 · Project: `takhsees3d-copy` (local design copy) · Companion to `UX-AUDIT.md` (§1–§17).
+Date: 18 December 2026 · Project: `3d-letter-designer` · Companion to `UX-AUDIT.md` (§1–§17).
 
 **Evidence labels used below**
 - **EXEC**: done by hand in the built-in browser (Chromium).
@@ -35,8 +35,8 @@ The page had **15 controls that did nothing** except show a "not active yet" mes
 | Client storage (localStorage) | Tested | EXEC: tampered values loaded and checked |
 | Static security review | Done | CODE: HTML sinks, external URLs, storage, CSP/SRI |
 | Backend / API / database / auth | **N/A** | none exist |
-| Hosting, CI/CD, infra config | **N/A** | none in the folder; the original's hosting was not inspected |
-| Load / performance testing | **NOT TESTED** | no target environment; not run against the original site |
+| Hosting, CI/CD, infra config | **N/A** | none in the folder at the time |
+| Load / performance testing | **NOT TESTED** | no target environment |
 | Firefox, Safari, real phones, screen readers | **NOT TESTED** | only Chromium, in the app's built-in browser, was available |
 
 Limits found while testing:
@@ -47,7 +47,7 @@ Limits found while testing:
 
 **Before this round** (baseline):
 ```
-takhsees3d-copy/
+3d-letter-designer/
   index.html        201 lines   markup; controls marked data-todo
   styles.css        371         all styles
   script.js         699         everything: UI, 3D, export wiring, fonts
@@ -124,7 +124,7 @@ Status values: Identified · Under Investigation · Fix Proposed · In Progress 
 | SEC-04 | Info | Two `innerHTML` writes (`i18n.js:320`, `script.js:598`) | **Accepted Risk** | CODE: both write one fixed dictionary string with no variables. User text never reaches them |
 | SEC-05 | Info | Saved data in localStorage can be edited by hand | **Verified** | EXEC: tampered settings and designs (script tags, out-of-range sizes, bad fonts and colours, junk entries) were cleaned, clamped or dropped. No HTML ran and no console errors |
 | SEC-06 | — | Sign-in / accounts | **Blocked** | Needs a decision: an auth provider and a server. The UI does not pretend to sign in |
-| PRD-01 | Medium | Picking a model in the list only highlighted it | **Verified** for all four groups | The list is now the reference site's 33 models (`docs/MODEL-CATALOGUE.md`). The letter-and-name group (0, 3, 5, 14, 17) the flat-plate group (4, 7, 8, 10, 11, 13, 20, 26, 27, 28, 31) the QR plaque and car-plate keychain (6, 9) and group D (1, 2, 12, 15, 16, 18, 19, 21, 22, 23, 24, 25, 29, 30, 32) each show their own tabs and controls and build their own geometry (`kits.js`, `shapes.js`); switching model is undoable and saved with the design. No model says "soon" any more. EXEC: each model opened and looked at, 3MF exported and read back, every part checked closed (0 open edges); QR codes decoded by jsQR from the encoder, from the built parts and from screenshots of the 3D preview; group D: 41 settings built with every part closed, all 15 looked at in the app, pictures picked through the real file input; Ramadan export holds all 30 slices, each two coloured layers (3MF read back: slice objects of two parts, frame colour under slice colour); AUTO C16, C17 (all 32 kit models), C18 (QR panel and encoder fingerprint), C19 (picture control, vase presets). Nothing printed: hinges, pegs, slots and the clicker's switch fit are untested. Controls not built are listed in the catalogue |
+| PRD-01 | Medium | Picking a model in the list only highlighted it | **Verified** for all four groups | The list now has 33 models (`docs/MODEL-CATALOGUE.md`). The letter-and-name group (0, 3, 5, 14, 17) the flat-plate group (4, 7, 8, 10, 11, 13, 20, 26, 27, 28, 31) the QR plaque and car-plate keychain (6, 9) and group D (1, 2, 12, 15, 16, 18, 19, 21, 22, 23, 24, 25, 29, 30, 32) each show their own tabs and controls and build their own geometry (`kits.js`, `shapes.js`); switching model is undoable and saved with the design. No model says "soon" any more. EXEC: each model opened and looked at, 3MF exported and read back, every part checked closed (0 open edges); QR codes decoded by jsQR from the encoder, from the built parts and from screenshots of the 3D preview; group D: 41 settings built with every part closed, all 15 looked at in the app, pictures picked through the real file input; Ramadan export holds all 30 slices, each two coloured layers (3MF read back: slice objects of two parts, frame colour under slice colour); AUTO C16, C17 (all 32 kit models), C18 (QR panel and encoder fingerprint), C19 (picture control, vase presets). Nothing printed: hinges, pegs, slots and the clicker's switch fit are untested. |
 | PRD-02 | Medium | The «الحفر والتركيب», «الزخرفة» and «الطباعة» tabs have no features. They now say "not available in this version" | **Blocked** | Needs product scope |
 | DATA-01 | Low | Printer bed sizes in `data.js` are from my own knowledge, not checked against manufacturer spec sheets | **Identified** | Confirm the 9 sizes before relying on the fit check |
 | ALG-01 | Info | The stand test is a 2D estimate. It uses the outline's centre of mass and contact width, plus a height-to-depth warning. It ignores infill and printed supports | **Accepted Risk** | Explained in the result text. Good for catching obvious cases (و balanced on its tail, very thin ا) |
@@ -145,7 +145,7 @@ Status values: Identified · Under Investigation · Fix Proposed · In Progress 
   - If storage is blocked or full, the app tells the user and doesn't break.
 - **Secrets:** no keys, tokens or credentials are in the code or used by it. No forms send data anywhere.
 - **Third-party code:** all served from this site (SEC-01 to SEC-03). Licences are kept next to the files: three.js MIT, fonts SIL OFL 1.1, helvetiker's own licence.
-- **Not done:** penetration testing, because there is no server to test and the original site was not tested; dependency CVE scan, because no package manifest exists (three@0.160.0 is from late 2023).
+- **Not done:** penetration testing, because there is no server to test; dependency CVE scan, because no package manifest exists (three@0.160.0 is from late 2023).
 
 ## 7. UI/UX notes for the new controls
 

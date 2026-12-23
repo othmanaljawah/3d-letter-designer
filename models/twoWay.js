@@ -1,7 +1,7 @@
 import { SEAM, chk, col, fieldBox, font, part, rng, sel, tab, txt } from './shared.js';
 
 
-// «الاسم من جهتين»: each block is the overlap of a letter of the first name and a letter of the second,
+// «اسم يُقرأ من الجانبين»: each block is the overlap of a letter of the first name and a letter of the second,
 // standing at right angles: from the front-left you read one name, from the front-right the other.
 // Each block is one smooth surface (a distance field meshed whole), not stacked layers. The blocks
 // are spaced so the gap between letters is the same in both views, as in the reference.

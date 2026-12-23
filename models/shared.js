@@ -48,7 +48,7 @@ export const inSlot = (g, slot, y0, T) => upright(g).translate(0, slot.y + T / 2
 export const btn = (k, ar, en, act) => ({ k, type: 'btn', label: [ar, en], act });
 
 // A letter with a name across it, as a flat keychain or tag.
-// Shared by «ميدالية حرف واسم» and the first style of «حرف كبير مع اسم».
+// Shared by «ميدالية بحرفك واسمك» and the first style of «حرف كبير مع اسم».
 // Smooths a shape's curves by blurring its distance field over about `mm` (straight edges stay put).
 export function smoothField(S, a, mm) {
   if (!(mm > 0)) return a;
@@ -167,7 +167,7 @@ export function fieldBox(a) {
   return b;
 }
 // A name on a base that follows the letters, with a keyring loop or a cable clip.
-// Shared by «ميدالية الاسم» and «وسم اسم للشاحن».
+// Shared by «ميدالية اسم بإطار» and «وسم اسم للشاحن».
 export async function nameTag(S, o) {
   const name = (o.caps ? o.name.toUpperCase() : o.name).trim();
   if (!name) return [];

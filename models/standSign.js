@@ -1,6 +1,6 @@
 import { TABLER_ICONS, col, fit, font, part, rng, sel, stack, tab, txt } from './shared.js';
 
-// «لافتة كتابة واقفة»: two lines of words on a backing that stands, leaning back, on a base.
+// «كلمة قائمة على قاعدة»: two lines of words on a backing that stands, leaning back, on a base.
 export const standSign = {
   nameKey: 'l1',
   tabs: [

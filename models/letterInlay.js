@@ -1,6 +1,6 @@
 import { PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, font, letter, part, rng, sel, tab, txt } from './shared.js';
 
-// «حرف واسم»: a big letter that stands up, the name set into a pocket across its face (printed beside it,
+// «اسم فوق حرف»: a big letter that stands up, the name set into a pocket across its face (printed beside it,
 // or in place), and raised decoration on the face: a border that follows the letter, a lattice of whole
 // motifs (or an all-over weave, or a band), a crescent and star, a palm. Laid out as the reference lays it
 // out: the letter as large as `size` allows, the name first and the decoration round it.

@@ -1,6 +1,6 @@
 import { PRINT_TAB, SEAM, assembled, chk, col, fit, font, part, rng, tab, txt, upright } from './shared.js';
 
-// «منظم مكتب بالاسم»: a desk tray with columns whose front is the name: the front plate follows the
+// «حامل أقلام باسمك»: a desk tray with columns whose front is the name: the front plate follows the
 // letters' outline, with a pocket in their shape that the name piece sits in, standing proud of it; the
 // back wall is the name's silhouette. Measured on the reference: floor 2.4 mm, front and back 3 mm.
 export const deskOrganiser = {

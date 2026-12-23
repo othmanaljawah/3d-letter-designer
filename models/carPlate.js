@@ -46,7 +46,7 @@ const COUNTRY_PRESETS = { sa: { ...dark, c3: '#ffffff', num: '1234', latin: 'bar
 const PLATE_SIZES = { saN: { hp: 46 }, saW: { hp: 36 }, saL: { hp: 24 }, us: { hp: 50 } };
 
 
-// «ميدالية لوحة سيارة»: a keychain-size car plate in simplified Gulf or US layouts.
+// «ميدالية بشكل لوحة مركبة»: a keychain-size car plate in simplified Gulf or US layouts.
 export const carPlate = {
   nameKey: 'num',
   tabs: [

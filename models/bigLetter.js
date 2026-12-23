@@ -2,7 +2,7 @@ import { keychain } from './keychain.js';
 import { SEAM, box, chk, col, font, letter, part, rng, sel, tab, tabIf, txt } from './shared.js';
 
 
-// «حرف كبير مع اسم (22 سم)»: a large standing letter with a thick name.
+// «حرف ضخم باسم (22 سم)»: a large standing letter with a thick name.
 export const bigLetter = {
   letterKey: 'letter', nameKey: 'name',
   tabs: [

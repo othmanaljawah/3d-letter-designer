@@ -1,7 +1,7 @@
 import { PRINT_TAB, SEAM, assembled, col, fieldBox, font, part, rng, sel, tab, txt, upright } from './shared.js';
 
 
-// «حرفين وقلب»: two or three thick letters standing up, with a brush-drawn heart pressed into a pocket on their face.
+// «حرفان يتوسطهما قلب»: two or three thick letters standing up, with a brush-drawn heart pressed into a pocket on their face.
 export const twoLetters = {
   nameKey: 'letters',
   tabs: [

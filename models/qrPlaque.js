@@ -84,7 +84,7 @@ const QR_PRESETS = Object.fromEntries(Object.entries({
 const QR_CAPTIONS = { scan: 'امسح الرمز', scanme: 'SCAN ME', menu: 'المنيو', follow: 'تابعنا', wifi: 'Wi-Fi', pay: 'ادفع هنا', rate: 'قيّمنا' };
 const isType = (...t) => p => t.includes(p.type);
 
-// «لوحة QR»: a plate with a scannable QR code, title, caption, logo and optional stand.
+// «لوحة رمز مسح»: a plate with a scannable QR code, title, caption, logo and optional stand.
 export const qrPlaque = {
   nameKey: 'title',
   tabs: [

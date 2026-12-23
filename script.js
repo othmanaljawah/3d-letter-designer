@@ -149,39 +149,47 @@ function setNav(active) {
     b.setAttribute('aria-pressed', on);
   });
 }
+// The side list shows either the models or the tools (its own tabs, made in tools.js); both top-bar
+// buttons switch it. railPick is tools.js's switch, set once that file has loaded.
+let railTab = 'models', railPick = () => {};
+const showRail = which => { railTab = which; railPick(which === 'tools'); };
+document.addEventListener('railtab', e => { railTab = e.detail; if (!MOBILE.matches || rail.classList.contains('sheet')) setNav(railTab); });
+// phones: the list is a sheet over the settings, opened on the models or the tools
 function setSheet(open) {
   rail.classList.toggle('sheet', open);
-  navModels.setAttribute('aria-expanded', open);
-  setNav(open ? 'models' : 'tools');
-  if (open) search.focus({ preventScroll: true });
+  navModels.setAttribute('aria-expanded', open && railTab === 'models');
+  navTools.setAttribute('aria-expanded', open && railTab === 'tools');
+  setNav(open ? railTab : null);
+  if (open && railTab === 'models') search.focus({ preventScroll: true });
 }
 function syncLayout() {
   if (MOBILE.matches) { setSheet(rail.classList.contains('sheet')); }
-  else { rail.classList.remove('sheet'); navModels.removeAttribute('aria-expanded'); setNav('models'); }
+  else { rail.classList.remove('sheet'); navModels.removeAttribute('aria-expanded'); navTools.removeAttribute('aria-expanded'); setNav(railTab); }
 }
 MOBILE.addEventListener('change', syncLayout);
 syncLayout();
 
 // Briefly highlight a panel, so a click on its nav button visibly does something.
 const flash = el => { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
+// a top-bar button shows its list; on phones a second tap on the same one closes the sheet
+const navTo = which => {
+  const again = rail.classList.contains('sheet') && railTab === which;
+  showRail(which);
+  if (MOBILE.matches) { setSheet(!again); return false; }
+  setNav(which); flash(rail); return true;
+};
 navModels.addEventListener('click', () => {
-  if (MOBILE.matches) { setSheet(!rail.classList.contains('sheet')); return; }   // tap again to close
-  // desktop: the list is always visible; highlight it, show the chosen model, focus search
-  setNav('models');
-  flash(rail);
+  if (!navTo('models')) return;
+  // desktop: show the chosen model and focus search
   mods.querySelector('.mb.on')?.scrollIntoView({ block: 'nearest' });
   search.focus({ preventScroll: true });
 });
 navTools.addEventListener('click', () => {
-  if (MOBILE.matches) { setSheet(false); return; }
-  // desktop: the tools panel is always visible; highlight it and move focus into it
-  setNav('tools');
-  flash($('#fly'));
-  const tb = tabsNow();
-  (tb.find(x => x.classList.contains('on')) || tb[0]).focus();
+  if (!navTo('tools')) return;
+  $('#rail .tcard')?.focus();
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && rail.classList.contains('sheet') && !document.querySelector('dialog[open]')) { setSheet(false); navModels.focus(); }
+  if (e.key === 'Escape' && rail.classList.contains('sheet') && !document.querySelector('dialog[open]')) { setSheet(false); (railTab === 'tools' ? navTools : navModels).focus(); }
 });
 
 // ===== Flyout tabs (WAI-ARIA tabs pattern) =====
@@ -254,7 +262,7 @@ let kitRebuild = () => {};          // the 3D branch replaces it
 const fbody = $('.fbody');
 const langIdx = () => (getLang() === 'en' ? 1 : 0);
 const kitControls = kit => KITS[kit].tabs.flatMap(tb => tb.c);
-// the first «حرف واسم» panel has no row in the list any more: it opens only for designs saved with it
+// the first «اسم فوق حرف» panel has no row in the list any more: it opens only for designs saved with it
 const kitName = kit => (kit === 'letterName' ? ['حرف واسم (النسخة الأولى)', 'Letter & name (first version)'][langIdx()] : modelName(MODELS.findIndex(m => m[3] === kit)));
 function kitValueText(c, v) {
   if (c.secret) return v ? '••••' : t('chg.empty');            // e.g. a Wi-Fi password is never shown in the history
@@ -1473,4 +1481,4 @@ onLang();
 
 // ===== Dialogs (settings, my designs, sign-in, name list, new design) =====
 import('./panels.js').then(m => m.initPanels(app)).catch(err => console.error('panels failed', err));
-import('./tools.js').then(m => m.initTools(app)).catch(err => console.error('tools failed', err));
+import('./tools.js').then(m => { railPick = m.initTools(app); railPick(railTab === 'tools'); }).catch(err => console.error('tools failed', err));

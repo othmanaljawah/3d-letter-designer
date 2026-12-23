@@ -1,7 +1,7 @@
 import { SEAM, assembled, chk, col, fieldBox, font, letter, part, rng, sel, smoothField, strokeBold, tab, txt } from './shared.js';
 
 
-// «ميدالية حرف واسم»: a flat letter keychain with a script name on a light backing.
+// «ميدالية بحرفك واسمك»: a flat letter keychain with a script name on a light backing.
 export const keychain = {
   letterKey: 'letter', nameKey: 'name',
   tabs: [

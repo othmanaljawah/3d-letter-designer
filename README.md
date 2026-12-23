@@ -33,7 +33,7 @@ On a push to `main`, after lint and tests pass, `.github/workflows/test.yml` pub
 | `shapes.js` | 2D shape engine for those models: text, plate outlines and symbols drawn in mm, grown, shrunk, combined and rounded, then extruded into closed solids |
 | `panels.js` | The five dialogs (settings, my designs, sign-in notice, name list, new design) |
 | `i18n.js` | Arabic and English text |
-| `data.js` | Models (33, matching the reference catalogue in `docs/MODEL-CATALOGUE.md`), the model fonts, colours, templates, printers, limits |
+| `data.js` | Models (33, listed in `docs/MODEL-CATALOGUE.md`), the model fonts, colours, templates, printers, limits |
 | `store.js` | Settings and saved designs in localStorage, validated on read |
 | `export.js` | 3MF / STL / ZIP writers |
 | `vendor/` | three.js 0.160.0 and the fonts, with their licences |

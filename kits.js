@@ -3,8 +3,7 @@
 // that returns print-ready parts in mm, lying flat (z = 0 is the bed).
 // S is shapes.js, passed in so this file loads without three.js (store.js uses
 // the schemas to validate saved designs).
-// The settings were catalogued from the reference site (docs/MODEL-CATALOGUE.md);
-// labels are our own wording.
+// Labels are our own wording.
 import { LETTER_OK } from './data.js';
 import { letterInlay } from './models/letterInlay.js';
 import { bilingual } from './models/bilingual.js';

@@ -10,7 +10,7 @@ const VASE_PRESETS = {
   candle: { type: 'tealight', profile: 'cylinder', surf: 'soft', ribs: 24, depth: 2, twist: 0, H: 45, Dm: 70 },
 };
 
-// «صمّم مزهريتك»: a turned vase with a pattern on its surface; hollow, or solid for spiral-vase printing.
+// «مزهرية بنقشك»: a turned vase with a pattern on its surface; hollow, or solid for spiral-vase printing.
 export const vase = {
   tabs: [
     tab('النوع والشكل', 'Type & shape',

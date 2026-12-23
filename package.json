@@ -1,5 +1,5 @@
 {
-  "name": "takhsees3d-copy",
+  "name": "3d-letter-designer",
   "private": true,
   "type": "module",
   "description": "Static 3D letter-and-name designer. No build step: open index.html through any static server.",

@@ -4,7 +4,7 @@ const PHRASES = [['basmala', 'بسم الله الرحمن الرحيم'], ['mas
   ['akbar', 'الله أكبر'], ['tahlil', 'لا إله إلا الله'], ['rabbi', 'رب اشرح لي صدري'], ['ilm', 'وقل رب زدني علماً'],
   ['hasbi', 'حسبي الله ونعم الوكيل'], ['fadl', 'هذا من فضل ربي'], ['sabr', 'إن الله مع الصابرين'], ['bayt', 'اللهم بارك لنا في بيتنا']];
 
-// «لوحة خط عربي»: a calligraphy plaque with a frame, ornaments and an optional slot-in stand.
+// «جدارية بالخط العربي»: a calligraphy plaque with a frame, ornaments and an optional slot-in stand.
 export const calligraphy = {
   tabs: [
     tab('النص', 'Text',

@@ -1,7 +1,7 @@
 import { PRINT_TAB, SEAM, chk, col, fit, font, part, plateSel, rng, sel, symSel, tab, txt } from './shared.js';
 
 
-// «لوحة وأشكال»: a plate in one of many shapes with two lines of text and a symbol.
+// «لوحة اسم مع رسومات»: a plate in one of many shapes with two lines of text and a symbol.
 export const plaque = {
   nameKey: 't1',
   tabs: [

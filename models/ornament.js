@@ -1,7 +1,7 @@
 import { SEAM, chk, col, font, part, rng, sel, tab, txt } from './shared.js';
 
 
-// «زخرفة دائرية بالاسم»: a lace mandala in four colours: the base, light lace pieces on it, raised lines
+// «زينة مستديرة بالاسم»: a lace mandala in four colours: the base, light lace pieces on it, raised lines
 // round and through them, and the name raised over all with a clear space round it. Five layouts.
 // Sizes and layers follow the reference; the drawing is our own.
 

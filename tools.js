@@ -1032,9 +1032,12 @@ export function initTools(app) {
     mods.hidden = tools; list.hidden = !tools;
     document.getElementById('mempty').hidden ||= tools;
   };
-  tabM.addEventListener('click', () => pick(false));
-  tabT.addEventListener('click', () => pick(true));
+  // the list's own tabs also light the matching button in the top bar (script.js listens)
+  const say = tools => document.dispatchEvent(new CustomEvent('railtab', { detail: tools ? 'tools' : 'models' }));
+  tabM.addEventListener('click', () => { pick(false); say(false); });
+  tabT.addEventListener('click', () => { pick(true); say(true); });
   pick(false);
+  return pick;
 }
 
 // for the regression tests

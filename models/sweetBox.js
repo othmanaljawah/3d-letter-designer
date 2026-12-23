@@ -1,7 +1,7 @@
 import { SEAM, col, fieldBox, font, part, rng, sel, tab, txt } from './shared.js';
 
 
-// «علبة حلاوة»: a wrapped sweet as an open bowl, in one piece: a hollow body (a rounded square in
+// «علبة على شكل حلوى»: a wrapped sweet as an open bowl, in one piece: a hollow body (a rounded square in
 // section) with soft wrinkles, an opening on top with a full-thickness lip, pleats gathering into
 // closed necks, and ruffled wrapper ends that stand on the table. The name is a piece of its own,
 // either set in a recess on the front or a tag with a loop to tie on the neck. Sizes follow the

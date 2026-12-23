@@ -1,7 +1,7 @@
 import { col, fieldBox, font, letter, part, rng, sel, tab, txt } from './shared.js';
 
 
-// «حرف إطار واسم بالوسط»: a hollow letter outline with a name across the middle, one flat piece: the name
+// «حرف مفرّغ يعبره اسم»: a hollow letter outline with a name across the middle, one flat piece: the name
 // lies on a dark base joined to the letter's rim, and only its coloured face stands out on top.
 
 // Our own wide block M (the reference's default M is drawn too, not taken from a font): as wide as 1.2 × its

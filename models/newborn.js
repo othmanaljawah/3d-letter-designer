@@ -1,6 +1,6 @@
 import { PRINT_TAB, SEAM, assembled, chk, col, fieldBox, fit, font, letter, part, rand, rng, sel, slotStand, sq, stack, tab, txt } from './shared.js';
 
-// «لوحة مواليد», big-letter style: a thick letter with a coloured face inside a rim, the name tilted
+// «لوحة ترحيب بالمولود», big-letter style: a thick letter with a coloured face inside a rim, the name tilted
 // across it (sticking out on its own backing), and the birth details, small drawings, stars,
 // moon and cloud laid out in the free room of the face.
 async function bigLetter(S, p, name, nameFont, details) {
@@ -181,7 +181,7 @@ function infoIcon(c, kind, x, y, s) {
   c.restore();
 }
 
-// «لوحة مواليد», standing style, as the reference builds it: the name (its backing closed round it and
+// «لوحة ترحيب بالمولود», standing style, as the reference builds it: the name (its backing closed round it and
 // shifted, the front name raised on it) standing on a long base whose front carries the birth details:
 // the time under a clock, the date over the length, the weight under two feet. One piece: the base is
 // exactly as deep as the name and the name sinks 0.6 mm into it; two pieces: a tab under the name goes
@@ -238,7 +238,7 @@ async function standingName(S, p, ar, en, details) {
 // A field of the (x, z) plane extruded along y from y0 to y1 (for hinge knuckles and pins).
 const alongY = (S, f, y0, y1) => S.extrude(f, -y1, -y0)?.rotateX(Math.PI / 2);
 
-// «لوحة مواليد»: a baby's names and birth details on a standing plaque.
+// «لوحة ترحيب بالمولود»: a baby's names and birth details on a standing plaque.
 export const newborn = {
   nameKey: 'ar',
   tabs: [

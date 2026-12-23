@@ -45,7 +45,7 @@ Date: 2026-12-17 (round 3 added the print-file download) · Build under test: `i
 | Expert | Key position | Conflict / resolution |
 |---|---|---|
 | UX Research | Letter field that does nothing breaks trust; the empty search result looked like a bug. | — |
-| UI Design | The look matched the reference well; the «اختبار الوقوف» button failed contrast. Darken it slightly rather than recolour it. | Accepted: `#2e8c7a → #267a6a`, visually near-identical. |
+| UI Design | The «اختبار الوقوف» button failed contrast. Darken it slightly rather than recolour it. | Accepted: `#2e8c7a → #267a6a`, visually near-identical. |
 | Usability Testing | The mobile sheet had no close path except picking a model or tapping «الأدوات». | — |
 | Accessibility | Focus invisible; tabs not exposed; canvas unreachable by keyboard. | — |
 | Product Manager | Download/sign-in absent = no product. Do not fake them. | **Conflict with QA**, who wanted buttons disabled. Resolved: keep them enabled and show an honest "not yet available" message, so the prototype still demonstrates the flow. |

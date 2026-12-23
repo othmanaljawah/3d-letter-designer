@@ -1,7 +1,7 @@
 import { PRINT_TAB, SEAM, assembled, chk, col, fieldBox, font, part, rng, tab, txt } from './shared.js';
 
 
-// «اسم على شبكة عنكبوت»: a name with a dark outline on a spider web, standing in a base.
+// «اسم في نسيج عنكبوت»: a name with a dark outline on a spider web, standing in a base.
 export const spiderWeb = {
   nameKey: 'name',
   tabs: [
