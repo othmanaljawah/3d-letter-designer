@@ -811,7 +811,9 @@ if (!THREE) {
     physLayer.position.set(0, 0, 0); physLayer.quaternion.identity();
     physMm.children.slice().forEach(o => { physMm.remove(o); o.geometry.dispose(); o.material.dispose(); });
   }
-  function physClose() { physStop(); $('#physpanel').hidden = true; $('#physout').replaceChildren(); }
+  function physClose() { physStop(); physFull(false); $('#physpanel').hidden = true; $('#physout').replaceChildren(); }
+  // on a phone the panel shows only the verdict, the live line and the pushes; «Details» opens the rest
+  function physFull(on) { $('#physpanel').classList.toggle('full', on); $('#physmore').setAttribute('aria-expanded', String(on)); }
   const insetTarget = new THREE.Vector3(0.6, 1.2, 0);
   let insetR = 8;
   function showKit(on) { physClose(); group.visible = !on; label.visible = !on; kitOn = on; shadow.visible = on; applyAsm(); }
@@ -1166,18 +1168,18 @@ if (!THREE) {
     const sideTxt = s => s.map(k => t('stand.side.' + k)).join(t('stand.side.and')) || '—';
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     panel.hidden = false;
-    const fix = el('p', 'note', t(activeKit === 'bilingual' ? 'stand.fixBi' : 'stand.fix'));
+    const fix = el('p', 'note pextra', t(activeKit === 'bilingual' ? 'stand.fixBi' : 'stand.fix'));
     if (R.point) {
       out.append(el('p', 'note bad', t('stand.point')), fix);
       return { status: 'fall', text: out.textContent };
     }
     const ok = R.inside && R.ok, status = !R.inside ? 'fall' : ok ? 'ok' : 'edge';
     const head = el('p', 'note ' + (ok ? 'good' : 'bad')), b = el('b', null, !R.inside ? t('stand.falls', { s: sideTxt(R.weak.side) }) : ok ? t('stand.stands') : t('stand.push', { s: sideTxt(R.weak.side) }));
-    head.append(b, ' — ' + (R.offL < 1 ? t('stand.mid') : t('stand.off', { s: sideTxt(standSide(R.off[0] / R.offL, R.off[1] / R.offL)), m: R.offL.toFixed(1) }))
-      + t('stand.facts', { h: R.zc.toFixed(0), g: (R.V / 1000 * 1.24).toFixed(0), a: R.area.toFixed(0) }));
+    head.append(b, el('span', 'pextra', ' — ' + (R.offL < 1 ? t('stand.mid') : t('stand.off', { s: sideTxt(standSide(R.off[0] / R.offL, R.off[1] / R.offL)), m: R.offL.toFixed(1) }))
+      + t('stand.facts', { h: R.zc.toFixed(0), g: (R.V / 1000 * 1.24).toFixed(0), a: R.area.toFixed(0) })));
     out.append(head);
     if (R.inside) {
-      out.append(el('p', 'note', t('stand.tilts', { n: need.toFixed(0) })));
+      out.append(el('p', 'note pextra', t('stand.tilts', { n: need.toFixed(0) })));
       for (const q of R.tests) {
         const row = el('div', 'physbar'), bar = el('span', 'track'), fill = el('i');
         fill.style.width = Math.min(100, q.deg / 45 * 100) + '%'; fill.className = q.deg >= need ? 'good' : 'bad'; bar.append(fill);
@@ -1229,6 +1231,7 @@ if (!THREE) {
     return { status, text: out.textContent, R };
   }
   $('#physclose').addEventListener('click', physClose);
+  $('#physmore').addEventListener('click', () => physFull(!$('#physpanel').classList.contains('full')));
   $('#stand').addEventListener('click', standTest);
   app.standTest = standTest;
   app.fitCheck = () => fitCheck(activeKit === 'letterName' ? undefined : kitPlate());

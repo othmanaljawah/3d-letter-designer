@@ -263,7 +263,7 @@ button { cursor: pointer; }
 .physpanel .note { margin: 4px 0; color: var(--text); }
 .physpanel .note.good { color: #3fae6a; }
 .physpanel .note.bad { color: #ff7b6e; }
-#physclose { position: absolute; top: 6px; left: 8px; border: 0; background: transparent; color: #9fb8b2; font-size: 16px; cursor: pointer; }
+#physclose { position: absolute; top: 6px; inset-inline-end: 8px; border: 0; background: transparent; color: #9fb8b2; font-size: 16px; cursor: pointer; }
 .physbar { display: flex; align-items: center; gap: 6px; margin: 2px 0; font-size: 12px; }
 .physbar .nm { width: 96px; }
 .physbar .track { flex: 1; height: 8px; overflow: hidden; border-radius: 4px; background: var(--line-2); }
@@ -271,6 +271,8 @@ button { cursor: pointer; }
 .physbar .track i.good { background: #3fae6a; }
 .physbar .track i.bad { background: #d9534f; }
 .physbar .deg { width: 34px; text-align: end; }
+#physmore { display: none; }   /* phones only */
+#physout > p:first-child { padding-inline-end: 22px; }   /* clear of ✕, in either language */
 
 .inset {
   position: absolute; top: 52px; right: 12px; z-index: 2;
@@ -376,7 +378,23 @@ button { cursor: pointer; }
   .toast { bottom: 76px; }
   .vtools { top: 8px; left: 8px; right: 8px; }
   .vcube, .hint, .inset { display: none; }
-  .physpanel { left: 8px; bottom: 60px; width: calc(100% - 16px); max-height: 34%; padding: 8px 10px 6px; font-size: 12px; line-height: 1.5; }   /* the model stays in sight above it */
+  /* the stand test on a phone: a short strip over the bottom of the stage (the name-list dock is not needed while it runs),
+     the verdict, the live line and the four pushes in two columns; «Details» opens the rest, and the model stays in sight */
+  .physpanel { left: 8px; bottom: 6px; width: calc(100% - 16px); max-height: 48%; padding: 6px 10px 4px; background: rgb(9, 18, 20); font-size: 11.5px; line-height: 1.45; }
+  .physpanel:not(.full) .pextra { display: none; }
+  .physpanel.full { max-height: 72%; }
+  #physout { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+  #physout > p { grid-column: 1 / -1; margin: 2px 0; }
+  #physout > p:first-child { padding-inline-end: 96px; }   /* room for ✕ and «Details» */
+  #physclose { top: 2px; }
+  #physmore { display: block; position: absolute; top: 5px; inset-inline-end: 34px; padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 10px; background: transparent; color: #9fb8b2; font: inherit; font-size: 11px; cursor: pointer; }
+  #physmore span + span, .physpanel.full #physmore span:first-child { display: none; }
+  .physpanel.full #physmore span + span { display: inline; }
+  .physbar { gap: 4px; margin: 1px 0; font-size: 11px; }
+  .physbar .nm { width: auto; max-width: 96px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .physbar .track { min-width: 28px; height: 7px; }
+  .physbar .deg { width: 26px; }
+  @media (max-height: 520px) and (min-width: 600px) { .physpanel { width: min(380px, 46%); } }   /* a phone on its side: to one side of the model */
   .btdock { bottom: 6px; }
 
   .fly { border: 0; }
