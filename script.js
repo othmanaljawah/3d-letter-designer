@@ -400,7 +400,9 @@ fbody.addEventListener('input', e => {
   // a preset sets several controls at once, so the panel is drawn again
   if (c.presets?.[v]) { Object.assign(kitState[activeKit], c.presets[v]); renderKitPanel(tabsNow().findIndex(x => x.classList.contains('on'))); $(`#k-${activeKit}-${c.k}`).focus(); }
   else showWhen();
-  kitRebuild();
+  // a text field is rebuilt once typing pauses, so a slow model doesn't hold up every letter
+  const typed = (el.tagName === 'TEXTAREA' || el.type === 'text') && c.type !== 'letter';
+  kitRebuild(typed ? 500 : 160);
 });
 
 // colour swatches
@@ -879,7 +881,11 @@ if (!THREE) {
     describe();
   }
   const kitNow = () => { clearTimeout(kitTimer); kitTimer = 0; kitBuilding = buildKit(); return kitBuilding; };
-  kitRebuild = () => { clearTimeout(kitTimer); kitTimer = setTimeout(kitNow, 160); };
+  // `ms` after the last change; a longer wait (typing) says at once that the model is coming
+  kitRebuild = (ms = 160) => {
+    clearTimeout(kitTimer); kitTimer = setTimeout(kitNow, ms);
+    if (ms > 160 && dimsOut.textContent !== t('model.building')) dimsOut.textContent = t('model.building');
+  };
   const sizeOf = box => box.getSize(new THREE.Vector3()).multiplyScalar(1 / UNIT_MM);
   // Framed so: its middle seen from the front right, 2.3 times its largest
   // side away (40 mm at least); further on a narrow (phone) screen so it fits across
