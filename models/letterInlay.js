@@ -1,4 +1,4 @@
-import { PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, font, letter, part, rng, sel, tab, txt } from './shared.js';
+import { assembled, btn, chk, col, fieldBox, font, letter, newCanvas, part, PRINT_TAB, rng, SEAM, sel, tab, txt } from './shared.js';
 
 // «اسم فوق حرف»: a big letter that stands up, the name set into a pocket across its face (printed beside it,
 // or in place), and raised decoration on the face: a border that follows the letter, a lattice of whole
@@ -78,7 +78,7 @@ function autoFit(S, key, L, name, nfont, adv1, bw, bh, yc) {
   const { g } = L, kc = 2.7, n = Math.ceil(Math.max(g.W, g.H) / g.k * kc), x0 = g.ox, y0 = g.oy;
   const on = new Uint8Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) on[j * n + i] = S.sample(L, x0 + (i + 0.5) / kc, y0 + (n - j - 0.5) / kc) > 0;
-  const cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const cv = newCanvas(); cv.width = cv.height = n;
   const c = cv.getContext('2d', { willReadFrequently: true });
   let best = null;
   for (const sc of [60, 75, 90, 105, 120]) {

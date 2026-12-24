@@ -253,7 +253,7 @@ window.runSuite = async function runSuite() {
   mo.observe(exp, { attributes: true });
   const press = async sel => {
     const n = caps.length; $(sel).click(); await wait(20);
-    for (let i = 0; i < 200 && (exp.disabled || caps.length === n); i++) { await wait(50); if (!exp.disabled && caps.length === n && i > 10) break; }
+    for (let i = 0; i < 1200 && (exp.disabled || caps.length === n); i++) { await wait(50); if (!exp.disabled && caps.length === n && i > 10) break; }
     return caps.length > n ? caps.at(-1) : null;
   };
   const setVal = async (el, v) => { await type(el, v); await wait(80); };
@@ -363,7 +363,7 @@ window.runSuite = async function runSuite() {
   await setVal(letter, 'A'); await setVal(nm, saved.n);
   await T('X06', 'Double click produces one file', async () => {
     const n = caps.length; exp.click(); exp.click(); await wait(20);
-    for (let i = 0; i < 200 && exp.disabled; i++) await wait(50);
+    for (let i = 0; i < 1200 && exp.disabled; i++) await wait(50);
     await wait(100); return caps.length - n === 1 || `${caps.length - n} files`;
   });
   await T('X07', 'STL and per-colour ZIP are valid', async () => {
@@ -388,7 +388,9 @@ window.runSuite = async function runSuite() {
     return (toolsOk && modelsOk) || `tools ${toolsOk}, models ${modelsOk}`;
   }, !mobile);
   // ---------- Models with their own panel (kits.js) ----------
-  const kitReady = async () => { await wait(250); for (let i = 0; i < 200 && /جارٍ|Preparing/.test($('#dims').textContent); i++) await wait(50); };
+  // up to a minute: a model is built off the page, so the page (and these waits) keep running while it is made,
+  // and on a busy computer a big one takes longer than 10 s; each wait ends as soon as the model is there
+  const kitReady = async () => { await wait(250); for (let i = 0; i < 1200 && /جارٍ|Preparing/.test($('#dims').textContent); i++) await wait(50); };
   // a model is picked by its key (as in data.js), so the order of the list doesn't matter here
   const pickModel = async k => {
     const i = typeof k === 'string' ? (await import('../data.js')).MODELS.findIndex(m => m[3] === k) : k;
@@ -442,7 +444,7 @@ window.runSuite = async function runSuite() {
   await T('C05', '▶ assembled view: only for a model that goes together; it swaps the main view and hides the inset', async () => {
     const b = $('#spin'), ins = $('#inset'), out = [];
     await pickModel('keyName');
-    for (let i = 0; i < 200 && b.hidden; i++) await wait(50);   // its build shows the button
+    for (let i = 0; i < 1200 && b.hidden; i++) await wait(50);   // its build shows the button
     if (b.hidden) out.push('keyName: no button');
     if (b.getAttribute('aria-pressed') === 'true') { b.click(); await wait(50); }   // a model that opens assembled (the organiser) may have left it on
     b.click(); await wait(50);
@@ -852,17 +854,21 @@ window.runSuite = async function runSuite() {
     // software, as these tests draw them, or on a graphics card)
     if (/Linux/.test(navigator.platform)) return true;
     const K = await import('../kits.js'), S = await import('../shapes.js'), bad = [];
-    const pr = CanvasRenderingContext2D.prototype, font = Object.getOwnPropertyDescriptor(pr, 'font'), fill = pr.fillText, stroke = pr.strokeText;
+    // both kinds of canvas (the models draw on an OffscreenCanvas where there is one)
+    const prs = [CanvasRenderingContext2D, globalThis.OffscreenCanvasRenderingContext2D].filter(Boolean).map(C => C.prototype);
+    const orig = prs.map(pr => ({ pr, font: Object.getOwnPropertyDescriptor(pr, 'font'), fill: pr.fillText, stroke: pr.strokeText }));
     // printed: the Arabic's width and height, the English's, and the English's left end from the Arabic's (mm)
     const measure = async (ar, en) => { const P = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S);
       const box = f => { const g = P.find(q => q.file === f).geometry; g.computeBoundingBox(); return g.boundingBox; }, A = box('arabic'), E = box('english');
       return [A.max.x - A.min.x, A.max.y - A.min.y, E.max.x - E.min.x, E.max.y - E.min.y, E.min.x - A.min.x]; };
     for (const [d, ar, en, ref] of [[{ s: 0.996 }, 'نورة', 'Noura', [250.4, 148.9, 138.3, 44.6, 104.4]], [{ dy: 0.37 }, 'أحمد', 'Ahmed', [250.4, 177.1, 138.1, 44.9, 104.5]], [{ dy: 0.37 }, 'سارة', 'Sara', [249.9, 151.3, 130.7, 59.0, 101.9]], [{ dx: 0.31 }, 'جود', 'Joud', [249.5, 99.9, 130.5, 69.6, -27.0]]]) {
-      Object.defineProperty(pr, 'font', { ...font, set(v) { font.set.call(this, String(v).replace(/(\d+(?:\.\d+)?)px/, (_, n) => n * (d.s || 1) + 'px')); } });
-      pr.fillText = function (t, x, y, ...r) { return fill.call(this, t, x + (d.dx || 0), y + (d.dy || 0), ...r); };
-      pr.strokeText = function (t, x, y, ...r) { return stroke.call(this, t, x + (d.dx || 0), y + (d.dy || 0), ...r); };
+      for (const { pr, font, fill, stroke } of orig) {
+        Object.defineProperty(pr, 'font', { ...font, set(v) { font.set.call(this, String(v).replace(/(\d+(?:\.\d+)?)px/, (_, n) => n * (d.s || 1) + 'px')); } });
+        pr.fillText = function (t, x, y, ...r) { return fill.call(this, t, x + (d.dx || 0), y + (d.dy || 0), ...r); };
+        pr.strokeText = function (t, x, y, ...r) { return stroke.call(this, t, x + (d.dx || 0), y + (d.dy || 0), ...r); };
+      }
       let got;
-      try { got = await measure(ar, en); } finally { Object.defineProperty(pr, 'font', font); pr.fillText = fill; pr.strokeText = stroke; }
+      try { got = await measure(ar, en); } finally { for (const { pr, font, fill, stroke } of orig) { Object.defineProperty(pr, 'font', font); pr.fillText = fill; pr.strokeText = stroke; } }
       if (!got.every((x, i) => Math.abs(x - ref[i]) <= 0.5)) bad.push(`${en} ${JSON.stringify(d)}: ${got.map(x => x.toFixed(1)).join(', ')} (ref ${ref.join(', ')})`);
     }
     return !bad.length || bad.join('; ');

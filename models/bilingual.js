@@ -1,5 +1,5 @@
-import { Matrix4, Vector3 } from 'three';
-import { KIT_FOUND, KIT_IMAGES, PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, font, img, part, rng, sel, tab, txt, upright } from './shared.js';
+import { Matrix4, Vector3 } from '../vendor/three/build/three.module.js';
+import { KIT_FOUND, KIT_IMAGES, PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, font, img, newCanvas, part, rng, sel, tab, txt, upright } from './shared.js';
 
 const LATIN_SCRIPT = ['pacifico', 'lobster', 'dancing', 'kaushan'];
 // the bilingual name's Arabic list (Latin fonts fall back to Tajawal for Arabic letters)
@@ -168,13 +168,13 @@ function placeField(S, F, g, tx, ty, a) {
 // (1, -s, 0, 1, 0, s·X) (pixels, y down: about column X), smoothed at «high», so the pixels are the browser's own.
 function shearPx(S, F, s, X) {
   // (from a copy, as there: an ordinary canvas the piece is drawn onto)
-  const cv = document.createElement('canvas'); cv.width = F.g.W; cv.height = F.g.H; cv.getContext('2d').drawImage(canvasOf(F), 0, 0);
+  const cv = newCanvas(); cv.width = F.g.W; cv.height = F.g.H; cv.getContext('2d').drawImage(canvasOf(F), 0, 0);
   return S.draw(F.g, d => { d.setTransform(1, -s, 0, 1, 0, s * X); d.imageSmoothingEnabled = true; d.imageSmoothingQuality = 'high'; d.drawImage(cv, 0, 0); }, true);
 }
 // A field as a canvas holds it (one it reads back, so kept in memory): its coverage as the alpha of
 // its pixels (as the canvas it was drawn on had it, if kept).
 function canvasOf(F) {
-  const { W, H } = F.g, cov = F.cov || covOf(F), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const { W, H } = F.g, cov = F.cov || covOf(F), cv = newCanvas(); cv.width = W; cv.height = H;
   const c = cv.getContext('2d', { willReadFrequently: true }), im = c.createImageData(W, H);
   for (let i = 0; i < W * H; i++) im.data[i * 4 + 3] = Math.round(cov[i] * 255);
   c.putImageData(im, 0, 0);
@@ -183,7 +183,7 @@ function canvasOf(F) {
 // A small copy of a piece: the box of its ink drawn by the browser into w × h cells (smoothed, as an
 // image drawn smaller is), a cell ink where it is more than half covered.
 function shrinkPx(F, w, h) {
-  const b = inkPx(F), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const b = inkPx(F), cv = newCanvas(); cv.width = w; cv.height = h;
   const c = cv.getContext('2d', { willReadFrequently: true }), m = new Uint8Array(w * h);
   if (!b) return { m, W: w, H: h };
   c.drawImage(canvasOf(F), b.x0, b.y0, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1, 0, 0, w, h);

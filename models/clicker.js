@@ -1,4 +1,4 @@
-import { ALL_FONTS, KIT_FOUND, KIT_IMAGES, PIC_MODES, PRINT_TAB, SEAM, TABLER_ICONS, assembled, btn, chk, col, fieldBox, fit, font, img, part, picField, picLayers, rng, sel, stack, tab, tabIf, txt } from './shared.js';
+import { ALL_FONTS, KIT_FOUND, KIT_IMAGES, PIC_MODES, PRINT_TAB, SEAM, TABLER_ICONS, assembled, btn, chk, col, fieldBox, fit, font, img, newCanvas, part, picField, picLayers, rng, sel, stack, tab, tabIf, txt } from './shared.js';
 
 const isPicColors = p => p.mode === 'image' && p.picMode === 'colors';
 const EDGE_KINDS = [['none', 'بدون', 'None'], ['round', 'تدوير', 'Rounded'], ['chamfer', 'شطف', 'Chamfer']];
@@ -127,12 +127,15 @@ const HOLE = 13.86, CAV = 15.5, CAV_R = 1.8, LIP = 1.4, CHAMF = 0.53, DEEP = 7.8
 const STEM_BOT = 4.35, STEM_TOP = 9.99, STEM_R = 2.75, FLARE_R = 3.9, FLARE_Z = 8.3, CROSS_L = 4.14, CROSS_W = 1.29;
 const CLEAR = 18.54, CLEAR_R = 3.5, GUARD = 14.8, SKIRT = 1.4, PROUD = 4;
 // The example shown until a picture is picked: our own small badge, a pointer clicking.
-const SAMPLE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64"><rect x="4" y="4" width="56" height="56" rx="13" fill="#2fa58f"/>'
-  + '<path d="M25 15v31l7.2-7 5 11.2 5-2.2-5-11h10z" fill="#ffffff"/><path d="M13 16h6M16.5 8.5l3.8 3.8M25 7v4.5" stroke="#f2c14e" stroke-width="3.2" stroke-linecap="round"/></svg>';
 let samplePic = null;
-const samplePicture = () => (samplePic ??= (async () => {
-  const url = URL.createObjectURL(new Blob([SAMPLE_SVG], { type: 'image/svg+xml' }));
-  try { const im = new Image(); im.src = url; await im.decode(); return await createImageBitmap(im); } finally { URL.revokeObjectURL(url); }
+// drawn on a canvas from the same shapes, so it is made the same way on the page and in the build worker
+const samplePicture = () => (samplePic ??= (() => {
+  const cv = newCanvas(); cv.width = cv.height = 256;
+  const c = cv.getContext('2d'); c.scale(4, 4);
+  c.fillStyle = '#2fa58f'; c.beginPath(); c.roundRect(4, 4, 56, 56, 13); c.fill();
+  c.fillStyle = '#ffffff'; c.fill(new Path2D('M25 15v31l7.2-7 5 11.2 5-2.2-5-11h10z'));
+  c.strokeStyle = '#f2c14e'; c.lineWidth = 3.2; c.lineCap = 'round'; c.stroke(new Path2D('M13 16h6M16.5 8.5l3.8 3.8M25 7v4.5'));
+  return createImageBitmap(cv);
 })());
 
 // «زر نقّار بالاسم»: a button cap with your design over a mechanical key switch, in a small housing.

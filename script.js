@@ -839,12 +839,74 @@ if (!THREE) {
   }
   let insetSetting = true;
   onSettings(s => { grid.visible = s.grid; insetSetting = s.inset; applyAsm(); });
+  // ---- a model is built in build-worker.js where the browser can, so the page keeps answering while it
+  // is made; here otherwise, and whenever the worker can't. While one is building, only the latest
+  // settings wait their turn: a newer change skips the one waiting (it resolves to SKIPPED).
+  const SKIPPED = Symbol('skipped');
+  const unpackParts = ({ list, extra }) => {
+    const made = new Map();
+    const geometry = g => {
+      if (!made.has(g)) {
+        const b = new THREE.BufferGeometry();
+        for (const [k, a] of Object.entries(g.attrs)) b.setAttribute(k, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+        if (g.index) b.setIndex(new THREE.BufferAttribute(g.index, 1));
+        for (const x of g.groups) b.addGroup(x.start, x.count, x.materialIndex);
+        made.set(g, b);
+      }
+      return made.get(g);
+    };
+    const part = x => x && Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v?.isPackedGeometry ? geometry(v) : v]));
+    const parts = list.map(part);
+    for (const [k, v] of Object.entries(extra)) parts[k] = Array.isArray(v) ? v.map(part) : v;
+    return parts;
+  };
+  const buildParts = (() => {
+    let worker = null, ready = Promise.resolve(false), seq = 0, busy = null, next = null;
+    const here = job => KITS[job.kit].build(job.p, SH).then(job.resolve, job.reject);
+    const send = job => {
+      busy = job;
+      worker.postMessage({ id: job.id, kit: job.kit, p: job.p, images: [...KIT_IMAGES].filter(([k]) => k.startsWith(job.kit + '.')) });
+    };
+    const stop = () => {                        // no worker from now on: what it had, and what waits, is built here
+      worker?.terminate(); worker = null; ready = Promise.resolve(false);
+      for (const job of [busy, next]) if (job) here(job);
+      busy = next = null;
+    };
+    try {
+      worker = new Worker(new URL('./build-worker.js', import.meta.url), { type: 'module' });
+      ready = new Promise(res => {
+        const late = setTimeout(() => { res(false); stop(); }, 8000);
+        worker.addEventListener('message', ({ data }) => {
+          if ('ready' in data) { clearTimeout(late); res(data.ready); if (!data.ready) stop(); return; }
+          const job = busy;
+          if (!job || data.id !== job.id) return;
+          busy = null;
+          if (next) { const n = next; next = null; send(n); }
+          if (data.error && !data.error.kitMsg) { console.warn('build worker:', data.error.message, '(built on the page)'); here(job); }
+          else if (data.error) job.reject(Object.assign(new Error(data.error.message), { kitMsg: data.error.kitMsg }));
+          else {
+            if (data.found) KIT_FOUND.set(job.kit, data.value); else KIT_FOUND.delete(job.kit);
+            job.resolve(unpackParts(data.parts));
+          }
+        });
+        worker.addEventListener('error', e => { e.preventDefault(); console.warn('build worker stopped:', e.message); clearTimeout(late); res(false); stop(); });
+      });
+    } catch (err) { console.warn('no build worker:', err.message); worker = null; }
+    return async (kit, p) => {
+      const job = { id: ++seq, kit, p }, done = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
+      if (!(await ready) || !worker) here(job);
+      else if (busy) { next?.resolve(SKIPPED); next = job; }
+      else send(job);
+      return done;
+    };
+  })();
   async function buildKit() {
     const gen = ++kitGen, kit = activeKit;
     dimsOut.textContent = t('model.building');
     let parts;
-    try { parts = await KITS[kit].build({ ...kitState[kit], _bed: currentPrinter().bed }, SH); }
+    try { parts = await buildParts(kit, { ...kitState[kit], _bed: currentPrinter().bed }); }
     catch (err) { if (!err.kitMsg) console.error(err); if (gen === kitGen) { showToast(t(err.kitMsg ?? 'model.buildFail')); describe(); } return; }
+    if (parts === SKIPPED) return;
     if (gen !== kitGen || kit !== activeKit) { parts.forEach(x => x.geometry.dispose()); return; }
     const b = new THREE.Box3();
     parts.forEach(x => { x.geometry.computeBoundingBox(); b.union(x.geometry.boundingBox); });
@@ -1429,16 +1491,48 @@ if (!THREE) {
   new ResizeObserver(resize).observe(stage);
   resize();
 
+  // The view is drawn again only when something in it changed (the camera, a model, a colour, a part shown,
+  // hidden or moved, the inset, the size), while the first-version letter's inset turns, and at least once a
+  // second. Drawing an unchanged view 60 times a second took the computer from the model being built.
+  let drawnSig = 0, drawnAt = -1e9;
+  const mix = (h, v) => Math.imul(h ^ (Math.round(v * 4096) | 0), 16777619);
+  const viewSig = (w, h, r) => {
+    scene.updateMatrixWorld(); camera.updateMatrixWorld();
+    let s = mix(mix(mix(mix(mix(2166136261, w), h), r.left), r.top), r.width);
+    for (const e of camera.matrixWorld.elements) s = mix(s, e);
+    for (const e of camera.projectionMatrix.elements) s = mix(s, e);
+    scene.traverse(o => {
+      s = mix(mix(s, o.id), o.visible ? 1 : 2);
+      for (const e of o.matrixWorld.elements) s = mix(s, e);
+      if (o.intensity !== undefined) s = mix(s, o.intensity);
+      for (const m of [o.material].flat()) {
+        if (!m) continue;
+        s = mix(mix(mix(mix(s, m.id), m.version), m.opacity), m.visible ? 1 : 2);
+        if (m.color) s = mix(mix(mix(s, m.color.r), m.color.g), m.color.b);
+        if (m.map) s = mix(mix(s, m.map.id), m.map.version);
+      }
+      const g = o.geometry;
+      if (g) {
+        s = mix(mix(mix(s, g.id), g.drawRange.start), g.drawRange.count === Infinity ? -1 : g.drawRange.count);
+        s = mix(mix(s, g.attributes.position?.version ?? 0), g.index?.version ?? 0);
+      }
+    });
+    return s;
+  };
   renderer.setAnimationLoop(time => {
-    controls.update();
+    const moved = controls.update();
     shadow.visible = kitOn && camera.position.y > 0;          // not seen from under the bed
     const { width, height } = stage.getBoundingClientRect();
+    const insetOn = getComputedStyle(inset).display !== 'none', ir = insetOn ? inset.getBoundingClientRect() : { left: 0, top: 0, width: 0 };
+    const sig = viewSig(width, height, ir), turning = insetOn && !kitOn && !reducedMotion.matches;
+    if (!moved && !turning && sig === drawnSig && time - drawnAt < 1000) return;
+    drawnAt = time;
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, width, height);
     renderer.render(scene, camera);
 
-    if (getComputedStyle(inset).display !== 'none') {
-      const r = inset.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    if (insetOn) {
+      const r = ir, s = stage.getBoundingClientRect();
       const x = r.left - s.left, y = s.bottom - r.bottom;
       insetCam.aspect = r.width / r.height;
       // a model's inset stands still; the first-version letter's turns slowly
@@ -1457,6 +1551,8 @@ if (!THREE) {
       kitGroup.visible = kv; asmGroup.visible = av; bed.visible = bv; shadow.visible = sv;
       renderer.setClearColor(0x000000, 0);
     }
+    // taken after drawing: three.js marks a two-sided see-through material changed as it draws it
+    drawnSig = viewSig(width, height, ir);
   });
 
   // the page opens on the default model with its own starting settings (not a change to undo)

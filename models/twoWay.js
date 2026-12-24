@@ -1,4 +1,4 @@
-import { SEAM, chk, col, fieldBox, font, part, rng, sel, tab, txt } from './shared.js';
+import { chk, col, fieldBox, font, newCanvas, part, rng, SEAM, sel, tab, txt } from './shared.js';
 
 
 // «اسم يُقرأ من الجانبين»: each block is the overlap of a letter of the first name and a letter of the second,
@@ -53,7 +53,7 @@ export const twoWay = {
         const g = S.grid({ x0: -w / 2 - 2, y0: -2, x1: w / 2 + 2, y1: H + 2 }, 800, 14);
         f = draw(g, H * sc, -(b.x0 + b.x1) / 2 * sc, H / 2 - (b.y0 + b.y1) / 2 * sc);
       } else {
-        const PX = 420, it0 = S.textItem(ch, p.font, { k: PX / 100 }), cv = document.createElement('canvas');
+        const PX = 420, it0 = S.textItem(ch, p.font, { k: PX / 100 }), cv = newCanvas();
         cv.width = 2 * PX; cv.height = 1.6 * PX;
         const c = cv.getContext('2d', { willReadFrequently: true });
         c.translate(PX, 0.8 * PX); c.scale(1, -1); it0.draw(c, 0, 0, 0, true);

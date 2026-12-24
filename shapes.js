@@ -3,13 +3,16 @@
 // any font works), turned into signed distance fields (positive inside, in mm),
 // combined (offset, union, subtract, round), then traced back into outlines and
 // extruded into watertight solids. Every model part is "this 2D shape from z0 to z1".
-import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+// (three.js by its path, not 'three': a worker has no import map; the page's map points to the same file)
+import * as THREE from './vendor/three/build/three.module.js';
+import { mergeGeometries } from './vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FONTS } from './data.js';
+import { newCanvas } from './models/shared.js';
 import { TABLER } from './vendor/icons/tabler-filled.js';
 import { BRANDS } from './vendor/icons/simple-icons.js';
 
 const FONT_DIR = 'vendor/fonts/';
+const FONTSET = globalThis.document?.fonts ?? globalThis.fonts;     // the page's fonts, or the worker's
 const family = key => `KF-${key}`;
 const spec = (key, size) => `${FONTS[key].w} ${size}px "${family(key)}", "KF-tajawal", Tajawal, sans-serif`;
 
@@ -21,12 +24,12 @@ export async function loadFont(key, text = 'Aa اب') {
     if (!loads.has(k)) {
       const f = FONTS[k];
       const face = new FontFace(family(k), `url(${FONT_DIR}${f.file})`, { weight: f.v ? '100 1000' : String(f.w) });
-      loads.set(k, face.load().then(ff => { document.fonts.add(ff); }).catch(err => { loads.delete(k); throw err; }));
+      loads.set(k, face.load().then(ff => { FONTSET.add(ff); }).catch(err => { loads.delete(k); throw err; }));
     }
     return loads.get(k);
   };
   await Promise.all([one(key), one('tajawal')]);
-  await document.fonts.load(spec(key, 40), text);
+  await FONTSET.load(spec(key, 40), text);
 }
 
 // ---------- text measured in mm ----------
@@ -35,7 +38,7 @@ export async function loadFont(key, text = 'Aa اب') {
 // ink sits in the box's top-left corner, a few tenths of a mm clear of its bottom (which decides what the piece
 // stands on). draw(c, left, top) puts the box there on a grid's canvas (mm, y up).
 export function letterBox(ch, fontKey, H) {
-  const S = 500, cv = document.createElement('canvas'); cv.width = 2 * S; cv.height = 1.7 * S;
+  const S = 500, cv = newCanvas(); cv.width = 2 * S; cv.height = 1.7 * S;
   const c = cv.getContext('2d', { willReadFrequently: true });
   c.font = spec(fontKey, S); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, S, 0.85 * S);
   const a = c.getImageData(0, 0, cv.width, cv.height).data;
@@ -50,7 +53,7 @@ export function letterBox(ch, fontKey, H) {
 
 // A text item scaled so its ink is `height` (or `width`) mm, optionally stretched
 // sideways by `sx` and turned by `rot` degrees (anticlockwise). Ink centre at (0,0).
-const probe = document.createElement('canvas').getContext('2d');
+const probe = newCanvas().getContext('2d');
 // spacing: extra space between letters, as a fraction of the font size.
 // `k` (mm per 100 px of font) fixes the scale instead, so separate items can share one size.
 // precise: measured and drawn as canvas text with geometric precision
@@ -289,7 +292,7 @@ function fromCoverage(g, cov) {
 }
 // draw(ctx): fill shapes in mm, y up. Returns a field (with keep, also the coverage the canvas had, exactly).
 export function draw(g, fn, keep = false) {
-  const cv = document.createElement('canvas');
+  const cv = newCanvas();
   cv.width = g.W; cv.height = g.H;
   const c = cv.getContext('2d', { willReadFrequently: true });
   c.setTransform(g.k, 0, 0, -g.k, -g.ox * g.k, g.H + g.oy * g.k);
@@ -491,7 +494,7 @@ export function merge(geos) {
 // centred on (cx, cy). `level` is the lightness (0–1) below which a pixel counts as dark.
 export function image(g, img, cx, cy, w, { mode = 'dark', level = 0.5, invert = false, rot = 0 } = {}) {
   const h = w * img.height / img.width;
-  const cv = document.createElement('canvas');
+  const cv = newCanvas();
   cv.width = g.W; cv.height = g.H;
   const c = cv.getContext('2d', { willReadFrequently: true });
   c.setTransform(g.k, 0, 0, -g.k, -g.ox * g.k, g.H + g.oy * g.k);

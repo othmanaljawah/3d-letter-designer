@@ -2,6 +2,10 @@
 // Each model lives in its own file; what only one model uses lives in that file.
 import { FONTS } from '../data.js';
 
+// A 2D canvas for the models' drawing: an OffscreenCanvas, on the page and in the build worker alike, so a
+// model comes out the same in both (a page canvas smooths text a little differently); a page canvas where there is none
+export const newCanvas = () => (typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(300, 150) : document.createElement('canvas'));
+
 
 // ---------- control helpers ----------
 export const rng = (k, ar, en, def, min, max, step = 1) => ({ k, type: 'rng', label: [ar, en], def, min, max, step });
@@ -399,7 +403,7 @@ export function picLayers(pic, p) {
   // working size: more detail keeps more pixels (and so smaller features)
   const res = Math.round(96 + p.detail * 224), sc = res / Math.max(sw, sh);
   const W = Math.max(8, Math.round(sw * sc)), H = Math.max(8, Math.round(sh * sc)), n = W * H;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cv = newCanvas(); cv.width = W; cv.height = H;
   const cx = cv.getContext('2d', { willReadFrequently: true });
   cx.drawImage(pic, sx, sy, sw, sh, 0, 0, W, H);
   const d = cx.getImageData(0, 0, W, H).data, rgb = new Float32Array(n * 3), fg = new Uint8Array(n);
@@ -525,7 +529,7 @@ export function picLayers(pic, p) {
   }
   cnt = count();
   const layers = cen.map((c, j) => {
-    const m = document.createElement('canvas'); m.width = W; m.height = H;
+    const m = newCanvas(); m.width = W; m.height = H;
     const mc = m.getContext('2d'), im = mc.createImageData(W, H);
     for (let i = 0; i < n; i++) if (label[i] === j) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = 255; }
     mc.putImageData(im, 0, 0);
