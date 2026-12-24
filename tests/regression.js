@@ -5,6 +5,8 @@ window.runSuite = async function runSuite() {
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const wait = ms => new Promise(r => setTimeout(r, ms));
+  // waits until f() is true (checked every 50 ms, at most `ms`), and returns its last answer
+  const until = async (f, ms = 10000) => { for (const t0 = Date.now(); !f() && Date.now() - t0 < ms;) await wait(50); return f(); };
   const visible = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const mobile = matchMedia('(max-width: 800px), (max-height: 520px)').matches;
   const type = async (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); await wait(60); };
@@ -54,9 +56,9 @@ window.runSuite = async function runSuite() {
   await T('F02', 'Model list: every model is built (none says soon); picking one selects only that one', async () => {
     const def = $$('.mb')[DEF];
     const noneSoon = !$('.ver.soon') && $$('.mrow .ver').every(v => /^v\d/.test(v.textContent));
-    $$('.mb')[1].click(); await wait(1200);
+    $$('.mb')[1].click(); await until(() => $$('.mb')[1].classList.contains('on') && !/جارٍ|Preparing/.test($('#dims').textContent));
     const picked = $$('.mb.on').length === 1 && $$('.mb')[1].classList.contains('on');
-    def.click(); await wait(600);
+    def.click(); await until(() => def.classList.contains('on') && $$('.mb.on').length === 1 && !/جارٍ|Preparing/.test($('#dims').textContent));
     const on = $$('.mb.on'); const r = on.length === 1 && on[0] === def && noneSoon && picked ? true : `${on.length} selected, none soon ${noneSoon}, picked ${picked}`;
     if (mobile) { $('#topnav [data-tn=models]').click(); await wait(50); if (!$('#rail').classList.contains('sheet')) { $('#topnav [data-tn=models]').click(); await wait(50); } }
     return r;
@@ -481,8 +483,9 @@ window.runSuite = async function runSuite() {
     c.fillStyle = '#fff'; c.fillRect(0, 0, 64, 64); c.strokeStyle = '#000'; c.lineWidth = 8; c.beginPath(); c.arc(32, 32, 20, 0, Math.PI * 2); c.stroke();
     const file = new File([await cv.convertToBlob({ type: 'image/png' })], 'ring.png', { type: 'image/png' });
     const input = $('[data-kit] [data-k="pic"]'), dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
-    input.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); await kitReady();
-    const built = /3 أجزاء|3 parts/.test($('#dims').textContent) && input.parentElement.querySelector('small').textContent === 'ring.png';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const built = await until(() => /3 أجزاء|3 parts/.test($('#dims').textContent) && !/جارٍ|Preparing/.test($('#dims').textContent)
+      && input.parentElement.querySelector('small').textContent === 'ring.png');
     const kept = !JSON.stringify(localStorage).includes('data:image');
     await pickModel('vase');
     await kitSet('preset', 'twisted');
