@@ -259,12 +259,23 @@ function edt1d(f, n, d, v, z) {
   for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
 }
 // Squared distance (px²) from every pixel to the nearest pixel where `feat` is true.
+// Down the columns first: with only 0 or nothing to start from, that is the distance to the nearest
+// feature above or below, found in two sweeps over whole rows (in memory order) instead of a
+// parabola envelope per column, for the same whole numbers; a column with no feature keeps the envelope.
 function edt(feat, W, H) {
   const n = Math.max(W, H), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-  const out = new Float64Array(W * H);
-  for (let i = 0; i < W * H; i++) out[i] = feat[i] ? 0 : BIG;
+  const out = new Float64Array(W * H), near = new Int32Array(W).fill(-1);
+  for (let y = 0; y < H; y++) for (let x = 0, r = y * W; x < W; x++) { if (feat[r + x]) near[x] = y; out[r + x] = near[x]; }
+  const has = near.map(y => y >= 0); near.fill(-1);
+  for (let y = H - 1; y >= 0; y--) for (let x = 0, r = y * W; x < W; x++) {
+    if (!has[x]) continue;
+    if (feat[r + x]) near[x] = y;
+    const up = out[r + x], a = up >= 0 ? y - up : Infinity, b = near[x] >= 0 ? near[x] - y : Infinity, m = a < b ? a : b;
+    out[r + x] = m * m;
+  }
   for (let x = 0; x < W; x++) {
-    for (let y = 0; y < H; y++) f[y] = out[y * W + x];
+    if (has[x]) continue;
+    for (let y = 0; y < H; y++) f[y] = BIG;
     edt1d(f, H, d, v, z);
     for (let y = 0; y < H; y++) out[y * W + x] = d[y];
   }

@@ -860,43 +860,83 @@ if (!THREE) {
     for (const [k, v] of Object.entries(extra)) parts[k] = Array.isArray(v) ? v.map(part) : v;
     return parts;
   };
+  // Models are built in a worker. A newer request while one is being built drops it (it gets SKIPPED, like a
+  // request that waited): its worker is stopped and a second one, already loaded, takes over, so a change of
+  // mind doesn't wait for a model nobody wants any more. Any failure builds on the page, as before.
+  // The last models built are kept (as the worker sent them, within a memory budget), so going back to one
+  // with the same settings and pictures (another model and back, an undo, a letter typed and deleted) is at once.
   const buildParts = (() => {
-    let worker = null, ready = Promise.resolve(false), seq = 0, busy = null, next = null;
+    let cur = null, spare = null, busy = null, off = false, seq = 0, keptBytes = 0, picSeq = 0;
+    const kept = new Map(), picId = new WeakMap(), BUDGET = ((navigator.deviceMemory ?? 4) >= 8 ? 256 : 64) * 2 ** 20;
+    const keyOf = (kit, p) => JSON.stringify([kit, p, [...KIT_IMAGES].filter(([k]) => k.startsWith(kit + '.'))
+      .map(([k, v]) => [k, picId.get(v) ?? (picId.set(v, ++picSeq), picSeq)])]);
+    // a fresh copy of a kept model's arrays each time (the page moves a model's points to centre it)
+    const copyOf = ({ list, extra }) => {
+      const made = new Map(), arr = a => a.slice();
+      const geo = g => { if (!made.has(g)) made.set(g, { ...g, attrs: Object.fromEntries(Object.entries(g.attrs).map(([k, a]) => [k, { ...a, array: arr(a.array) }])), index: g.index && arr(g.index) }); return made.get(g); };
+      const part = x => x && Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v?.isPackedGeometry ? geo(v) : v]));
+      return { list: list.map(part), extra: Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, Array.isArray(v) ? v.map(part) : v])) };
+    };
+    const found = (kit, r) => { if (r.found) KIT_FOUND.set(kit, r.value); else KIT_FOUND.delete(kit); };
+    const keep = (key, r) => {
+      const arrays = new Set();
+      for (const x of [...r.parts.list, ...Object.values(r.parts.extra).flat()]) for (const v of Object.values(x ?? {})) if (v?.isPackedGeometry) { for (const a of Object.values(v.attrs)) arrays.add(a.array); if (v.index) arrays.add(v.index); }
+      const bytes = [...arrays].reduce((n, a) => n + a.byteLength, 0);
+      if (bytes > BUDGET) return;
+      if (kept.has(key)) { keptBytes -= kept.get(key).bytes; kept.delete(key); }
+      kept.set(key, { ...r, bytes }); keptBytes += bytes;
+      for (const [k, v] of kept) { if (keptBytes <= BUDGET) break; kept.delete(k); keptBytes -= v.bytes; }
+    };
     const here = job => KITS[job.kit].build(job.p, SH).then(job.resolve, job.reject);
-    const send = job => {
-      busy = job;
-      worker.postMessage({ id: job.id, kit: job.kit, p: job.p, images: [...KIT_IMAGES].filter(([k]) => k.startsWith(job.kit + '.')) });
+    const stop = () => {                        // no workers from now on: what one had is built here
+      for (const s of [cur, spare]) s?.w.terminate();
+      cur = spare = null; off = true;
+      if (busy) { const job = busy; busy = null; here(job); }
     };
-    const stop = () => {                        // no worker from now on: what it had, and what waits, is built here
-      worker?.terminate(); worker = null; ready = Promise.resolve(false);
-      for (const job of [busy, next]) if (job) here(job);
-      busy = next = null;
-    };
-    try {
-      worker = new Worker(new URL('./build-worker.js', import.meta.url), { type: 'module' });
-      ready = new Promise(res => {
-        const late = setTimeout(() => { res(false); stop(); }, 8000);
-        worker.addEventListener('message', ({ data }) => {
-          if ('ready' in data) { clearTimeout(late); res(data.ready); if (!data.ready) stop(); return; }
+    const spawn = () => {
+      let w;
+      try { w = new Worker(new URL('./build-worker.js', import.meta.url), { type: 'module' }); }
+      catch (err) { console.warn('no build worker:', err.message); return null; }
+      const s = { w };
+      // a spare that fails is just let go; the one building fails over to the page
+      const fail = () => { w.terminate(); if (s === spare) spare = null; else if (s === cur && !off) stop(); };
+      s.ready = new Promise(res => {
+        const late = setTimeout(() => { res(false); fail(); }, 8000);
+        w.addEventListener('message', ({ data }) => {
+          if ('ready' in data) { clearTimeout(late); res(data.ready); if (!data.ready) fail(); return; }
           const job = busy;
-          if (!job || data.id !== job.id) return;
+          if (s !== cur || !job || data.id !== job.id) return;
           busy = null;
-          if (next) { const n = next; next = null; send(n); }
           if (data.error && !data.error.kitMsg) { console.warn('build worker:', data.error.message, '(built on the page)'); here(job); }
           else if (data.error) job.reject(Object.assign(new Error(data.error.message), { kitMsg: data.error.kitMsg }));
           else {
-            if (data.found) KIT_FOUND.set(job.kit, data.value); else KIT_FOUND.delete(job.kit);
-            job.resolve(unpackParts(data.parts));
+            found(job.kit, data); keep(job.key, data);
+            job.resolve(unpackParts(copyOf(data.parts)));
           }
         });
-        worker.addEventListener('error', e => { e.preventDefault(); console.warn('build worker stopped:', e.message); clearTimeout(late); res(false); stop(); });
+        w.addEventListener('error', e => { e.preventDefault(); console.warn('build worker stopped:', e.message); clearTimeout(late); res(false); fail(); });
       });
-    } catch (err) { console.warn('no build worker:', err.message); worker = null; }
-    return async (kit, p) => {
+      return s;
+    };
+    cur = spawn(); if (!cur) off = true;
+    return (kit, p) => {
       const job = { id: ++seq, kit, p }, done = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
-      if (!(await ready) || !worker) here(job);
-      else if (busy) { next?.resolve(SKIPPED); next = job; }
-      else send(job);
+      if (busy) {
+        busy.resolve(SKIPPED);
+        if (busy.sent) { cur.w.terminate(); cur = spare ?? spawn(); spare = null; if (!cur) off = true; }
+        busy = null;
+      }
+      const key = keyOf(kit, p), hit = kept.get(key);
+      if (hit) { kept.delete(key); kept.set(key, hit); found(kit, hit); job.resolve(unpackParts(copyOf(hit.parts))); return done; }
+      if (off) { here(job); return done; }
+      job.key = key; busy = job;
+      const s = cur;
+      s.ready.then(ok => {
+        if (busy !== job || !ok || s !== cur) return;  // dropped meanwhile, or the failure already built it here
+        job.sent = true;
+        s.w.postMessage({ id: job.id, kit, p, images: [...KIT_IMAGES].filter(([k]) => k.startsWith(kit + '.')) });
+        spare ??= spawn();                      // the next one loads meanwhile, ready to take over
+      });
       return done;
     };
   })();
@@ -1383,7 +1423,9 @@ if (!THREE) {
   // Called by applyDesignToControls (templates, undo, saved designs, new design).
   rebuild = async d => {
     showKit(d.kit !== 'letterName');
-    if (d.kit !== 'letterName') { await kitNow(); return; }
+    // a model's build is started, not waited for: the design is already in the form, so the next change
+    // (another model, an undo) goes ahead and drops it; an export still waits for it (kitBuilding)
+    if (d.kit !== 'letterName') { kitNow().catch(err => console.error(err)); return; }
     if (kitFitted) { kitFitted = ''; fit(); insetTarget.set(0.6, 1.2, 0); insetR = 8; }
     bodyMat.color.copy(asGiven(d.color));
     if (d.nameFont !== nameFontKey) await applyNameFont(d.nameFont);
