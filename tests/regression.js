@@ -1062,6 +1062,13 @@ window.runSuite = async function runSuite() {
     const outside = performance.getEntriesByType('resource').map(e => e.name).filter(u => new URL(u).origin !== location.origin);
     return outside.length === 0 || `outside requests: ${outside.slice(0, 3).join(', ')}`;
   });
+  await T('S02', 'The import map comes before every module preload and module script', () => {
+    // a preload read first can resolve "three" before the map exists: from cache, the next visit then has no 3D view
+    const map = $('script[type="importmap"]');
+    if (!map) return 'no import map';
+    const early = [...document.querySelectorAll('link[rel="modulepreload"], script[type="module"]')].filter(e => e.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return early.length === 0 || `before the import map: ${early.map(e => e.getAttribute('href') || e.getAttribute('src')).slice(0, 3).join(', ')}`;
+  });
   await T('A09', 'Closing a dialog returns focus to the button that opened it', async () => {
     const pairs = [['#openSettings', '#dlgSettings'], ['#openAccount', '#dlgAccount'], ['#openList', '#dlgList'], ['#openNew', '#dlgNew']];
     for (const [btn, dlg] of pairs) {
