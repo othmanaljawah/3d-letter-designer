@@ -545,11 +545,11 @@ const NAME_DEPTH_MM = 3;       // printed name thickness
 const NAME_GAP_MM = 8;         // gap between letter and name on the build plate
 let THREE, OrbitControls, FontLoader, Font, EXP, SH;
 try {
-  THREE = await import('three');
-  ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
-  ({ FontLoader, Font } = await import('three/addons/loaders/FontLoader.js'));
-  EXP = await import('./export.js');
-  SH = await import('./shapes.js');
+  // (all asked for at once: one after another, each waited a round trip for the one before)
+  let OC, FL;
+  [THREE, OC, FL, EXP, SH] = await Promise.all([import('three'), import('three/addons/controls/OrbitControls.js'),
+    import('three/addons/loaders/FontLoader.js'), import('./export.js'), import('./shapes.js')]);
+  ({ OrbitControls } = OC); ({ FontLoader, Font } = FL);
   const probe = document.createElement('canvas');
   if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) throw new Error('WebGL unavailable');
 } catch (err) {
@@ -974,6 +974,51 @@ if (!THREE) {
     };
     return build;
   })();
+  // computeBoundingBox() and translate(dx, dy, 0) as three.js works them out, to the same numbers (each point
+  // through the translation matrix, each normal through its normal matrix and made unit length again, the
+  // box again after; Math.min / max as Box3 takes them), but in loops over the arrays, not calls per point;
+  // and the bounding sphere the first frame would work out (box centre, farthest point). A model of
+  // millions of points held the page up for a third of a second here. Anything else goes to three.js.
+  const plain3 = a => a && !a.isInterleavedBufferAttribute && !a.isGLBufferAttribute && !a.normalized && a.itemSize === 3 && a.array instanceof Float32Array;
+  const fastGeo = g => plain3(g.attributes.position) && (!g.attributes.normal || plain3(g.attributes.normal)) && !g.attributes.tangent && !g.morphAttributes.position;
+  function boxGeometry(geo) {
+    if (!fastGeo(geo)) { geo.computeBoundingBox(); return; }
+    const p = geo.attributes.position.array;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], y = p[i + 1], z = p[i + 2];
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); z0 = Math.min(z0, z); x1 = Math.max(x1, x); y1 = Math.max(y1, y); z1 = Math.max(z1, z);
+    }
+    (geo.boundingBox ??= new THREE.Box3()).min.set(x0, y0, z0);
+    geo.boundingBox.max.set(x1, y1, z1);
+  }
+  const moveM = new THREE.Matrix4(), moveN = new THREE.Matrix3();
+  function moveGeometry(geo, dx, dy) {
+    if (!fastGeo(geo)) { geo.translate(dx, dy, 0); return; }
+    const P = geo.attributes.position, N = geo.attributes.normal, p = P.array, e = moveM.makeTranslation(dx, dy, 0).elements;
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], y = p[i + 1], z = p[i + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      p[i] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+      p[i + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+      p[i + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+    }
+    P.needsUpdate = true;
+    if (N) {
+      const m = moveN.getNormalMatrix(moveM).elements, a = N.array;
+      for (let i = 0; i < a.length; i += 3) {
+        const x = a[i], y = a[i + 1], z = a[i + 2];
+        const u = m[0] * x + m[3] * y + m[6] * z, v = m[1] * x + m[4] * y + m[7] * z, t = m[2] * x + m[5] * y + m[8] * z, s = 1 / (Math.sqrt(u * u + v * v + t * t) || 1);
+        a[i] = u * s; a[i + 1] = v * s; a[i + 2] = t * s;
+      }
+      N.needsUpdate = true;
+    }
+    if (geo.boundingBox !== null) boxGeometry(geo);
+    // the sphere, as computeBoundingSphere() finds it
+    const b = geo.boundingBox ?? (boxGeometry(geo), geo.boundingBox), c = b.isEmpty() ? new THREE.Vector3() : new THREE.Vector3().addVectors(b.min, b.max).multiplyScalar(0.5);
+    let r2 = 0;
+    for (let i = 0; i < p.length; i += 3) { const ex = c.x - p[i], ey = c.y - p[i + 1], ez = c.z - p[i + 2]; r2 = Math.max(r2, ex * ex + ey * ey + ez * ez); }
+    geo.boundingSphere = new THREE.Sphere(c, Math.sqrt(r2));
+  }
   async function buildKit() {
     const gen = ++kitGen, kit = activeKit;
     dimsOut.textContent = t('model.building');
@@ -983,18 +1028,18 @@ if (!THREE) {
     if (parts === SKIPPED) return;
     if (gen !== kitGen || kit !== activeKit) { parts.forEach(x => x.geometry.dispose()); return; }
     const b = new THREE.Box3();
-    parts.forEach(x => { x.geometry.computeBoundingBox(); b.union(x.geometry.boundingBox); });
+    parts.forEach(x => { boxGeometry(x.geometry); b.union(x.geometry.boundingBox); });
     if (parts.length) {                         // centre on the bed
       const c = new THREE.Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, 0);
-      parts.forEach(x => x.geometry.translate(-c.x, -c.y, 0));
+      parts.forEach(x => moveGeometry(x.geometry, -c.x, -c.y));
       b.translate(c.negate());
     }
     // the assembled model, centred on the bed the same way
     const asm = parts.assembled?.filter(Boolean).length ? parts.assembled.filter(Boolean) : null, a = new THREE.Box3();
     if (asm) {
-      asm.forEach(x => { x.geometry.computeBoundingBox(); a.union(x.geometry.boundingBox); });
+      asm.forEach(x => { boxGeometry(x.geometry); a.union(x.geometry.boundingBox); });
       const c = new THREE.Vector3((a.min.x + a.max.x) / 2, (a.min.y + a.max.y) / 2, 0);
-      asm.forEach(x => x.geometry.translate(-c.x, -c.y, 0));
+      asm.forEach(x => moveGeometry(x.geometry, -c.x, -c.y));
       a.translate(c.negate());
     }
     physClose();                                // a new build ends the stand test

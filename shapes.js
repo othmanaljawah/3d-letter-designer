@@ -7,7 +7,7 @@
 import * as THREE from './vendor/three/build/three.module.js';
 import { mergeGeometries } from './vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FONTS } from './data.js';
-import { newCanvas } from './models/shared.js';
+import { EARLY, insideOf, newCanvas } from './models/shared.js';
 import { TABLER } from './vendor/icons/tabler-filled.js';
 import { BRANDS } from './vendor/icons/simple-icons.js';
 
@@ -261,51 +261,88 @@ function edt1d(f, n, d, v, z, h) {
   k = 0; vk = v[0];
   for (let q = 0; q < n; q++) { while (z[k + 1] < q) vk = v[++k]; d[q] = (q - vk) * (q - vk) + f[vk]; }
 }
-// Squared distance (px²) from every pixel to the nearest pixel where `feat` is true.
+// edt1d for a row with 0s in it (feature pixels: 0 there). Nothing beyond a 0 can be nearer than it, so
+// each stretch between 0s is worked out alone, with the 0s that bound it (or the row's end): the lower
+// envelope of those parabolas, the same steps in the same order as over the whole row, so the same numbers.
+function edtRow(f, n, d, v, z, h) {
+  for (let q = 0; q < n;) {
+    if (f[q] === 0) { d[q] = 0; q++; continue; }
+    const a = q; while (q < n && f[q] !== 0) q++;
+    const L = a > 0 ? a - 1 : a, R = q < n ? q : n - 1;
+    for (let p = L; p <= R; p++) h[p] = f[p] + p * p;
+    let k = 0, vk = L; v[0] = L; z[0] = -BIG; z[1] = BIG;
+    for (let p = L + 1; p <= R; p++) {
+      const hp = h[p];
+      let s = (hp - h[vk]) / (2 * p - 2 * vk);
+      while (s <= z[k]) { k--; vk = v[k]; s = (hp - h[vk]) / (2 * p - 2 * vk); }
+      k++; v[k] = vk = p; z[k] = s; z[k + 1] = BIG;
+    }
+    k = 0; vk = v[0];
+    for (let p = a; p < q; p++) { while (z[k + 1] < p) vk = v[++k]; d[p] = (p - vk) * (p - vk) + f[vk]; }
+  }
+}
+// Squared distances (px²) from every pixel to the nearest pixel inside (`ins` true) and to the nearest
+// pixel outside: [to inside, to outside].
 // Down the columns first: with only 0 or nothing to start from, that is the distance to the nearest
 // feature above or below, found in two sweeps over whole rows (in memory order) instead of a
-// parabola envelope per column, for the same whole numbers; a column with no feature keeps the envelope.
-function edt(feat, W, H) {
-  const n = Math.max(W, H), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1), h = new Float64Array(n);
-  const out = new Float64Array(W * H), near = new Int32Array(W).fill(-1);
-  for (let y = 0; y < H; y++) for (let x = 0, r = y * W; x < W; x++) { if (feat[r + x]) near[x] = y; out[r + x] = near[x]; }
-  const has = near.map(y => y >= 0); near.fill(-1);
+// parabola envelope per column, for the same whole numbers; both maps in the same two sweeps. A column
+// with no feature keeps the envelope.
+function edtPair(ins, W, H) {
+  const n = Math.max(W, H), sc = { f: new Float64Array(n), d: new Float64Array(n), v: new Int32Array(n), z: new Float64Array(n + 1), h: new Float64Array(n) };
+  const dI = new Float64Array(W * H), dO = new Float64Array(W * H), nI = new Int32Array(W).fill(-1), nO = new Int32Array(W).fill(-1);
+  for (let y = 0; y < H; y++) for (let x = 0, r = y * W; x < W; x++) { if (ins[r + x]) nI[x] = y; else nO[x] = y; dI[r + x] = nI[x]; dO[r + x] = nO[x]; }
+  const hasI = nI.map(y => y >= 0), hasO = nO.map(y => y >= 0); nI.fill(-1); nO.fill(-1);
   for (let y = H - 1; y >= 0; y--) for (let x = 0, r = y * W; x < W; x++) {
-    if (!has[x]) continue;
-    if (feat[r + x]) near[x] = y;
-    const up = out[r + x], a = up >= 0 ? y - up : Infinity, b = near[x] >= 0 ? near[x] - y : Infinity, m = a < b ? a : b;
-    out[r + x] = m * m;
+    if (ins[r + x]) nI[x] = y; else nO[x] = y;
+    if (hasI[x]) { const up = dI[r + x], a = up >= 0 ? y - up : Infinity, b = nI[x] >= 0 ? nI[x] - y : Infinity, m = a < b ? a : b; dI[r + x] = m * m; }
+    if (hasO[x]) { const up = dO[r + x], a = up >= 0 ? y - up : Infinity, b = nO[x] >= 0 ? nO[x] - y : Infinity, m = a < b ? a : b; dO[r + x] = m * m; }
   }
+  rows(dI, hasI, W, H, sc); rows(dO, hasO, W, H, sc);
+  return [dI, dO];
+}
+// the rest of edt for one map: the columns with no feature (all come out the same: worked out once), then the rows
+function rows(out, has, W, H, { f, d, v, z, h }) {
+  let empty = null;
   for (let x = 0; x < W; x++) {
     if (has[x]) continue;
-    for (let y = 0; y < H; y++) f[y] = BIG;
-    edt1d(f, H, d, v, z, h);
-    for (let y = 0; y < H; y++) out[y * W + x] = d[y];
+    if (!empty) { for (let y = 0; y < H; y++) f[y] = BIG; edt1d(f, H, d, v, z, h); empty = d.slice(0, H); }
+    for (let y = 0; y < H; y++) out[y * W + x] = empty[y];
   }
   for (let y = 0; y < H; y++) {
     f.set(out.subarray(y * W, y * W + W));
-    edt1d(f, W, d, v, z, h);
+    edtRow(f, W, d, v, z, h);
     out.set(d.subarray(0, W), y * W);
   }
-  return out;
 }
 // Signed distance (mm) from coverage (0..1 per pixel). Edge pixels keep their
 // sub-pixel coverage, so outlines stay smooth.
 // A field from a coverage per grid pixel (0 outside … 1 inside).
-export const coverage = (g, cov) => fromCoverage(g, cov);
-function fromCoverage(g, cov) {
-  const { W, H, k } = g, n = W * H, ins = new Uint8Array(n), outs = new Uint8Array(n);
-  for (let i = 0; i < n; i++) { ins[i] = cov[i] >= 0.5; outs[i] = !ins[i]; }
-  const dOut = edt(ins, W, H), dIn = edt(outs, W, H), f = new Float32Array(n);
+export const coverage = (g, cov, early = false) => fromCoverage(g, cov, early);
+// With `early`, the distances are worked out only when F.f is first read: a field that is only measured
+// may never need them. Until then two things come from the coverage alone, the same as the distances give
+// them: where the field is above 0 (more than half covered) and the coverage F.f gives back (0.5 + f·k,
+// held to 0…1): insideOf() and levelOf() in models/shared.js; afterwards they read F.f, as for any other
+// field. (A copy of the field reads f, so it is worked out. F.f is read through a getter, a little slower
+// than a plain field in a loop that reads it at every pixel: so not the default.)
+function fromCoverage(g, cov, early = false) {
+  if (!early) return { g, f: distances(g, cov) };
+  let f = null;
+  const e = { g, cov, ins: null, done: false };
+  return { g, get f() { if (!f) { f = distances(g, cov); e.done = true; e.cov = e.ins = null; } return f; }, set f(v) { f = v; e.done = true; e.cov = e.ins = null; }, [EARLY]: e };
+}
+function distances(g, cov) {
+  const { W, H, k } = g, n = W * H, ins = new Uint8Array(n);
+  for (let i = 0; i < n; i++) ins[i] = cov[i] >= 0.5;
+  const [dOut, dIn] = edtPair(ins, W, H), f = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const c = cov[i];
     if (c > 0.02 && c < 0.98) f[i] = (c - 0.5) / k;
     else f[i] = ins[i] ? (Math.sqrt(dIn[i]) - 0.5) / k : -(Math.sqrt(dOut[i]) - 0.5) / k;
   }
-  return { g, f };
+  return f;
 }
 // draw(ctx): fill shapes in mm, y up. Returns a field (with keep, also the coverage the canvas had, exactly).
-export function draw(g, fn, keep = false) {
+export function draw(g, fn, keep = false, early = false) {
   const cv = newCanvas();
   cv.width = g.W; cv.height = g.H;
   const c = cv.getContext('2d', { willReadFrequently: true });
@@ -314,7 +351,7 @@ export function draw(g, fn, keep = false) {
   fn(c);
   const a = c.getImageData(0, 0, g.W, g.H).data, cov = new Float32Array(g.W * g.H);
   for (let i = 0; i < cov.length; i++) cov[i] = a[i * 4 + 3] / 255;
-  const F = fromCoverage(g, cov);
+  const F = fromCoverage(g, cov, early);
   if (keep) F.cov = cov;
   return F;
 }
@@ -327,10 +364,11 @@ export function circle(g, cx, cy, r) {
   return { g, f };
 }
 const map = (a, fn) => { const f = new Float32Array(a.f.length); for (let i = 0; i < f.length; i++) f[i] = fn(i); return { g: a.g, f }; };
-export const offset = (a, mm) => map(a, i => a.f[i] + mm);
-export const union = (...fs) => map(fs[0], i => { let v = -BIG; for (const x of fs) if (x.f[i] > v) v = x.f[i]; return v; });
-export const intersect = (a, b) => map(a, i => Math.min(a.f[i], b.f[i]));
-export const subtract = (a, b) => map(a, i => Math.min(a.f[i], -b.f[i]));
+// (each field's values read once, not at every pixel)
+export const offset = (a, mm) => { const f = a.f; return map(a, i => f[i] + mm); };
+export const union = (...fs) => { const vs = fs.map(x => x.f); return map(fs[0], i => { let v = -BIG; for (const f of vs) if (f[i] > v) v = f[i]; return v; }); };
+export const intersect = (a, b) => { const fa = a.f, fb = b.f; return map(a, i => Math.min(fa[i], fb[i])); };
+export const subtract = (a, b) => { const fa = a.f, fb = b.f; return map(a, i => Math.min(fa[i], -fb[i])); };
 // Exact distances again after union/subtract, so a later offset or rounding is true.
 export const redist = a => fromCoverage(a.g, a.f.map(v => Math.min(1, Math.max(0, 0.5 + v * a.g.k))));
 // Rounds outside corners, then inside corners, by radius r mm.
@@ -338,7 +376,7 @@ export function round(a, r) {
   if (r <= 0) return a;
   let b = redist(offset(a, -r)); b = redist(offset(b, 2 * r)); return offset(b, -r);
 }
-export const isEmpty = a => !a.f.some(v => v > 0);
+export const isEmpty = a => !(a[EARLY]?.done === false ? insideOf(a) : a.f).some(v => v > 0);
 // Fills gaps and notches narrower than 2r (letters merge into one backing).
 export const close = (a, r) => (r > 0 ? offset(redist(offset(a, r)), -r) : a);
 export const plate = (g, kind, cx, cy, w, h) => draw(g, c => platePath(c, kind, cx, cy, w, h));
@@ -368,9 +406,12 @@ function contours(a) {
     return id;
   };
   const link = (p, q) => { (adj.get(p) ?? adj.set(p, []).get(p)).push(q); (adj.get(q) ?? adj.set(q, []).get(q)).push(p); };
-  for (let y = -1; y < H; y++) for (let x = -1; x < W; x++) {
-    const a8 = val(x, y) > 0, b4 = val(x + 1, y) > 0, c2 = val(x + 1, y + 1) > 0, d1 = val(x, y + 1) > 0;
-    const idx = (a8 ? 8 : 0) | (b4 ? 4 : 0) | (c2 ? 2 : 0) | (d1 ? 1 : 0);
+  // which pixels are inside (val > 0), with a ring of outside round the grid: a cell whose four corners
+  // agree is passed over at once
+  const W2 = W + 2, pos = new Uint8Array(W2 * (H + 2));
+  for (let y = 0; y < H; y++) for (let x = 0, r = (y + 1) * W2 + 1, q = y * W; x < W; x++) pos[r + x] = f[q + x] > 0 ? 1 : 0;
+  for (let y = -1; y < H; y++) for (let x = -1, r0 = (y + 1) * W2, r1 = r0 + W2; x < W; x++) {
+    const idx = (pos[r0 + x + 1] << 3) | (pos[r0 + x + 2] << 2) | (pos[r1 + x + 2] << 1) | pos[r1 + x + 1];
     if (idx === 0 || idx === 15) continue;
     const T = () => point(x, y, false), R = () => point(x + 1, y, true), B = () => point(x, y + 1, false), L = () => point(x, y, true);
     const centre = (val(x, y) + val(x + 1, y) + val(x + 1, y + 1) + val(x, y + 1)) / 4 > 0;
@@ -540,7 +581,7 @@ export function value(a, x, y, out = -5) {
 export function runs(a, y) {
   const { W, H, k, ox, oy } = a.g, row = Math.round(H - (y - oy) * k - 0.5), out = [];
   if (row < 0 || row >= H) return out;
-  const f = i => a.f[row * W + i], X = i => ox + (i + 0.5) / k;
+  const fa = a.f, f = i => fa[row * W + i], X = i => ox + (i + 0.5) / k;
   let start = null;
   for (let i = 0; i <= W; i++) {
     const inside = i < W && f(i) > 0;

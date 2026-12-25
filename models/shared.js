@@ -161,10 +161,42 @@ export function stack(items, gap, y0 = 0) {
   return items.map(it => { if (!it) return 0; const c = y - it.bh / 2; y -= it.bh + gap; return c; });
 }
 export const sq = (S, g, x, y, w, h) => S.draw(g, c => c.fillRect(x - w / 2, y - h / 2, w, h));   // rectangle centred on (x, y)
+// A field made from a coverage (shapes.js, fromCoverage) keeps it here until its distances are
+// first read: what follows is then read from the coverage alone, the same as the distances give it.
+export const EARLY = Symbol.for('field.early');
+const early = a => { const e = a[EARLY]; return e && !e.done ? e : null; };
+// Where a field is above 0, as 1s and 0s: more than half covered (read, never written).
+export function insideOf(a) {
+  const e = early(a);
+  if (e) {
+    if (!e.ins) { const c = e.cov, m = e.ins = new Uint8Array(c.length); for (let i = 0; i < c.length; i++) m[i] = c[i] > 0.5 ? 1 : 0; }
+    return e.ins;
+  }
+  const f = a.f, out = new Uint8Array(f.length);
+  for (let i = 0; i < f.length; i++) out[i] = f[i] > 0 ? 1 : 0;
+  return out;
+}
+// The coverage a field gives back, 0.5 + f·k held to 0…1. From the coverage: in its soft edge, that coverage
+// again (through f's float); else 0 or 1, but where the nearest pixel on the other side of half-covered is
+// a step away (1 px²), f is ±0.5/k
+export function levelOf(a) {
+  const e = early(a);
+  if (!e) return a.f.map(v => Math.min(1, Math.max(0, 0.5 + v * a.g.k)));
+  const { g: { W, H, k }, cov } = e, out = new Float32Array(W * H), F32 = Math.fround, held = v => Math.min(1, Math.max(0, v));
+  const lo = held(0.5 + F32(-(1 - 0.5) / k) * k), hi = held(0.5 + F32((1 - 0.5) / k) * k);
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
+    const c = cov[i];
+    if (c > 0.02 && c < 0.98) { out[i] = held(0.5 + F32((c - 0.5) / k) * k); continue; }
+    const ins = c >= 0.5, near = (x > 0 && (cov[i - 1] >= 0.5) !== ins) || (x < W - 1 && (cov[i + 1] >= 0.5) !== ins)
+      || (y > 0 && (cov[i - W] >= 0.5) !== ins) || (y < H - 1 && (cov[i + W] >= 0.5) !== ins);
+    out[i] = ins ? (near ? hi : 1) : (near ? lo : 0);
+  }
+  return out;
+}
 export function fieldBox(a) {
-  const { W, H, k, ox, oy } = a.g, b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+  const { W, H, k, ox, oy } = a.g, b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity }, m = insideOf(a);
   for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) {
-    if (a.f[r * W + i] <= 0) continue;
+    if (!m[r * W + i]) continue;
     const x = ox + (i + 0.5) / k, y = oy + (H - r - 0.5) / k;
     if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y;
   }

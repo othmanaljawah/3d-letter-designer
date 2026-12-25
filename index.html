@@ -11,6 +11,17 @@
   <link rel="preload" href="vendor/fonts/Tajawal-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
+  <!-- the 3D view's files, fetched while the page's own load: else each waits for the one that asks for it -->
+  <link rel="modulepreload" href="vendor/three/build/three.module.js">
+  <link rel="modulepreload" href="vendor/three/examples/jsm/controls/OrbitControls.js">
+  <link rel="modulepreload" href="vendor/three/examples/jsm/loaders/FontLoader.js">
+  <link rel="modulepreload" href="vendor/three/examples/jsm/utils/BufferGeometryUtils.js">
+  <link rel="modulepreload" href="vendor/three/examples/jsm/exporters/STLExporter.js">
+  <link rel="modulepreload" href="vendor/three/examples/jsm/libs/fflate.module.js">
+  <link rel="modulepreload" href="export.js">
+  <link rel="modulepreload" href="shapes.js">
+  <link rel="modulepreload" href="vendor/icons/tabler-filled.js">
+  <link rel="modulepreload" href="vendor/icons/simple-icons.js">
   <script type="importmap">
     { "imports": {
         "three": "./vendor/three/build/three.module.js",

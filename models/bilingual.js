@@ -1,5 +1,5 @@
 import { Matrix4, Vector3 } from '../vendor/three/build/three.module.js';
-import { KIT_FOUND, KIT_IMAGES, PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, font, img, newCanvas, part, rng, sel, tab, txt, upright } from './shared.js';
+import { KIT_FOUND, KIT_IMAGES, PRINT_TAB, SEAM, assembled, btn, chk, col, fieldBox, font, img, insideOf, levelOf, newCanvas, part, rng, sel, tab, txt, upright } from './shared.js';
 
 const LATIN_SCRIPT = ['pacifico', 'lobster', 'dancing', 'kaushan'];
 // the bilingual name's Arabic list (Latin fonts fall back to Tajawal for Arabic letters)
@@ -8,9 +8,9 @@ const BILINGUAL_AR = ['rakkas', 'abril', 'playfair', 'cinzel', 'lobster', 'pacif
 // How a name's written line runs (dy/dx): a line through the middle of the ink of every
 // column, each column weighted by how much ink it has.
 function lineSlope(F) {
-  const { W, H, k, ox, oy } = F.g; let Wt = 0, sx = 0, sy = 0; const cols = [];
+  const { W, H, k, ox, oy } = F.g, ink = insideOf(F); let Wt = 0, sx = 0, sy = 0; const cols = [];
   for (let i = 0; i < W; i++) {
-    let n = 0, sm = 0; for (let r = 0; r < H; r++) if (F.f[r * W + i] > 0) { n++; sm += oy + (H - r - 0.5) / k; }
+    let n = 0, sm = 0; for (let r = 0; r < H; r++) if (ink[r * W + i]) { n++; sm += oy + (H - r - 0.5) / k; }
     if (n) { const x = ox + (i + 0.5) / k; cols.push([x, sm / n, n]); Wt += n; sx += n * x; sy += sm; }
   }
   if (!Wt) return 0;
@@ -22,8 +22,8 @@ function lineSlope(F) {
 // hull of those points, and for each of its edges at least a fifth of the ink's width long the turn (degrees,
 // anticlockwise, to 0.1°) that lays it on the floor, if it is within 20°.
 function restAngles(F) {
-  const { W, H } = F.g, P = []; let x0 = W, x1 = -1;
-  for (let i = 0; i < W; i++) for (let r = H - 1; r >= 0; r--) if (F.f[r * W + i] > 0) { P.push([i, -r]); x0 = Math.min(x0, i); x1 = Math.max(x1, i); break; }
+  const { W, H } = F.g, m = insideOf(F), P = []; let x0 = W, x1 = -1;
+  for (let i = 0; i < W; i++) for (let r = H - 1; r >= 0; r--) if (m[r * W + i]) { P.push([i, -r]); x0 = Math.min(x0, i); x1 = Math.max(x1, i); break; }
   const lo = [], cr = (o, a, c) => (a[0] - o[0]) * (c[1] - o[1]) - (a[1] - o[1]) * (c[0] - o[0]);
   for (const q of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
   const out = [];
@@ -42,8 +42,8 @@ function restScore(F) {
 }
 // The box of a field's ink in its pixels (columns i, rows r from the top), as a canvas is read.
 function inkPx(F) {
-  const { W, H } = F.g; let x0 = W, x1 = -1, y0 = H, y1 = -1;
-  for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, r); y1 = Math.max(y1, r); }
+  const { W, H } = F.g, m = insideOf(F); let x0 = W, x1 = -1, y0 = H, y1 = -1;
+  for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (m[r * W + i]) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, r); y1 = Math.max(y1, r); }
   return x1 < 0 ? null : { x0, x1, y0, y1 };
 }
 // How a piece stands, read from its pixels: its area (mm²), the middle of its ink (x from the
@@ -51,8 +51,8 @@ function inkPx(F) {
 // the ends of what touches the floor (its lowest 0.4 mm, at least one pixel row), x from that middle too.
 function inkStats(F) {
   const b = inkPx(F); if (!b) return null;
-  const { W, k } = F.g, band = b.y1 + 1 - Math.max(1, 0.4 * k), xc = (b.x0 + b.x1) / 2; let n = 0, sx = 0, sy = 0, cl = Infinity, cr = -1;
-  for (let r = b.y0; r <= b.y1; r++) for (let i = b.x0; i <= b.x1; i++) if (F.f[r * W + i] > 0) { n++; sx += i + 0.5; sy += r + 0.5; if (r >= band) { cl = Math.min(cl, i); cr = Math.max(cr, i); } }
+  const { W, k } = F.g, m = insideOf(F), band = b.y1 + 1 - Math.max(1, 0.4 * k), xc = (b.x0 + b.x1) / 2; let n = 0, sx = 0, sy = 0, cl = Infinity, cr = -1;
+  for (let r = b.y0; r <= b.y1; r++) for (let i = b.x0; i <= b.x1; i++) if (m[r * W + i]) { n++; sx += i + 0.5; sy += r + 0.5; if (r >= band) { cl = Math.min(cl, i); cr = Math.max(cr, i); } }
   return { area: n / k / k, cx: (sx / n - xc) / k, cz: (b.y1 + 1 - sy / n) / k, cL: (cl - xc) / k, cR: (cr + 1 - xc) / k };
 }
 // The piece's outlines are rounded (4 passes, see soften in shapes.js), so
@@ -135,7 +135,7 @@ function settle(geos, cm0) {
 }
 // The convex hull of points [x, y], anticlockwise (monotone chain).
 // Coverage (0…1 per pixel) of a field.
-const covOf = F => F.f.map(v => Math.min(1, Math.max(0, 0.5 + v * F.g.k)));
+const covOf = levelOf;
 // A field turned by `a` (radians, anticlockwise) about (0, 0) and resampled onto grid g.
 function turnField(S, F, g, a) {
   const s = F.g, src = covOf(F), { W, H, k, ox, oy } = g, cov = new Float32Array(W * H), cs = Math.cos(a), sn = Math.sin(a);
@@ -148,7 +148,7 @@ function turnField(S, F, g, a) {
       cov[r * W + i] = (at(i0, r0) * (1 - tx) + at(i0 + 1, r0) * tx) * (1 - ty) + (at(i0, r0 + 1) * (1 - tx) + at(i0 + 1, r0 + 1) * tx) * ty;
     }
   }
-  return S.coverage(g, cov);
+  return S.coverage(g, cov, true);
 }
 // A field turned by a about the origin and then moved by (tx, ty), resampled into grid g.
 function placeField(S, F, g, tx, ty, a) {
@@ -162,14 +162,14 @@ function placeField(S, F, g, tx, ty, a) {
       cov[r * W + i] = (at(i0, r0) * (1 - tx2) + at(i0 + 1, r0) * tx2) * (1 - ty2) + (at(i0, r0 + 1) * (1 - tx2) + at(i0 + 1, r0 + 1) * tx2) * ty2;
     }
   }
-  return S.coverage(g, cov);
+  return S.coverage(g, cov, true);
 }
 // A draft sheared upright on its canvas: the browser draws it again through the transform
 // (1, -s, 0, 1, 0, s·X) (pixels, y down: about column X), smoothed at «high», so the pixels are the browser's own.
 function shearPx(S, F, s, X) {
   // (from a copy, as there: an ordinary canvas the piece is drawn onto)
   const cv = newCanvas(); cv.width = F.g.W; cv.height = F.g.H; cv.getContext('2d').drawImage(canvasOf(F), 0, 0);
-  return S.draw(F.g, d => { d.setTransform(1, -s, 0, 1, 0, s * X); d.imageSmoothingEnabled = true; d.imageSmoothingQuality = 'high'; d.drawImage(cv, 0, 0); }, true);
+  return S.draw(F.g, d => { d.setTransform(1, -s, 0, 1, 0, s * X); d.imageSmoothingEnabled = true; d.imageSmoothingQuality = 'high'; d.drawImage(cv, 0, 0); }, true, true);
 }
 // A field as a canvas holds it (one it reads back, so kept in memory): its coverage as the alpha of
 // its pixels (as the canvas it was drawn on had it, if kept).
@@ -203,7 +203,7 @@ function shearField(S, F, g, v, dy = 0) {
       cov[r * W + i] = (at(i0, r0) * (1 - tx) + at(i0 + 1, r0) * tx) * (1 - ty) + (at(i0, r0 + 1) * (1 - tx) + at(i0 + 1, r0 + 1) * tx) * ty;
     }
   }
-  return S.coverage(g, cov);
+  return S.coverage(g, cov, true);
 }
 // The loose pieces of a name (dots, letters that don't join the next one) pulled straight onto the
 // rest, nearest first, until each overlaps it by `over` mm (or by over(area in mm²) for each piece): the
@@ -253,7 +253,7 @@ function attachPieces(S, F, over = 1.2) {
     for (let p = 0; p < n; p++) if (mark[p]) { keep.push(p); al.push(out[p]); out[p] = 0; }
     keep.forEach((p, m) => { const i = p % W + sx, r = Math.floor(p / W) + sy; if (i >= 0 && r >= 0 && i < W && r < H) out[r * W + i] = Math.max(out[r * W + i], al[m]); });
   }
-  return S.coverage(F.g, out);
+  return S.coverage(F.g, out, true);
 }
 function convexHull(P) {
   const q = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -348,7 +348,7 @@ export const bilingual = {
     const R0 = Math.max(Math.hypot(p.arW, Math.max(picH, p.arH * 3)) / 2, ...items.map(([it]) => Math.abs(it.base) + it.h / 2 + 10)) * 1.1 + 12;
     let sc = 1;
     const arField = (g, v, rot = 0) => (pic ? S.image(g, pic, 0, 0, p.arW * sc, { mode: 'dark', rot: Math.atan(v) })
-      : items.length ? S.draw(g, c => { if (v) c.transform(1, v, 0, 1, 0, 0); if (rot) c.rotate(rot); c.scale(sc, sc); drawAr(c); }) : null);
+      : items.length ? S.draw(g, c => { if (v) c.transform(1, v, 0, 1, 0, 0); if (rot) c.rotate(rot); c.scale(sc, sc); drawAr(c); }, false, true) : null);
     // the name's own line, as the font writes it: the weighted fit through every column's ink centre.
     // «مايل لليسار / لليمين / مستقيم» shear it to a slight slope (or level); a name the font writes steeply
     // (such as محمد in Ruqaa) stays as it is written.
@@ -374,7 +374,7 @@ export const bilingual = {
       // (turned by rot, the canvas turned before it draws: on a canvas big enough for the turned name)
       const arPx = (lo, rot = 0) => { const [it, x] = items[0], h = 100 * it.k * sc, wm = Math.max(it.adv * sc, 0.6 * h), Cm = Math.max(wm + 30, h * 2.2 + 30, 80, rot ? Math.hypot(wm, h) + 30 : 0);
         const kp = lo ? 2.2 : Math.max(6, Math.min(8, 2400 / Cm)), C = Math.round(Cm * kp), ax = (x - it.mid[0]) * sc, ay = (it.base - it.mid[1]) * sc;
-        return S.draw({ k: kp, W: C, H: C, ox: ax - C / 2 / kp, oy: ay - C / 2 / kp }, c => it.drawPx(c, C / 2, C / 2, kp, 0.8, sc, rot)); };
+        return S.draw({ k: kp, W: C, H: C, ox: ax - C / 2 / kp, oy: ay - C / 2 / kp }, c => it.drawPx(c, C / 2, C / 2, kp, 0.8, sc, rot), false, true); };
       const draft = (rot = 0) => attachPieces(S, one ? arPx(true, rot) : arField(gD, 0, rot), snapOver), whole = (rot = 0) => attachPieces(S, one ? arPx(false, rot) : arField(gA, 0, rot), snapOver);
       const want = Math.tan((slantOf[p.tilt] ?? 0) * D2R) - shear, s0 = lineSlope(draft()), level = p.tilt !== 'N' && Math.abs(s0) < Math.tan(30 * D2R);
       if (level) v = want - s0;
@@ -387,8 +387,8 @@ export const bilingual = {
       // a canvas does, so it is the very same pixels on any computer (fonts are drawn a little differently
       // on each, and a step more or a smoothing of our own would tip near choices: how نورة rests, where the J of
       // «Joud» joins)
-      const meanCol = F => { const { W, H } = F.g; let n = 0, sx = 0;
-        for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { n++; sx += i; }
+      const meanCol = F => { const { W, H } = F.g, m = insideOf(F); let n = 0, sx = 0;
+        for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (m[r * W + i]) { n++; sx += i; }
         return n ? sx / n : 0; };
       const deslope = F => { const e = want - lineSlope(F); v = Math.abs(e) < 0.005 ? 0 : e; return v ? shearPx(S, F, v, meanCol(F)) : F; };
       // (a draft whose line is kept, sheared by the slant asked for, is sheared about the middle of its ink too: only the
@@ -456,11 +456,11 @@ export const bilingual = {
     // first width; never taller than 0.87 of the Arabic (then 0.85). It is finally drawn at 8 px/mm.
     const enAt = (h, k, join) => {
       const it = S.textItem(en, enFont, { k: h / 100 }), Cm = Math.max(Math.max(it.adv, 0.6 * h) + 30, h * 2.2 + 30, 80), C = Math.round(Cm * k);
-      const F = S.draw({ k, W: C, H: C, ox: -C / 2 / k, oy: -C / 2 / k }, c => it.drawPx(c, C / 2, C / 2, k, 1), !join);
+      const F = S.draw({ k, W: C, H: C, ox: -C / 2 / k, oy: -C / 2 / k }, c => it.drawPx(c, C / 2, C / 2, k, 1), !join, true);
       return { it, F: join ? attachPieces(S, F, snapOver) : F };
     };
-    const inkBox = F => { const { W, H, k, ox, oy } = F.g; let i0 = W, i1 = -1, r0 = H, r1 = -1;
-      for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (F.f[r * W + i] > 0) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); r0 = Math.min(r0, r); r1 = Math.max(r1, r); }
+    const inkBox = F => { const { W, H, k, ox, oy } = F.g, m = insideOf(F); let i0 = W, i1 = -1, r0 = H, r1 = -1;
+      for (let r = 0; r < H; r++) for (let i = 0; i < W; i++) if (m[r * W + i]) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); r0 = Math.min(r0, r); r1 = Math.max(r1, r); }
       return { w: (i1 - i0) / k, h: (r1 + 1 - r0) / k, cx: ox + (i0 + i1 + 1) / 2 / k, cy: oy + (H - (r0 + r1 + 1) / 2) / k }; };
     let E = null, E1 = null, eb = null;
     if (en) {
@@ -508,7 +508,7 @@ export const bilingual = {
       // made small by the browser (a name drawn in parts, or a picture, is read at 8 px/mm, between our pixels)
       const fine = (F, kf = 8) => { const { W: FW, H: FH, k, ox, oy } = F.g, fb = fieldBox(F), x0 = fb.x0 - 1 / k, y0 = fb.y0 - 1 / k;
         const W = Math.ceil((fb.x1 - fb.x0 + 2 / k) * kf), H = Math.ceil((fb.y1 - fb.y0 + 2 / k) * kf), f = new Float32Array(W * H);
-        const at = (i, r) => (i < 0 || r < 0 || i >= FW || r >= FH ? -1 : F.f[r * FW + i]);
+        const Ff = F.f, at = (i, r) => (i < 0 || r < 0 || i >= FW || r >= FH ? -1 : Ff[r * FW + i]);
         for (let r = 0; r < H; r++) { const y = y0 + (H - r - 0.5) / kf, v = FH - (y - oy) * k - 0.5, r0 = Math.floor(v), ty = v - r0;
           for (let i = 0; i < W; i++) { const u = (x0 + (i + 0.5) / kf - ox) * k - 0.5, i0 = Math.floor(u), tx = u - i0;
             f[r * W + i] = (at(i0, r0) * (1 - tx) + at(i0 + 1, r0) * tx) * (1 - ty) + (at(i0, r0 + 1) * (1 - tx) + at(i0 + 1, r0 + 1) * tx) * ty; } }
@@ -589,8 +589,8 @@ export const bilingual = {
         E: E1 && placeField(S, E1, g, mx - (eb.cx * Math.cos(phi) - eb.cy * Math.sin(phi)), my - (eb.cx * Math.sin(phi) + eb.cy * Math.cos(phi)), phi) };
     };
     // pixel samples of a field: [x, y]
-    const pts = (f, step = 1) => { const { W, H, k, ox, oy } = g, out = [];
-      for (let r = 0; r < H; r += step) for (let i = 0; i < W; i += step) if (f.f[r * W + i] > 0) out.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
+    const pts = (f, step = 1) => { const { W, H, k, ox, oy } = g, m = insideOf(f), out = [];
+      for (let r = 0; r < H; r += step) for (let i = 0; i < W; i += step) if (m[r * W + i]) out.push([ox + (i + 0.5) / k, oy + (H - r - 0.5) / k]);
       return out; };
     // ---- stand at the steadiest angle ----
     let th = p.stand ? 0 : p.arRot * D2R;
@@ -615,8 +615,8 @@ export const bilingual = {
     // the writing line: where the letter bodies sit (script fonts such as Ruqaa draw their falling tails
     // above the font's own baseline), i.e. the lowest row at least half as full as the fullest row
     if (p.cutDesc && items.length) {
-      const f = arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 600), 0), { W, H, k, oy } = f.g, rows = [];
-      for (let r = 0; r < H; r++) { let n = 0; for (let i = 0; i < W; i++) if (f.f[r * W + i] > 0) n++; rows.push(n); }
+      const f = arField(S.grid({ x0: -R0, y0: -R0, x1: R0, y1: R0 }, 600), 0), { W, H, k, oy } = f.g, m = insideOf(f), rows = [];
+      for (let r = 0; r < H; r++) { let n = 0; for (let i = 0; i < W; i++) if (m[r * W + i]) n++; rows.push(n); }
       const top = Math.max(...rows); let r = H - 1;
       while (r > 0 && rows[r] < top * 0.5) r--;
       const yl = oy + (H - r - 1) / k;
