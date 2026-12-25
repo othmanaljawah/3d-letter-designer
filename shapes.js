@@ -248,22 +248,25 @@ export function grid({ x0, y0, x1, y1 }, maxPx = 1100, maxK = 6) {
   return { k, W, H, ox: x0 - 1 / k, oy: y0 - 1 / k };
 }
 const BIG = 1e20;
-function edt1d(f, n, d, v, z) {
-  let k = 0; v[0] = 0; z[0] = -BIG; z[1] = BIG;
+// (h: room for f[q] + q², worked out once per q)
+function edt1d(f, n, d, v, z, h) {
+  for (let q = 0; q < n; q++) h[q] = f[q] + q * q;
+  let k = 0, vk = 0; v[0] = 0; z[0] = -BIG; z[1] = BIG;
   for (let q = 1; q < n; q++) {
-    let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
-    while (s <= z[k]) { k--; s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
-    k++; v[k] = q; z[k] = s; z[k + 1] = BIG;
+    const hq = h[q];
+    let s = (hq - h[vk]) / (2 * q - 2 * vk);
+    while (s <= z[k]) { k--; vk = v[k]; s = (hq - h[vk]) / (2 * q - 2 * vk); }
+    k++; v[k] = vk = q; z[k] = s; z[k + 1] = BIG;
   }
-  k = 0;
-  for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
+  k = 0; vk = v[0];
+  for (let q = 0; q < n; q++) { while (z[k + 1] < q) vk = v[++k]; d[q] = (q - vk) * (q - vk) + f[vk]; }
 }
 // Squared distance (px²) from every pixel to the nearest pixel where `feat` is true.
 // Down the columns first: with only 0 or nothing to start from, that is the distance to the nearest
 // feature above or below, found in two sweeps over whole rows (in memory order) instead of a
 // parabola envelope per column, for the same whole numbers; a column with no feature keeps the envelope.
 function edt(feat, W, H) {
-  const n = Math.max(W, H), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  const n = Math.max(W, H), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1), h = new Float64Array(n);
   const out = new Float64Array(W * H), near = new Int32Array(W).fill(-1);
   for (let y = 0; y < H; y++) for (let x = 0, r = y * W; x < W; x++) { if (feat[r + x]) near[x] = y; out[r + x] = near[x]; }
   const has = near.map(y => y >= 0); near.fill(-1);
@@ -276,13 +279,13 @@ function edt(feat, W, H) {
   for (let x = 0; x < W; x++) {
     if (has[x]) continue;
     for (let y = 0; y < H; y++) f[y] = BIG;
-    edt1d(f, H, d, v, z);
+    edt1d(f, H, d, v, z, h);
     for (let y = 0; y < H; y++) out[y * W + x] = d[y];
   }
   for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) f[x] = out[y * W + x];
-    edt1d(f, W, d, v, z);
-    for (let x = 0; x < W; x++) out[y * W + x] = d[x];
+    f.set(out.subarray(y * W, y * W + W));
+    edt1d(f, W, d, v, z, h);
+    out.set(d.subarray(0, W), y * W);
   }
   return out;
 }

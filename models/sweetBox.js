@@ -73,54 +73,75 @@ export const sweetBox = {
     const v = Math.max(0.55, Math.cbrt(2 * x1 * 2 * y1 * z1 / 2.2e6)), nx = Math.ceil(2 * x1 / v) + 1, ny = Math.ceil(2 * y1 / v) + 1, nz = Math.ceil(z1 / v) + 2;
     // (the lowest layer lies under the table: negative there, so the cut falls exactly on z = 0)
     const xs = Float64Array.from({ length: nx }, (_, i) => -x1 + i * v), ys = Float64Array.from({ length: ny }, (_, j) => -y1 + j * v), zOf = k => -v / 2 + k * v;
-    const colOf = x => {                             // what depends on x alone
+    const colAt = x => {                             // what depends on x alone (p, m: the same a step to either side, once asked for)
       const X = Math.abs(x), s = sOf(X);
-      return { x, X, s, n: 2 + 2 * clamp((s - sN) / (1 - sN)), tap: smooth((X - Lb) / Tl), al: alpha(x, X), end: X > xN - 6 };
+      return { x, X, s, n: 2 + 2 * clamp((s - sN) / (1 - sN)), tap: smooth((X - Lb) / Tl), al: alpha(x, X), end: X > xN - 6, p: null, m: null };
+    };
+    const cols = Array.from(xs, colAt);
+    const colOf = x => {                             // kept for the grid's columns, where most points lie
+      const i = Math.round((x + x1) / v);
+      return i >= 0 && i < nx && xs[i] === x ? cols[i] : colAt(x);
     };
     // the outer surface's distance from the axis at x, round the angle th (cos c, sin sn); zz: the point's height on the axis
     const Rof = (x, q, th, c, sn, zz) => {
       const Rs = q.s * Math.pow(Math.pow(Math.abs(c) / b, q.n) + Math.pow(Math.abs(sn) / a, q.n), -1 / q.n), zr = sn * Rs;
       let env = clamp((zr + z0 - 5) / 10), dent = 0;
       if (NB && c < 0) {
-        const pf = S.value(NB.f, x + NB.cx, zz - (zc - z0) + NB.cy, -9);
+        const pf = recess(x, zz);
         env *= clamp((-pf - 3) / 6); dent = PD * smooth(pf / 0.9 + 0.5) * Math.min(1, -c * 3);
       }
       const d = A * env * (0.7 * Math.sin(0.31 * zr + 0.05 * x + ph[0]) + 0.5 * Math.sin(0.2 * zr - 0.045 * x + ph[1]) + 0.4 * Math.sin(0.11 * x + 2 * th + ph[2])) * (1 - 0.6 * q.tap)
         + q.tap * (1 - 0.35 * q.tap) * A * 2.2 * Math.sin(11 * th + ph[0]) * q.s;
       return Rs + d - dent;
     };
-    // the field at a point (q: its x's column, when known)
-    const field = (x, y, z, q = colOf(x)) => {
+    // the recess's field at (x, zz); the last few kept, as one point asks for the same ones again
+    const rk = new Float64Array(8), rv = new Float64Array(4);
+    let rn = 0;
+    const recess = (x, zz) => {
+      for (let i = 0; i < 4; i++) if (rk[2 * i] === x && rk[2 * i + 1] === zz) return rv[i];
+      const i = rn++ & 3, f = S.value(NB.f, x + NB.cx, zz - (zc - z0) + NB.cy, -9);
+      rk[2 * i] = x; rk[2 * i + 1] = zz; rv[i] = f;
+      return f;
+    };
+    // the field at a point (q: its x's column, when known): min(max(wall ∧ opening, ends), z).
+    // sign: only whether it is positive is wanted (iso, given the field itself to place the points, uses
+    // no more of the grid's values or its own), so a part that settles that ends it early; and the wall's
+    // slope only scales fo down, which can change that only where fo >= t above the floor, so elsewhere
+    // it is not worked out. The surface comes out the same, point for point
+    const field = (x, y, z, q = colOf(x), sign = false) => {
+      if (sign && z <= 0) return z;                 // under the table
       const zz = z - z0, r = Math.hypot(y, zz), th = Math.atan2(zz, y), c = r > 1e-9 ? y / r : 1, sn = r > 1e-9 ? zz / r : 0;
+      let fe = -Infinity;
+      if (q.end && r < Rmax) {                       // the wrapper ends
+        const e = Re(th), w = clamp((r - r0) / (e - r0)), Xm = xN + 17 * w ** 1.2 + Ar * w ** 1.5 * Math.sin(7 * th + 0.7 * Math.sin(3 * th + seed));
+        const hw = 1.9 + 0.9 * Math.max(0, 1 - 1.6 * w), slope = 20 / (e - r0);
+        fe = Math.min((hw - Math.abs(q.X - Xm)) / Math.sqrt(1 + slope * slope), e - r);
+        if (sign && fe > 0) return z;
+      }
       let f = -1;
       if (q.s > 0 && r < (q.s * Math.max(a, b) + 3 * A) * 1.5 + 2) {
+        const fa = q.al > 0 ? (Math.abs(Math.atan2(-c, sn)) - q.al) * r : Infinity;   // the opening
+        if (sign && fa <= 0) return fa;
         const R = Rof(x, q, th, c, sn, zz);
         let fo = R - r;
-        if (Math.abs(fo) < t + 2) {
+        if (Math.abs(fo) < t + 2 && (!sign || (fo >= t && z >= t))) {
           // near the wall: its distance measured square to the surface, so the wall is t thick on the taper and the pleats too
-          const h = 0.25, e = 0.02, dx = (Rof(x + h, colOf(x + h), th, c, sn, zz) - Rof(x - h, colOf(x - h), th, c, sn, zz)) / (2 * h);
+          const h = 0.25, e = 0.02, dx = (Rof(x + h, q.p ??= colAt(x + h), th, c, sn, zz) - Rof(x - h, q.m ??= colAt(x - h), th, c, sn, zz)) / (2 * h);
           const dt = (Rof(x, q, th + e, Math.cos(th + e), Math.sin(th + e), zz) - Rof(x, q, th - e, Math.cos(th - e), Math.sin(th - e), zz)) / (2 * e) / Math.max(r, 1);
           fo /= Math.sqrt(1 + dx * dx + dt * dt);
         }
-        f = Math.max(Math.min(fo, t - fo), Math.min(fo, t - z));                     // the wall, or the floor up to the wall's thickness
-        if (q.al > 0) f = Math.min(f, (Math.abs(Math.atan2(-c, sn)) - q.al) * r);      // the opening
+        f = Math.min(Math.max(Math.min(fo, t - fo), Math.min(fo, t - z)), fa);     // the wall, or the floor up to the wall's thickness
       }
-      if (q.end && r < Rmax) {
-        const e = Re(th), w = clamp((r - r0) / (e - r0)), Xm = xN + 17 * w ** 1.2 + Ar * w ** 1.5 * Math.sin(7 * th + 0.7 * Math.sin(3 * th + seed));
-        const hw = 1.9 + 0.9 * Math.max(0, 1 - 1.6 * w), slope = 20 / (e - r0);
-        f = Math.max(f, Math.min((hw - Math.abs(q.X - Xm)) / Math.sqrt(1 + slope * slope), e - r));
-      }
-      return Math.min(f, z);                         // cut flat on the table
+      return Math.min(Math.max(f, fe), z);           // cut flat on the table
     };
-    const cols = Array.from(xs, colOf);
     const layer = (k, F) => {
       const z = zOf(k);
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-        F[i + nx * j] = k === nz - 1 || j === 0 || j === ny - 1 || i === 0 || i === nx - 1 ? -1 : field(xs[i], ys[j], z, cols[i]);
+        F[i + nx * j] = k === nz - 1 || j === 0 || j === ny - 1 || i === 0 || i === nx - 1 ? -1 : field(xs[i], ys[j], z, cols[i], true);
       }
     };
     // about a million triangles at the default size; the grid step stays under the wall's thickness, so no wall breaks
-    const shell = S.iso(layer, nx, ny, nz, (i, j, k) => [xs[i], ys[j], zOf(k)], field);
+    const shell = S.iso(layer, nx, ny, nz, (i, j, k) => [xs[i], ys[j], zOf(k)], (x, y, z) => field(x, y, z, colOf(x), true));
     if (!shell) return [];
     shell.userData.smooth = true;                    // shaded as the soft surface it is
     const body = S.merge([shell]);

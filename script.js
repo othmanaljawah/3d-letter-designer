@@ -67,7 +67,22 @@ function sortFavs() {
   mods.append(...rows.filter(r => favs.has(+r.dataset.i)), ...rows.filter(r => !favs.has(+r.dataset.i)));
 }
 
+// A model the pointer rests on (a finger: touches; or the keyboard reaches) starts building meanwhile,
+// where nothing else is building, so a click on it finds it done or under way. Not a finger that scrolls.
+let warmTimer = 0;
+const warmRow = (e, wait) => {
+  const row = e.target.closest?.('.mb') && e.target.closest('.mrow');
+  clearTimeout(warmTimer);
+  if (!row) return;
+  const i = +row.dataset.i;
+  warmTimer = setTimeout(() => { if (i !== activeModel && MODELS[i][3]) app.warmKit?.(MODELS[i][3]); }, wait);
+};
+mods.addEventListener('pointerover', e => warmRow(e, e.pointerType === 'mouse' ? 150 : 80));
+mods.addEventListener('focusin', e => warmRow(e, 150));
+for (const ev of ['pointerleave', 'pointercancel']) mods.addEventListener(ev, () => clearTimeout(warmTimer));
+
 mods.addEventListener('click', e => {
+  clearTimeout(warmTimer);
   const row = e.target.closest('.mrow'); if (!row) return;
   const i = +row.dataset.i;
   if (e.target.closest('.mb')) {
@@ -865,6 +880,8 @@ if (!THREE) {
   // mind doesn't wait for a model nobody wants any more. Any failure builds on the page, as before.
   // The last models built are kept (as the worker sent them, within a memory budget), so going back to one
   // with the same settings and pictures (another model and back, an undo, a letter typed and deleted) is at once.
+  // warm(kit, p) builds one nobody has asked for yet, only while nothing asked for is building, into what is
+  // kept: if it is then asked for, it is the same job going on; anything else asked for, or warmed, drops it.
   const buildParts = (() => {
     let cur = null, spare = null, busy = null, off = false, seq = 0, keptBytes = 0, picSeq = 0;
     const kept = new Map(), picId = new WeakMap(), BUDGET = ((navigator.deviceMemory ?? 4) >= 8 ? 256 : 64) * 2 ** 20;
@@ -891,7 +908,7 @@ if (!THREE) {
     const stop = () => {                        // no workers from now on: what one had is built here
       for (const s of [cur, spare]) s?.w.terminate();
       cur = spare = null; off = true;
-      if (busy) { const job = busy; busy = null; here(job); }
+      if (busy) { const job = busy; busy = null; if (job.warm) job.resolve(null); else here(job); }
     };
     const spawn = () => {
       let w;
@@ -907,7 +924,8 @@ if (!THREE) {
           const job = busy;
           if (s !== cur || !job || data.id !== job.id) return;
           busy = null;
-          if (data.error && !data.error.kitMsg) { console.warn('build worker:', data.error.message, '(built on the page)'); here(job); }
+          if (job.warm) { if (!data.error) keep(job.key, data); job.resolve(null); }
+          else if (data.error && !data.error.kitMsg) { console.warn('build worker:', data.error.message, '(built on the page)'); here(job); }
           else if (data.error) job.reject(Object.assign(new Error(data.error.message), { kitMsg: data.error.kitMsg }));
           else {
             found(job.kit, data); keep(job.key, data);
@@ -919,26 +937,42 @@ if (!THREE) {
       return s;
     };
     cur = spawn(); if (!cur) off = true;
-    return (kit, p) => {
-      const job = { id: ++seq, kit, p }, done = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
-      if (busy) {
-        busy.resolve(SKIPPED);
-        if (busy.sent) { cur.w.terminate(); cur = spare ?? spawn(); spare = null; if (!cur) off = true; }
-        busy = null;
-      }
-      const key = keyOf(kit, p), hit = kept.get(key);
-      if (hit) { kept.delete(key); kept.set(key, hit); found(kit, hit); job.resolve(unpackParts(copyOf(hit.parts))); return done; }
-      if (off) { here(job); return done; }
-      job.key = key; busy = job;
+    const send = job => {
       const s = cur;
       s.ready.then(ok => {
         if (busy !== job || !ok || s !== cur) return;  // dropped meanwhile, or the failure already built it here
         job.sent = true;
-        s.w.postMessage({ id: job.id, kit, p, images: [...KIT_IMAGES].filter(([k]) => k.startsWith(kit + '.')) });
+        s.w.postMessage({ id: job.id, kit: job.kit, p: job.p, images: [...KIT_IMAGES].filter(([k]) => k.startsWith(job.kit + '.')) });
         spare ??= spawn();                      // the next one loads meanwhile, ready to take over
       });
+    };
+    const drop = () => {                        // the job going on is not wanted any more
+      busy.resolve(busy.warm ? null : SKIPPED);
+      if (busy.sent) { cur.w.terminate(); cur = spare ?? spawn(); spare = null; if (!cur) off = true; }
+      busy = null;
+    };
+    const build = (kit, p) => {
+      const key = keyOf(kit, p);
+      if (busy?.warm && busy.key === key) { busy.warm = false; return busy.done; }   // already under way
+      const job = { id: ++seq, kit, p }, done = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
+      if (busy) drop();
+      const hit = kept.get(key);
+      if (hit) { kept.delete(key); kept.set(key, hit); found(kit, hit); job.resolve(unpackParts(copyOf(hit.parts))); return done; }
+      if (off) { here(job); return done; }
+      job.key = key; job.done = done; busy = job;
+      send(job);
       return done;
     };
+    build.warm = (kit, p) => {
+      const key = keyOf(kit, p);
+      if (off || (busy && (!busy.warm || busy.key === key)) || kept.has(key)) return;
+      if (busy) drop();
+      const job = { id: ++seq, kit, p, key, warm: true };
+      job.done = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
+      busy = job;
+      send(job);
+    };
+    return build;
   })();
   async function buildKit() {
     const gen = ++kitGen, kit = activeKit;
@@ -1351,6 +1385,7 @@ if (!THREE) {
   $('#physmore').addEventListener('click', () => physFull(!$('#physpanel').classList.contains('full')));
   $('#stand').addEventListener('click', standTest);
   app.standTest = standTest;
+  app.warmKit = kit => { if (kit !== 'letterName') buildParts.warm(kit, { ...(kitState[kit] ?? kitDefaults(kit)), _bed: currentPrinter().bed }); };
   app.fitCheck = () => fitCheck(activeKit === 'letterName' ? undefined : kitPlate());
 
   fontSel.value = 'bold';
