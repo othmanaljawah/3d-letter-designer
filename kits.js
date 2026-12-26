@@ -97,3 +97,24 @@ export function cleanParams(key, raw) {
   }
   return out;
 }
+
+// ---------- text a model can print ----------
+// Arabic, Latin, digits and punctuation: an emoji or another script would come out as a solid blob, or as nothing.
+// A control can narrow this (`chars`: the one character allowed), add symbols (`allow`), or be `raw`: text a QR code carries, never drawn.
+const DRAWN = /^[\p{Script=Arabic}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]$/u;
+const NOT_DRAWN = /^[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}]$/u;
+// the first character of v that the control cannot print, or ''
+export function textBad(c, v) {
+  if (c.type !== 'text' || c.raw) return '';
+  for (const ch of v) {
+    if (/\s/.test(ch) || c.allow?.includes(ch)) continue;
+    if (c.chars ? !c.chars.test(ch) : !DRAWN.test(ch) || NOT_DRAWN.test(ch)) return ch;
+  }
+  return '';
+}
+// why a name from the name list does not suit this model's name field: 'long', 'chars', or '' when it does
+export function nameProblem(key, name) {
+  const c = KITS[key].nameKey && KITS[key].tabs.flatMap(tb => tb.c).find(x => x.k === KITS[key].nameKey);
+  if (!c || c.type !== 'text') return '';
+  return [...name].length > c.max ? 'long' : textBad(c, name) ? 'chars' : '';
+}

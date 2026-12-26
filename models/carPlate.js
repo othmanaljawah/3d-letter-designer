@@ -48,7 +48,7 @@ const PLATE_SIZES = { saN: { hp: 46 }, saW: { hp: 36 }, saL: { hp: 24 }, us: { h
 
 // «ميدالية بشكل لوحة مركبة»: a keychain-size car plate in simplified Gulf or US layouts.
 export const carPlate = {
-  nameKey: 'num',
+  nameKey: 'num', carryName: false,   // not a person's name: the name typed in another model is not put here
   tabs: [
     tab('الدولة والأرقام', 'Country & numbers',
       { ...sel('country', 'الدولة', 'Country', 'sa', [['sa', 'السعودية', 'Saudi Arabia'], ['us', 'أمريكية', 'United States'],

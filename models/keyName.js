@@ -61,9 +61,10 @@ function band(S, outer, inner) {
 // curved side, legends raised on their flat tops.
 export const keyName = {
   nameKey: 'name',
+  maxLen: 90,   // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself)
   tabs: [
     tab('الحروف', 'Letters',
-      txt('name', 'الحروف: زر لكل حرف (♥ و ★ مسموحة)', 'Letters: one key each (♥ and ★ allowed)', 'M♥A', 10),
+      { ...txt('name', 'الحروف: زر لكل حرف (♥ و ★ مسموحة)', 'Letters: one key each (♥ and ★ allowed)', 'M♥A', 10), allow: '♥★\ufe0f' },
       font('font', 'الخط', 'Font', 'fredoka', ['rakkas', 'abril', 'playfair', 'cinzel', 'lobster', 'pacifico', 'ruqaa', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'mada', 'tinos', 'marhey', 'baloobh', 'lemonada', 'fredoka', 'lilita', 'titan', 'luckiest', 'bungee', 'bebas', 'anton', 'righteous', 'russo', 'chewy', 'bangers', 'poppins', 'rubik', 'baloo', 'shrikhand', 'lobster2', 'marker', 'blackops', 'changa', 'kufam', 'dancing']),
       rng('size', 'حجم الحرف % من الزر', 'Letter size, % of the key', 70, 40, 90)),
     tab('النوع', 'Type',

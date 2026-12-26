@@ -20,6 +20,7 @@ function fillHoles(a) {
 // «ميدالية بستايل الألعاب»: bold words in a dark frame with a drop shadow, like a game badge.
 export const gameBadge = {
   nameKey: 'l1',
+  maxLen: 90,   // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself)
   tabs: [
     tab('الكتابة', 'Writing',
       txt('l1', 'السطر الأول', 'Line 1', 'WANTED', 20), txt('l2', 'السطر الثاني', 'Line 2', '', 24),

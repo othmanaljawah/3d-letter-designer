@@ -5,6 +5,7 @@ const isClassic = p => p.style === 'classic', notClassic = p => p.style !== 'cla
 // «ميدالية اسم بإطار»: a name keychain whose base follows the letters.
 export const medallion = {
   nameKey: 'name',
+  maxLen: 90,   // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself)
   tabs: [
     tab('الكتابة', 'Text',
       // each style has its own set of controls; picking one puts in that style's own starting values

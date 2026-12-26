@@ -6,7 +6,7 @@ export const blockName = {
   nameKey: 'name',
   tabs: [
     tab('الاسم', 'Name',
-      txt('name', 'الاسم (حروف إنجليزية وأرقام)', 'Name (Latin letters and digits)', 'ALEX', 10),
+      { ...txt('name', 'الاسم (حروف إنجليزية وأرقام)', 'Name (Latin letters and digits)', 'ALEX', 10), chars: /[A-Za-z0-9.!?-]/ },
       rng('H', 'الارتفاع (مم)', 'Height (mm)', 24, 15, 60),
       rng('sx', 'عرض الحروف', 'Letter width', 1.25, 1, 1.8, 0.05),
       rng('depth', 'السماكة (مم)', 'Depth (mm)', 16, 5, 30, 0.5),

@@ -77,7 +77,8 @@ function makeViewer(host) {
       const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2 || 50;
       controls.target.copy(c); camera.position.set(c.x + r * 1.2, c.y - r * 1.9, c.z + r * 1.3); camera.near = r / 100; camera.far = r * 40; camera.updateProjectionMatrix(); controls.update(); dirty = true;
     },
-    dispose() { alive = false; ro.disconnect(); controls.dispose(); renderer.dispose(); },
+    // forceContextLoss hands the WebGL context back at once: a browser keeps only about 16, and the oldest (the main view) goes first
+    dispose() { alive = false; ro.disconnect(); controls.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
 }
 
@@ -575,7 +576,8 @@ function openSplitter(app) {
   $d('spZip').addEventListener('click', () => {
     if (!parts.length) { say(L('ارفع مجسم أول', 'Upload a model first')); return; }
     const ex = new STLExporter(), files = {}, pad = n => String(n).padStart(2, '0');
-    const stl = arr => { const m = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3))); const b = boxOf(arr); m.geometry.translate(-(b.lo[0] + b.hi[0]) / 2, -(b.lo[1] + b.hi[1]) / 2, -b.lo[2]); return new Uint8Array(ex.parse(m, { binary: true }).buffer); };
+    // each part is a copy (arr.slice()): centring it for the file must not move the part on screen
+    const stl = arr => { const m = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr.slice(), 3))); const b = boxOf(arr); m.geometry.translate(-(b.lo[0] + b.hi[0]) / 2, -(b.lo[1] + b.hi[1]) / 2, -b.lo[2]); return new Uint8Array(ex.parse(m, { binary: true }).buffer); };
     parts.forEach((p, i) => { files[`part_${pad(i + 1)}.stl`] = stl(p.t); });
     dowels.forEach((d, i) => { files[`dowel_${pad(i + 1)}.stl`] = stl(new Float32Array(d)); });
     app.saveBlob(new Blob([zipSync(files)], { type: 'application/zip' }), 'split-parts.zip');
@@ -804,7 +806,7 @@ function openTimelapse(app, mode) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x303438, 2.4));
   const key = new THREE.DirectionalLight(0xffffff, 2.2); scene.add(key);
   let data = null, mesh = null, bedM = null, noz = null, T = null, playing = false, t0 = 0, tNow = 0, raf = 0, rec = null, exporting = false;
-  dlg.onShut = () => { playing = false; exporting = false; cancelAnimationFrame(raf); rec?.stop(); renderer.dispose(); };
+  dlg.onShut = () => { playing = false; exporting = false; cancelAnimationFrame(raf); rec?.stop(); renderer.dispose(); renderer.forceContextLoss(); };
 
   function size() {
     // the preview is at most 1080p; the video itself is made at the quality chosen

@@ -1,8 +1,8 @@
 // ===== App shell: UI wiring, design state, 3D preview and export =====
 import { t, getLang, setLang } from './i18n.js';
 import { MODELS, DEFAULT_MODEL, COLORS, PRINTERS, DEFAULT_DESIGN, TEMPLATES, FONTS as KIT_FONTS } from './data.js';
-import { KITS, kitDefaults, KIT_IMAGES, KIT_FOUND } from './kits.js';
-import { LETTER_OK, cleanDesign, loadSettings, saveSettings } from './store.js';
+import { KITS, kitDefaults, KIT_IMAGES, KIT_FOUND, textBad, nameProblem } from './kits.js';
+import { LETTER_OK, cleanDesign, loadSettings, saveSettings, loadDraft, saveDraft } from './store.js';
 import { analyse as standAnalyse, step as standStep, side as standSide } from './stand.js';
 
 const $ = s => document.querySelector(s);
@@ -117,8 +117,11 @@ function markModel(i) {
 }
 // Switching model is a design change like any other, so «تراجع» can undo it.
 function selectModel(i) {
-  const kit = MODELS[i][3];
-  return app.setDesign({ ...getDesign(), kit, params: kit === 'letterName' ? null : (kitState[kit] ?? kitDefaults(kit)) });
+  const kit = MODELS[i][3], k = KITS[kit];
+  let params = kit === 'letterName' ? null : (kitState[kit] ?? kitDefaults(kit));
+  // the name the customer typed follows them to the next model, where that model can print it
+  if (params && sharedName && k.nameKey && k.carryName !== false && !nameProblem(kit, sharedName)) params = { ...params, [k.nameKey]: sharedName };
+  return app.setDesign({ ...getDesign(), kit, params });
 }
 
 function filterModels() {
@@ -272,6 +275,7 @@ const setRange = (el, v) => { el.value = v; document.getElementById({ thk: 'thkv
 // 'letterName' is the original panel in index.html; any other kit replaces the
 // tabs with its own, built from its control list.
 const kitState = {};                // kit → its settings, kept while switching models
+let sharedName = '';                // the name last typed in a model's name field, carried to the next model picked
 let activeKit = 'letterName';
 let kitRebuild = () => {};          // the 3D branch replaces it
 const fbody = $('.fbody');
@@ -326,7 +330,7 @@ function controlEl(kit, c, v) {
   } else {
     input = Object.assign(document.createElement('input'), { type: 'text', value: v, maxLength: c.type === 'letter' ? 1 : c.max, autocomplete: 'off', spellcheck: false });
     lab.append(name, input);
-    if (c.type === 'letter') {
+    if (c.type === 'letter' || (c.type === 'text' && !c.raw)) {
       const err = Object.assign(document.createElement('small'), { className: 'err', hidden: true });
       err.setAttribute('role', 'alert');
       lab.append(err);
@@ -411,7 +415,15 @@ fbody.addEventListener('input', e => {
     err.textContent = msg; err.hidden = !msg; el.setAttribute('aria-invalid', !!msg);
     if (msg) return;
   }
+  if (c.type === 'text' && !c.raw) {
+    // a character the model cannot print is caught here, before it becomes a blob in the file
+    const bad = textBad(c, v), err = el.parentElement.querySelector('.err');
+    const msg = bad ? t(c.chars ? 'f.text.only' : 'f.text.bad', { v: bad }) : '';
+    err.textContent = msg; err.hidden = !msg; el.setAttribute('aria-invalid', !!msg);
+    if (msg) return;
+  }
   kitState[activeKit][c.k] = v;
+  if (c.k === KITS[activeKit].nameKey && KITS[activeKit].carryName !== false) sharedName = v === c.def ? '' : v.trim();   // a model's own default is nobody's name
   // a preset sets several controls at once, so the panel is drawn again
   if (c.presets?.[v]) { Object.assign(kitState[activeKit], c.presets[v]); renderKitPanel(tabsNow().findIndex(x => x.classList.contains('on'))); $(`#k-${activeKit}-${c.k}`).focus(); }
   else showWhen();
@@ -495,8 +507,12 @@ function commitHistory() {
   if (histPaused) return;
   const cur = getDesign();
   if (!LETTER_OK.test(cur.letter)) return;      // wait until the letter is valid again
-  if (!sameDesign(cur, lastSnap)) { pushHistory(lastSnap, cur); lastSnap = cur; }
+  if (!sameDesign(cur, lastSnap)) { pushHistory(lastSnap, cur); lastSnap = cur; keepDraft(); }
 }
+// the design and its undo steps are kept in this browser as they change (once the page has opened what was kept before)
+let draftOn = false;
+const keepDraft = () => { if (draftOn) saveDraft(lastSnap, history); };
+addEventListener('pagehide', () => { commitHistory(); keepDraft(); });
 const scheduleHistory = () => { if (histPaused) return; clearTimeout(histTimer); histTimer = setTimeout(commitHistory, 700); };
 $('#fly').addEventListener('input', scheduleHistory);
 $('#fly').addEventListener('change', scheduleHistory);
@@ -572,6 +588,14 @@ expBtns.forEach(b => b.addEventListener('click', async () => {
     showToast(t('dl.fixLetter'));
     return;
   }
+  // a text field still showing an error is not in the model yet: the file would not match what is typed
+  const badText = activeKit !== 'letterName' && $$('[data-kit] [aria-invalid="true"]').find(x => !x.closest('label').hidden);
+  if (badText) {
+    selectTab($(`#tabs [data-sec="${badText.closest('section').dataset.sec}"]`));
+    badText.focus();
+    showToast(t('f.text.fix'));
+    return;
+  }
   busy.on = true;
   expBtns.forEach(x => { x.disabled = true; x.setAttribute('aria-busy', 'true'); });
   expLbl.textContent = t('dl.busy');
@@ -581,8 +605,8 @@ expBtns.forEach(b => b.addEventListener('click', async () => {
     saveBlob(blob, filename);
     showToast(t('dl.done', { file: filename, size: sizeText(blob.size) }) + (note ? ' ' + note : ''));
   } catch (err) {
-    console.error(err);
-    showToast(t('dl.fail'));
+    if (!err.kitMsg) console.error(err);
+    showToast(t(err.kitMsg ?? 'dl.fail'));   // a model's own reason (content too long, nothing to print) says what to change
   } finally {
     busy.on = false;
     expBtns.forEach(x => { x.disabled = false; x.removeAttribute('aria-busy'); });
@@ -661,6 +685,8 @@ export const app = {
   busy, isReady: () => !!exportFn,
   setDesign: async d => applyDesignToControls(cleanDesign(d)),
   exportDesign: (format, opts) => exportFn(format, opts),
+  nameProblem: name => (activeKit === 'letterName' ? '' : nameProblem(activeKit, name)),
+  nameMax: () => KITS[activeKit]?.tabs.flatMap(tb => tb.c).find(x => x.k === KITS[activeKit].nameKey)?.max,
   setLang,
   currentBed: () => currentPrinter().bed,
   // dialogs: what to call a design, and the current name / letter
@@ -709,6 +735,7 @@ async function applyDesignNow(d, { record = true } = {}) {
   const after = getDesign();
   if (record && !sameDesign(before, after)) pushHistory(before, after);
   lastSnap = after;
+  keepDraft();
 }
 undoBtn.addEventListener('click', async () => {
   await applying;
@@ -745,6 +772,9 @@ if (!THREE) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });   // the stage's gradient shows behind
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  // the browser can take the view's GPU context away (too many views, a GPU reset): three.js gets it back when it can, and the user is told meanwhile
+  canvas.addEventListener('webglcontextlost', () => showToast(t('view.lost')));
+  canvas.addEventListener('webglcontextrestored', () => showToast(t('view.back')));
   // Drawn as three.js r128 draws: every colour used exactly as given, with no
   // colour conversion on the way in or out, and its lights at r128's strengths (×π: r128's units)
   const LIN = THREE.LinearSRGBColorSpace, asGiven = c => (typeof c === 'number' ? new THREE.Color().setHex(c, LIN) : new THREE.Color().setStyle(c, LIN));
@@ -823,7 +853,8 @@ if (!THREE) {
   scene.add(kitGroup);
   const asmGroup = kitGroup.clone();            // the same model put together
   scene.add(asmGroup);
-  let kitParts = [], kitEmptyMsg, kitBox = new THREE.Box3(), kitGen = 0, kitBuilding = Promise.resolve(), kitTimer = 0, kitFitted = '';
+  // kitFail: why the last build failed; the parts on screen are then an older design and are never downloaded
+  let kitParts = [], kitEmptyMsg, kitFail = '', kitBox = new THREE.Box3(), kitGen = 0, kitBuilding = Promise.resolve(), kitTimer = 0, kitFitted = '';
   let kitOn = false, kitAsm = null, asmBox = new THREE.Box3(), asmKit = '';
   // the stand test's moving model and what it draws on it (the footing and the centre of mass), in mm, z up
   let physRun = 0, physObj = null, physBase = null;
@@ -1024,7 +1055,7 @@ if (!THREE) {
     dimsOut.textContent = t('model.building');
     let parts;
     try { parts = await buildParts(kit, { ...kitState[kit], _bed: currentPrinter().bed }); }
-    catch (err) { if (!err.kitMsg) console.error(err); if (gen === kitGen) { showToast(t(err.kitMsg ?? 'model.buildFail')); describe(); } return; }
+    catch (err) { if (!err.kitMsg) console.error(err); if (gen === kitGen) { kitFail = err.kitMsg ?? 'model.buildFail'; showToast(t(kitFail)); describe(); } return; }
     if (parts === SKIPPED) return;
     if (gen !== kitGen || kit !== activeKit) { parts.forEach(x => x.geometry.dispose()); return; }
     const b = new THREE.Box3();
@@ -1045,7 +1076,7 @@ if (!THREE) {
     physClose();                                // a new build ends the stand test
     kitParts.forEach(x => x.geometry.dispose()); kitAsm?.forEach(x => x.geometry.dispose());
     for (const G of [kitGroup, asmGroup]) G.children.slice().forEach(o => { G.remove(o); o.material.dispose(); });
-    kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg; kitAsm = asm; asmBox = a;
+    kitParts = parts; kitBox = b; kitEmptyMsg = parts.emptyMsg; kitFail = ''; kitAsm = asm; asmBox = a;
     showWhen();                                 // what the build found can show or fill controls
     // a view-only part (a switch shown for the fit, say) is see-through and never printed
     const mesh = x => new THREE.Mesh(x.geometry, new THREE.MeshStandardMaterial({ color: asGiven(x.color), roughness: .5, metalness: 0, ...(x.view && { transparent: true, opacity: 0.45 }) }));
@@ -1311,10 +1342,12 @@ if (!THREE) {
     if (activeKit !== 'letterName') {
       canvas.setAttribute('aria-label', modelName(activeModel));
       const pl = kitPlate();
-      dimsOut.textContent = !kitParts.length ? t(kitEmptyMsg ?? 'model.empty') : pl.n > 1 ? t('dims.kitApart', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.filter(q => !q.view).length, g: pl.n }) : t('dims.kit', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.filter(q => !q.view).length });
+      dimsOut.textContent = kitFail || !kitParts.length ? t(kitFail || (kitEmptyMsg ?? 'model.empty')) : pl.n > 1 ? t('dims.kitApart', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.filter(q => !q.view).length, g: pl.n }) : t('dims.kit', { x: r0(pl.x), y: r0(pl.y), z: r0(pl.z), n: kitParts.filter(q => !q.view).length });
       const f = fitCheck(pl), [bx, by, bz] = f.p.bed;
-      fitOut.textContent = t(f.fits ? 'dims.fits' : 'dims.noFitKit', { p: f.p.name, bx, by, bz });
-      fitOut.classList.toggle('bad', !f.fits);
+      // a keychain-sized model that grew with a long name is still printable, but too long to carry: said, never changed
+      const maxLen = KITS[activeKit].maxLen, len = Math.max(pl.x, pl.y), long = !kitFail && kitParts.length && maxLen && len > maxLen;
+      fitOut.textContent = t(f.fits ? 'dims.fits' : 'dims.noFitKit', { p: f.p.name, bx, by, bz }) + (long ? ' ' + t('dims.long', { n: r0(len), max: maxLen }) : '');
+      fitOut.classList.toggle('bad', !f.fits || !!long);
       return;
     }
     const n = nameIn.value.trim();
@@ -1531,14 +1564,15 @@ if (!THREE) {
   async function exportKit(format, opts) {
     if (kitTimer) await kitNow(); else await kitBuilding;
     const kit = KITS[activeKit], p = kitState[activeKit];
-    let parts = kitParts;
+    let parts = kitParts, emptyMsg = kitEmptyMsg;
     // view-only settings (an exploded view, a switch shown for the fit) never reach the file
     const viewOff = Object.fromEntries((kit.viewOnly ?? []).filter(k => p[k]).map(k => [k, false]));
     if ((opts.name !== undefined && kit.nameKey) || Object.keys(viewOff).length) {
       parts = await kit.build({ ...p, ...viewOff, ...(opts.name !== undefined && kit.nameKey && { [kit.nameKey]: opts.name }), _bed: currentPrinter().bed }, SH);
-    }
+      emptyMsg = parts.emptyMsg;
+    } else if (kitFail) throw Object.assign(new Error('build failed'), { kitMsg: kitFail });   // never the older design still on screen
     parts = parts.filter(x => !x.view);
-    if (!parts.length) throw new Error('empty model');
+    if (!parts.length) throw Object.assign(new Error('empty model'), { kitMsg: emptyMsg ?? 'model.empty' });
     const notes = [];
     if (opts.name === undefined && !fitCheck(kitPlate()).fits) notes.push(t('dl.tooBig'));
     const name = (opts.name ?? (kit.nameKey ? p[kit.nameKey] : '')).trim();
@@ -1677,8 +1711,15 @@ if (!THREE) {
     drawnSig = viewSig(width, height, ir);
   });
 
-  // the page opens on the default model with its own starting settings (not a change to undo)
-  if (MODELS[DEFAULT_MODEL][3] !== 'letterName') applyDesignToControls(cleanDesign({ ...getDesign(), kit: MODELS[DEFAULT_MODEL][3], params: null }), { record: false });
+  // the page opens on the design left here last time, with its undo steps; else on the default model (not a change to undo)
+  const draft = loadDraft();
+  if (draft) {
+    history.push(...draft.history); renderHistory();
+    const k = KITS[draft.design.kit], n = k?.nameKey && draft.design.params?.[k.nameKey];
+    if (typeof n === 'string' && k.carryName !== false && n.trim() && n !== kitDefaults(draft.design.kit)[k.nameKey]) sharedName = n.trim();
+    applyDesignToControls(draft.design, { record: false }).finally(() => { draftOn = true; });
+  } else if (MODELS[DEFAULT_MODEL][3] !== 'letterName') applyDesignToControls(cleanDesign({ ...getDesign(), kit: MODELS[DEFAULT_MODEL][3], params: null }), { record: false }).finally(() => { draftOn = true; });
+  else draftOn = true;
 
   document.addEventListener('langchange', () => {
     describe();

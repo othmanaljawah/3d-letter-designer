@@ -42,10 +42,10 @@ export function initPanels(app) {
     list.replaceChildren(...designs.map(x => {
       const li = document.createElement('li');
       const info = document.createElement('div');
-      const b = document.createElement('b'); b.textContent = app.designLabel(x.design);   // user text: textContent only
+      const b = document.createElement('b'); b.textContent = x.newer ? t('acct.newer') : app.designLabel(x.design);   // user text: textContent only
       const small = document.createElement('small'); small.textContent = fmtDate(x.savedAt);
       info.append(b, small);
-      const openB = Object.assign(document.createElement('button'), { type: 'button', className: 'btn-s', textContent: t('acct.open') });
+      const openB = Object.assign(document.createElement('button'), { type: 'button', className: 'btn-s', textContent: t('acct.open'), disabled: !!x.newer });
       openB.addEventListener('click', async () => {
         await app.setDesign(x.design);
         dA.close();
@@ -59,7 +59,7 @@ export function initPanels(app) {
           return;
         }
         saveDesigns(loadDesigns().filter(y => y.id !== x.id));
-        showToast(t('acct.deleted', { name: titleOf(x.design) }));
+        showToast(t('acct.deleted', { name: x.newer ? t('acct.newer') : titleOf(x.design) }));
         render();
         list.querySelector('button')?.focus() ?? $('#saveDesign').focus();
       });
@@ -101,6 +101,7 @@ export function initPanels(app) {
   const goBtn = $('#listGo'), cancelBtn = $('#listCancel');
   let running = false, cancelled = false;
   const parse = () => [...new Set(area.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean))];
+  const quoteList = ns => ns.slice(0, 3).map(n => (getLang() === 'en' ? `“${n.slice(0, 20)}”` : `«${n.slice(0, 20)}»`)).join(getLang() === 'en' ? ', ' : '، ') + (ns.length > 3 ? '…' : '');
   function validate() {
     const names = parse();
     count.textContent = t('list.count', { n: names.length });
@@ -109,6 +110,11 @@ export function initPanels(app) {
     if (!names.length) msg = t('list.none');
     else if (names.length > MAX_NAMES) msg = t('list.tooMany', { max: MAX_NAMES, extra: names.length - MAX_NAMES });
     else if (long.length) msg = t('list.tooLong', { names: long.slice(0, 3).map(n => (getLang() === 'en' ? `“${n.slice(0, 20)}…”` : `«${n.slice(0, 20)}…»`)).join(getLang() === 'en' ? ', ' : '، ') });
+    else {
+      // each name checked against this model's own name field (its length, and the letters it can print)
+      const misfit = names.filter(n => app.nameProblem(n));
+      if (misfit.length) msg = t('list.misfit', { names: quoteList(misfit), max: app.nameMax() ?? LIMITS.name });
+    }
     return { names, msg };
   }
   const showErr = msg => { err.textContent = msg; err.hidden = !msg; area.setAttribute('aria-invalid', !!msg); };
@@ -131,22 +137,27 @@ export function initPanels(app) {
     const { zipSync } = await import('three/addons/libs/fflate.module.js');
     running = true; cancelled = false; app.busy.on = true;
     goBtn.disabled = true; area.disabled = true;
-    const files = {}, pad = String(names.length).length;
+    const files = {}, pad = String(names.length).length, skipped = [];
     try {
       for (let i = 0; i < names.length; i++) {
         if (cancelled) break;
         prog.textContent = t('list.progress', { i: i + 1, n: names.length, name: names[i] });
         await new Promise(r => setTimeout(r, 0));          // let the progress paint
-        const { blob, filename } = await app.exportDesign('3mf', { name: names[i] });
+        let out;
+        // a name the model cannot make (it builds nothing, say) is left out and named at the end, not the whole list lost
+        try { out = await app.exportDesign('3mf', { name: names[i] }); }
+        catch (e) { if (!e.kitMsg) throw e; skipped.push(names[i]); continue; }
+        const { blob, filename } = out;
         files[`${String(i + 1).padStart(pad, '0')}-${filename}`] = new Uint8Array(await blob.arrayBuffer());
       }
       if (cancelled) { prog.textContent = ''; showToast(t('list.cancelled')); return; }
+      if (!Object.keys(files).length) { prog.textContent = ''; showErr(t('list.noneMade', { names: quoteList(skipped) })); return; }
       const zip = new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' });   // 3MF is already compressed
       const letter = app.currentLetter();
       const fname = `${getLang() === 'en' ? 'name-list' : 'قائمة-أسماء'}-${letter}-${names.length}.zip`;
       app.saveBlob(zip, fname);
       prog.textContent = '';
-      showToast(t('list.done', { file: fname, n: names.length, size: app.sizeText(zip.size) }));
+      showToast(t('list.done', { file: fname, n: names.length - skipped.length, size: app.sizeText(zip.size) }) + (skipped.length ? ' ' + t('list.skipped', { names: quoteList(skipped) }) : ''));
       dL.close();
     } catch (e) {
       console.error(e);

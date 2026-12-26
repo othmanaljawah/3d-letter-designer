@@ -7,7 +7,10 @@ export { LETTER_OK };
 
 const SETTINGS_KEY = 'tk.settings';
 const DESIGNS_KEY = 'tk.designs';
+const DRAFT_KEY = 'tk.draft';
 export const MAX_DESIGNS = 30;
+// the shape of a saved design record; a record from a newer page (higher v, or a model this page doesn't have) is kept as it is, never rewritten
+export const DESIGN_V = 1;
 
 const read = (key, fallback) => {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
@@ -47,12 +50,25 @@ export function loadSettings() {
 }
 export const saveSettings = s => write(SETTINGS_KEY, s);
 
+// A design this page cannot read in full: saved by a newer version, or for a model it doesn't have.
+const fromNewer = x => (Number.isFinite(x.v) && x.v > DESIGN_V) || (typeof x.design?.kit === 'string' && x.design.kit !== 'letterName' && !Object.hasOwn(KITS, x.design.kit));
+// Each entry keeps the record exactly as stored (`raw`), so writing the list back changes only what was added or deleted:
+// fields this page doesn't know (a price, say) and designs it can't open survive an older page.
 export function loadDesigns() {
   const list = read(DESIGNS_KEY, []);
   if (!Array.isArray(list)) return [];
   return list.filter(x => x && typeof x.id === 'string' && Number.isFinite(x.savedAt))
-    .slice(0, MAX_DESIGNS)
-    .map(x => ({ id: x.id, savedAt: x.savedAt, design: cleanDesign(x.design) }));
+    .map(x => (fromNewer(x) ? { id: x.id, savedAt: x.savedAt, design: null, newer: true, raw: x } : { id: x.id, savedAt: x.savedAt, design: cleanDesign(x.design), raw: x }));
 }
-export const saveDesigns = list => write(DESIGNS_KEY, list);
+export const saveDesigns = list => write(DESIGNS_KEY, list.map(e => e.raw ?? { v: DESIGN_V, id: e.id, savedAt: e.savedAt, design: e.design }));
+
+// The design being edited and its recent undo steps, written as it changes, so a reload or a closed tab loses nothing.
+const DRAFT_STEPS = 20;
+export function loadDraft() {
+  const d = read(DRAFT_KEY, null);
+  if (!d || typeof d !== 'object' || !d.design || typeof d.design !== 'object' || fromNewer(d)) return null;
+  const steps = Array.isArray(d.history) ? d.history.filter(h => h && typeof h === 'object' && h.before && h.after) : [];
+  return { design: cleanDesign(d.design), history: steps.slice(-DRAFT_STEPS).map(h => ({ before: cleanDesign(h.before), after: cleanDesign(h.after) })) };
+}
+export const saveDraft = (design, history) => write(DRAFT_KEY, { v: 1, savedAt: Date.now(), design, history: history.slice(-DRAFT_STEPS) });
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

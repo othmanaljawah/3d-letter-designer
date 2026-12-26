@@ -32,7 +32,7 @@ const pill = (c, x0, x1, h0, h1) => { const r = (x1 - x0) / 2; c.beginPath(); c.
 
 // «قاعدة لشريحة NFC»
 export const nfcStand = {
-  nameKey: 'title',
+  nameKey: 'title', carryName: false,   // not a person's name: the name typed in another model is not put here
   tabs: [
     tab('الشعار', 'Logo',
       img('plateLogo', 'ارفع شعارك على اللوحة البيضاء (PNG شفاف أو صورة بخلفية فاضية) — اختياري', 'Your logo on the white plate (transparent PNG or plain background) — optional'),

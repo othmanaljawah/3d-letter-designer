@@ -3,7 +3,7 @@ import { PRINT_TAB, SEAM, assembled, col, fieldBox, font, part, rng, sel, tab, t
 
 // «حرفان يتوسطهما قلب»: two or three thick letters standing up, with a brush-drawn heart pressed into a pocket on their face.
 export const twoLetters = {
-  nameKey: 'letters',
+  nameKey: 'letters', carryName: false,   // not a person's name: the name typed in another model is not put here
   tabs: [
     tab('الحروف', 'Letters',
       txt('letters', 'الحروف (2 أو 3)', 'Letters (2 or 3)', 'JR', 3),

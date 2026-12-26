@@ -754,6 +754,7 @@ window.runSuite = async function runSuite() {
   });
   await T('C32', 'Bilingual name sizes: the English is about half as wide as the Arabic whatever its height setting, it joins the Arabic (stands through its thickness), and a tall name is kept to ¾ of its width', async () => {
     await pickModel('bilingual');
+    await kitSet('arW', 250);              // the sizes below were measured at 250 mm (the default is now 220, to fit a 256 mm bed)
     const get = async () => { const m = (await parse3MF(await press('#exp'))).meshes; return [m.find(x => x.name === 'الاسم العربي'), m.find(x => x.name === 'الاسم الإنجليزي')]; };
     // measured with the white on top («after»): in «thru» the red loses the white's volume, so its width
     // depends on where the English stands
@@ -771,6 +772,7 @@ window.runSuite = async function runSuite() {
   });
   await T('C33', 'Bilingual name: the red and white parts\' depth (Z) in every design mode, and the sizes of جود/Joud, سارة/Sara and عبدالله/Abdullah and where their English stands', async () => {
     await pickModel('bilingual');
+    await kitSet('arW', 250);              // measured at 250 mm
     const get = async () => { const m = (await parse3MF(await press('#exp'))).meshes; return [m.find(x => x.name === 'الاسم العربي'), m.find(x => x.name === 'الاسم الإنجليزي')]; };
     const near = (a, b, t) => Math.abs(a - b) <= t, z1 = m => m.z0 + m.z, bad = [], show = m => `${m.x.toFixed(1)}×${m.y.toFixed(1)}×${m.z.toFixed(1)}@${m.z0.toFixed(1)}`;
     // the red is 0–20 mm deep; the white goes 0–22.5 (through), or ends 22.5 (after: its
@@ -804,7 +806,7 @@ window.runSuite = async function runSuite() {
     const linux = /Linux/.test(navigator.platform);
     const K = await import('../kits.js'), S = await import('../shapes.js');
     for (const [ar, en, want, tol] of [['جود', 'Joud', -86.4, 8], ['سارة', 'Sara', 46.3, 8], ['محمد', 'Mohammed', 21.7, 8], ['عبدالله', 'Abdullah', 76.5, 8]]) {
-      const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S);
+      const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), arW: 250, ar, en }, S);
       const mid = f => { const g = parts.find(q => q.file === f).geometry; g.computeBoundingBox(); return (g.boundingBox.min.x + g.boundingBox.max.x) / 2; };
       const at = mid('english') - mid('arabic');
       if (linux ? Math.sign(at) !== Math.sign(want) || Math.abs(at) > 125 : !near(at, want, tol)) bad.push(`${en} stands at ${at.toFixed(1)} (ref ${want})`);
@@ -814,7 +816,7 @@ window.runSuite = async function runSuite() {
     // every upward face of the white above the first layers is its front at 22.5 mm, also where it runs past
     // the Arabic (مريم/Maryam)
     for (const [ar, en] of [['جود', 'Joud'], ['مريم', 'Maryam']]) {
-      const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S), p = parts.find(q => q.file === 'english').geometry.toNonIndexed().attributes.position.array, zs = new Set();
+      const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), arW: 250, ar, en }, S), p = parts.find(q => q.file === 'english').geometry.toNonIndexed().attributes.position.array, zs = new Set();
       for (let i = 0; i < p.length; i += 9) {
         const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2];
         const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz);
@@ -830,7 +832,7 @@ window.runSuite = async function runSuite() {
     // which tips on a pixel: on Linux, where the fonts render a little differently, all within 3 mm
     for (const [ar, en, w, h] of [['مريم', 'Maryam', 266.9, 142.1], ['جود', 'Joud', 248.6, 99.3], ['يوسف', 'Yousef', 251.4, 84.5],
       ['عمر', 'Omar', 210.1, 186.9], ['محمد', 'Mohammed', 234.7, 187.8], ['ريم', 'Reem', 214.1, 186.7]]) {
-      const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S), g = parts.assembled.find(q => q.file === 'arabic').geometry;
+      const parts = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), arW: 250, ar, en }, S), g = parts.assembled.find(q => q.file === 'arabic').geometry;
       g.computeBoundingBox(); const B = g.boundingBox, aw = B.max.x - B.min.x, ah = B.max.z - B.min.z, t = linux ? 3 : 0.3;
       if (!near(aw, w, t) || !near(ah, h, t)) bad.push(`${en} put together: ${aw.toFixed(1)} × ${ah.toFixed(1)} (ref ${w} × ${h})`);
       // printed, the English stands on the floor with the Arabic
@@ -858,7 +860,7 @@ window.runSuite = async function runSuite() {
     const prs = [CanvasRenderingContext2D, globalThis.OffscreenCanvasRenderingContext2D].filter(Boolean).map(C => C.prototype);
     const orig = prs.map(pr => ({ pr, font: Object.getOwnPropertyDescriptor(pr, 'font'), fill: pr.fillText, stroke: pr.strokeText }));
     // printed: the Arabic's width and height, the English's, and the English's left end from the Arabic's (mm)
-    const measure = async (ar, en) => { const P = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), ar, en }, S);
+    const measure = async (ar, en) => { const P = await K.KITS.bilingual.build({ ...K.kitDefaults('bilingual'), arW: 250, ar, en }, S);
       const box = f => { const g = P.find(q => q.file === f).geometry; g.computeBoundingBox(); return g.boundingBox; }, A = box('arabic'), E = box('english');
       return [A.max.x - A.min.x, A.max.y - A.min.y, E.max.x - E.min.x, E.max.y - E.min.y, E.min.x - A.min.x]; };
     for (const [d, ar, en, ref] of [[{ s: 0.996 }, 'نورة', 'Noura', [250.4, 148.9, 138.3, 44.6, 104.4]], [{ dy: 0.37 }, 'أحمد', 'Ahmed', [250.4, 177.1, 138.1, 44.9, 104.5]], [{ dy: 0.37 }, 'سارة', 'Sara', [249.9, 151.3, 130.7, 59.0, 101.9]], [{ dx: 0.31 }, 'جود', 'Joud', [249.5, 99.9, 130.5, 69.6, -27.0]]]) {
@@ -1068,6 +1070,51 @@ window.runSuite = async function runSuite() {
     if (!map) return 'no import map';
     const early = [...document.querySelectorAll('link[rel="modulepreload"], script[type="module"]')].filter(e => e.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING);
     return early.length === 0 || `before the import map: ${early.map(e => e.getAttribute('href') || e.getAttribute('src')).slice(0, 3).join(', ')}`;
+  });
+  await T('C36', 'A model whose build fails is never downloaded: no file, and its own reason is shown', async () => {
+    await pickModel('qrPlaque');
+    await kitSet('url', 'https://example.com/' + 'ع'.repeat(170));   // too long for a clear code
+    const n = caps.length; exp.click(); await wait(300);
+    for (let i = 0; i < 100 && exp.disabled; i++) await wait(50);
+    const none = caps.length === n, said = /أطول/.test($('#toast').textContent) && /أطول/.test($('#dims').textContent);
+    await kitSet('url', 'https://example.com'); await press('#exp');
+    const after = caps.length === n + 1;
+    await pickModel(DEF);
+    return (none && said && after) || `no file ${none}, reason shown ${said}, downloads again ${after}`;
+  });
+  await T('C37', 'Text a model cannot print (an emoji, or Arabic in an English-only model) is marked and blocks the download', async () => {
+    await pickModel('medallion');
+    const el = $('[data-kit] [data-k="name"]'), was = el.value, err = el.parentElement.querySelector('.err');
+    await kitSet('name', 'نورة 😀');
+    const flagged = el.getAttribute('aria-invalid') === 'true' && !err.hidden && err.textContent.includes('😀');
+    const n = caps.length; exp.click(); await wait(300);
+    const blocked = caps.length === n && $('#toast').textContent.includes('صحّح');
+    await kitSet('name', was);
+    const cleared = err.hidden && el.getAttribute('aria-invalid') === 'false';
+    await pickModel('hingeName');
+    const h = $('[data-kit] [data-k="name"]'), hv = h.value;
+    await kitSet('name', 'محمد'); const latin = h.getAttribute('aria-invalid') === 'true';
+    await kitSet('name', hv);
+    await pickModel(DEF);
+    return (flagged && blocked && cleared && latin) || `flagged ${flagged}, blocked ${blocked}, cleared ${cleared}, latin-only ${latin}`;
+  });
+  await T('C38', 'The name typed follows to the next model where it fits; the design is kept in this browser; saved designs from a newer page survive a save', async () => {
+    const St = await import('../store.js');
+    await pickModel('medallion');
+    const m = $('[data-kit] [data-k="name"]'), mv = m.value;
+    await kitSet('name', 'سارة');
+    await pickModel('plaque'); const carried = $('[data-kit] [data-k="t1"]').value === 'سارة';
+    await pickModel('hingeName'); const notLatin = $('[data-kit] [data-k="name"]').value !== 'سارة';
+    await wait(100); const kept = JSON.parse(localStorage.getItem('tk.draft') || 'null')?.design.kit === 'hingeName';
+    await pickModel('medallion'); await kitSet('name', mv);   // its own default: nothing is carried after this
+    const was = localStorage.getItem('tk.designs');
+    localStorage.setItem('tk.designs', JSON.stringify([{ id: 'fut', savedAt: 1, v: 2, design: { kit: 'futureKit' }, price: 9 }, { id: 'old', savedAt: 2, design: { kit: 'medallion', params: {} }, price: 5 }]));
+    const L = St.loadDesigns(); St.saveDesigns([{ id: 'new', savedAt: 3, design: St.cleanDesign({}) }, ...L]);
+    const back = JSON.parse(localStorage.getItem('tk.designs'));
+    if (was === null) localStorage.removeItem('tk.designs'); else localStorage.setItem('tk.designs', was);
+    const survive = L[0].newer && back[1].price === 9 && back[1].design.kit === 'futureKit' && back[2].price === 5 && back[0].v === 1;
+    await pickModel(DEF);
+    return (carried && notLatin && kept && survive) || `carried ${carried}, not into Latin-only ${notLatin}, draft kept ${kept}, newer designs survive ${survive}`;
   });
   await T('A09', 'Closing a dialog returns focus to the button that opened it', async () => {
     const pairs = [['#openSettings', '#dlgSettings'], ['#openAccount', '#dlgAccount'], ['#openList', '#dlgList'], ['#openNew', '#dlgNew']];

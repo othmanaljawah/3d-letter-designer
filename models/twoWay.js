@@ -16,8 +16,8 @@ export const twoWay = {
   nameKey: 'n1',
   tabs: [
     tab('الاسمان', 'Names',
-      txt('n1', 'الاسم الأول (يُقرأ من اليسار)', 'First name (read from the left)', 'KHALID', 10),
-      txt('n2', 'الاسم الثاني (يُقرأ من اليمين)', 'Second name (read from the right)', 'AIMA', 10),
+      { ...txt('n1', 'الاسم الأول (يُقرأ من اليسار؛ حروف إنجليزية وأرقام)', 'First name (read from the left; Latin letters and digits)', 'KHALID', 10), chars: /[A-Za-z0-9]/ },
+      { ...txt('n2', 'الاسم الثاني (يُقرأ من اليمين؛ حروف إنجليزية وأرقام)', 'Second name (read from the right; Latin letters and digits)', 'AIMA', 10), chars: /[A-Za-z0-9]/ },
       font('font', 'الخط (حروف إنجليزية وأرقام)', 'Font (Latin letters and digits)', 'archivo', ['archivo', 'russo', 'bebas', 'roboto', 'anton', 'poppins']),
       rng('H', 'ارتفاع الحروف (مم)', 'Letter height (mm)', 30, 18, 60),
       rng('gap', 'المسافة بين الحروف (مم)', 'Gap between letters (mm)', 2.5, 0, 10, 0.5),

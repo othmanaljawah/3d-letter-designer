@@ -273,7 +273,7 @@ export const bilingual = {
       sel('ashape', 'شكل الاسم العربي', 'Arabic name shape', 'font', [['font', 'خط جاهز (أي اسم)', 'A ready font (any name)'], ['img', 'أستورد صورة للخط', 'Import a picture of the calligraphy']]),
       { ...img('arPic', 'صورة الخط (كتابة داكنة على خلفية فاتحة)', 'Calligraphy picture (dark writing on a light background)'), when: p => p.ashape === 'img' },
       { ...font('arFont', 'خط العربي', 'Arabic font', 'ruqaa', BILINGUAL_AR), when: p => p.ashape !== 'img' },
-      rng('arW', 'عرض الاسم العربي (مم) — 250 = 25 سم', 'Arabic name width (mm) — 250 = 25 cm', 250, 100, 400, 5),
+      rng('arW', 'عرض الاسم العربي (مم) — 250 = 25 سم', 'Arabic name width (mm) — 250 = 25 cm', 220, 100, 400, 5),   // 220: the default layout fits a 256 mm bed
       rng('arH', 'ارتفاع الخط التقريبي (مم)', 'Approximate lettering height (mm)', 58, 30, 120),
       { ...chk('dfix', 'تعديل نزول السطر (يجعل الاسم أعرض وأقل نزولاً)', 'Straighten the falling line (the name gets wider and falls less)', false), when: p => p.ashape !== 'img' },
       { ...rng('ddeg', 'نزول السطر عند التعديل (درجات)', 'Line fall when straightened (degrees)', 6, 0, 25, 0.5), when: p => p.ashape !== 'img' },

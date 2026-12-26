@@ -4,9 +4,10 @@ import { SEAM, chk, col, part, pixelText, rng, tab, txt } from './shared.js';
 // «ميدالية بحروف مكعّبة»: a name in square block letters on a dark frame.
 export const blockKeychain = {
   nameKey: 'name',
+  maxLen: 90,   // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself)
   tabs: [
     tab('الاسم', 'Name',
-      txt('name', 'الاسم (حروف إنجليزية وأرقام)', 'Name (Latin letters and digits)', 'NAME', 12),
+      { ...txt('name', 'الاسم (حروف إنجليزية وأرقام)', 'Name (Latin letters and digits)', 'NAME', 12), chars: /[A-Za-z0-9.!?-]/ },
       rng('H', 'ارتفاع الحروف (مم)', 'Letter height (mm)', 26, 16, 50),
       rng('sx', 'عرض الحروف', 'Letter width', 1.2, 1, 1.8, 0.05),
       rng('gap', 'المسافة بين الحروف', 'Gap between letters', 1.5, 0, 3, 0.25),

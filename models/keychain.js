@@ -4,6 +4,7 @@ import { SEAM, assembled, chk, col, fieldBox, font, letter, part, rng, sel, smoo
 // «ميدالية بحرفك واسمك»: a flat letter keychain with a script name on a light backing.
 export const keychain = {
   letterKey: 'letter', nameKey: 'name',
+  maxLen: 90,   // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself)
   tabs: [
     tab('الحرف والاسم', 'Letter & name',
       letter('letter', 'الحرف', 'Letter', 'N'),

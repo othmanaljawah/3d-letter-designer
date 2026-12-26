@@ -4,6 +4,7 @@ import { STYLES, chk, col, font, nameTag, rng, sel, tab, txt } from './shared.js
 // «وسم اسم للشاحن»: a name tag with a clip that snaps onto a cable.
 export const cableTag = {
   nameKey: 'name',
+  maxLen: 90,   // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself)
   tabs: [
     tab('الاسم', 'Name',
       sel('style', 'الستايل', 'Style', 'classic', STYLES),

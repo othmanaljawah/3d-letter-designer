@@ -4,9 +4,10 @@ import { SEAM, chk, col, font, part, rng, tab, txt } from './shared.js';
 // «ميدالية بمفاصل متحركة»: letter tiles joined by hinges that print already assembled (print in place).
 export const hingeName = {
   nameKey: 'name',
+  maxLen: 90,   // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself)
   tabs: [
     tab('الاسم', 'Name',
-      txt('name', 'الاسم (حروف إنجليزية أو أرقام، حتى 8)', 'Name (Latin letters or digits, up to 8)', 'SANAD', 8),
+      { ...txt('name', 'الاسم (حروف إنجليزية أو أرقام، حتى 8)', 'Name (Latin letters or digits, up to 8)', 'SANAD', 8), chars: /[A-Za-z0-9]/ },
       font('font', 'الخط', 'Font', 'luckiest', ['luckiest', 'titan', 'chewy', 'lilita', 'bangers', 'fredoka']),
       rng('h', 'ارتفاع الحرف (مم)', 'Letter height (mm)', 14.8, 12, 22, 0.2),
       chk('ring', 'حلقة مفاتيح', 'Keyring loop', true)),
