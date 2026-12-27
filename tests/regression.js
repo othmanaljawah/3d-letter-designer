@@ -1116,6 +1116,14 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (carried && notLatin && kept && survive) || `carried ${carried}, not into Latin-only ${notLatin}, draft kept ${kept}, newer designs survive ${survive}`;
   });
+  await T('C39', 'A keychain longer than its model allows is warned about; the default block-letter keychain is not', async () => {
+    await pickModel('blockKeychain');
+    const dflt = !/أطول من المعتاد/.test($('#fitnote').textContent);
+    await kitSet('name', 'MOHAMED'); const long = /أطول من المعتاد/.test($('#fitnote').textContent) && $('#fitnote').classList.contains('bad');
+    await kitSet('name', 'NAME');
+    await pickModel(DEF);
+    return (dflt && long) || `default not warned ${dflt}, long name warned ${long}`;
+  });
   await T('A09', 'Closing a dialog returns focus to the button that opened it', async () => {
     const pairs = [['#openSettings', '#dlgSettings'], ['#openAccount', '#dlgAccount'], ['#openList', '#dlgList'], ['#openNew', '#dlgNew']];
     for (const [btn, dlg] of pairs) {

@@ -4,7 +4,7 @@ import { SEAM, chk, col, part, pixelText, rng, tab, txt } from './shared.js';
 // «ميدالية بحروف مكعّبة»: a name in square block letters on a dark frame.
 export const blockKeychain = {
   nameKey: 'name',
-  maxLen: 90,   // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself)
+  maxLen: 130,  // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself); block letters are ~28 mm each, so 4 letters fit
   tabs: [
     tab('الاسم', 'Name',
       { ...txt('name', 'الاسم (حروف إنجليزية وأرقام)', 'Name (Latin letters and digits)', 'NAME', 12), chars: /[A-Za-z0-9.!?-]/ },
