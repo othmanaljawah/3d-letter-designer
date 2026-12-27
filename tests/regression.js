@@ -12,7 +12,7 @@ window.runSuite = async function runSuite() {
   const type = async (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); await wait(60); };
   const out = [];
   // the suite changes settings and saved designs: keep the user's and put them back at the end
-  const keep = { s: localStorage.getItem('tk.settings'), d: localStorage.getItem('tk.designs'), l: localStorage.getItem('tk.lang') };
+  const keep = { s: localStorage.getItem('tk.settings'), d: localStorage.getItem('tk.designs'), l: localStorage.getItem('tk.lang'), p: localStorage.getItem('tk.price') };
   localStorage.removeItem('tk.settings');
   if (document.documentElement.lang !== 'ar') { $('#langbtn').click(); await wait(200); }
   const T = async (id, name, fn, onlyIf = true) => {
@@ -1124,6 +1124,35 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (dflt && long) || `default not warned ${dflt}, long name warned ${long}`;
   });
+  await T('C40', 'The price follows the owner\'s formula; slicer numbers replace the estimate; the quote prints the same total', async () => {
+    const Pr = await import('../pricing.js'), THREE = await import('three');
+    const s = Pr.loadPricing().s;
+    // the owner's spreadsheet: 7 g, 40 min printing, 20 min of work → cost 12.02, price 24.04, 27.65 with VAT
+    const r = Pr.priceOf({ grams: 7, hours: 40 / 60, labourMin: 20 }, { ...s, ...Object.fromEntries(Object.entries(Pr.PRICE_FIELDS).map(([k, [d]]) => [k, d])), elecVat: true, vatOn: true });
+    const formula = r.cost.toFixed(2) === '12.02' && r.price.toFixed(2) === '24.04' && r.total.toFixed(2) === '27.65';
+    // a 10 mm cube: 1000 mm³ solid, 600 mm² skin × 0.85 mm, the rest 15 % infill; two colours stacked need one change
+    const S0 = { ...s, wall: 0.85, infill: 15, density: 1.24 };
+    const cube = Pr.measureParts([{ color: '#fff', geometry: new THREE.BoxGeometry(10, 10, 10) }], S0);
+    const two = Pr.measureParts([{ color: '#fff', geometry: new THREE.BoxGeometry(10, 10, 2).translate(0, 0, 1) }, { color: '#000', geometry: new THREE.BoxGeometry(10, 10, 2).translate(0, 0, 3) }], S0);
+    const est = Math.abs(cube.grams - 0.7235) < 0.001 && cube.swaps === 0 && two.swaps === 1 && two.colours === 2;
+    // on the page: off until turned on in the settings
+    const card = $('#priceCard'), was = card.hidden;
+    $('#setPrice').checked = true; $('#setPrice').dispatchEvent(new Event('change', { bubbles: true }));
+    for (let i = 0; i < 100 && !/\d/.test($('#pcTotal').textContent); i++) await wait(50);
+    const shown = was && !card.hidden && /\d/.test($('#pcTotal').textContent) && /تقدير/.test($('#pcMeta').textContent);
+    card.click(); await wait(50);
+    const typeNum = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new Event('input', { bubbles: true })); };
+    typeNum('#prGrams', 7); typeNum('#prMin', 40); typeNum('#prLabour', 20); await wait(50);
+    const slicer = /27\.65/.test($('#pcTotal').textContent) && /برنامج التقطيع/.test($('#pcMeta').textContent) && /12\.02/.test($('#prTable').textContent);
+    const realPrint = window.print; let printed = '';
+    window.print = () => { printed = $('#quote').textContent; };
+    $('#prPrint').click(); window.print = realPrint;
+    const quote = /27\.65/.test(printed) && /ليس فاتورة ضريبية/.test(printed) && !/12\.02/.test(printed);   // the customer copy has no cost
+    typeNum('#prLabour', ''); $('#dlgPrice').close();
+    $('#setPrice').checked = false; $('#setPrice').dispatchEvent(new Event('change', { bubbles: true }));
+    const off = card.hidden;
+    return (formula && est && shown && slicer && quote && off) || `formula ${formula}, estimate ${est} (${cube.grams.toFixed(4)} g, ${two.swaps} change), card ${shown}, slicer numbers ${slicer}, quote ${quote}, off again ${off}`;
+  });
   await T('A09', 'Closing a dialog returns focus to the button that opened it', async () => {
     const pairs = [['#openSettings', '#dlgSettings'], ['#openAccount', '#dlgAccount'], ['#openList', '#dlgList'], ['#openNew', '#dlgNew']];
     for (const [btn, dlg] of pairs) {
@@ -1136,7 +1165,7 @@ window.runSuite = async function runSuite() {
   mo.disconnect();
   URL.createObjectURL = origURL; HTMLAnchorElement.prototype.click = origClick;
   await setVal(W, saved.w); await setVal(D, saved.d); await setVal(nm, saved.n); await setVal(letter, saved.l);
-  for (const [k, v] of [['tk.settings', keep.s], ['tk.designs', keep.d], ['tk.lang', keep.l]]) v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v);
+  for (const [k, v] of [['tk.settings', keep.s], ['tk.designs', keep.d], ['tk.lang', keep.l], ['tk.price', keep.p]]) v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v);
 
   return out;
 };

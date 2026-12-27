@@ -85,6 +85,10 @@
       </div>
 
       <div class="rbot">
+        <button type="button" class="pricecard" id="priceCard" aria-haspopup="dialog" hidden>
+          <span class="pc-total" id="pcTotal">—</span>
+          <span class="pc-meta" id="pcMeta"></span>
+        </button>
         <button type="button" class="go" id="exp" data-format="3mf">
           <span class="lbl" data-i18n="dl.main">⬇ تحميل ملف الطباعة</span>
           <span class="lock-badge" id="expBadge">3MF ملوّن · بالمليمتر · جاهز للطابعة</span>
@@ -217,6 +221,7 @@
         <select id="setFormat"><option value="3mf" data-i18n="dl.3mf"></option><option value="stl" data-i18n="dl.stl"></option><option value="zip" data-i18n="dl.zip"></option></select></label>
       <label class="chk"><input type="checkbox" id="setInset"> <span data-i18n="set.inset">إظهار معاينة «بعد التركيب»</span></label>
       <label class="chk"><input type="checkbox" id="setGrid"> <span data-i18n="set.grid">إظهار الشبكة</span></label>
+      <label class="chk"><input type="checkbox" id="setPrice"> <span data-i18n="set.price">إظهار السعر والتكلفة (على هذا الجهاز فقط)</span></label>
       <div class="dlg-act"><button value="close" class="btn-p" data-i18n="dlg.close">إغلاق</button></div>
     </form>
   </dialog>
@@ -270,6 +275,36 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="dlgPrice" aria-labelledby="dlgPriceT">
+    <form method="dialog" class="dlg">
+      <h2 id="dlgPriceT" data-i18n="pr.title">السعر والتكلفة</h2>
+      <p class="note" id="prWhat"></p>
+      <label><span data-i18n="pr.grams">الوزن (غرام)</span>
+        <input type="number" id="prGrams" min="0" max="20000" step="0.1" inputmode="decimal" aria-describedby="prGramsEst">
+        <small class="hint-s" id="prGramsEst"></small></label>
+      <label><span data-i18n="pr.minutes">مدة الطباعة (دقيقة)</span>
+        <input type="number" id="prMin" min="0" max="20000" step="1" inputmode="numeric" aria-describedby="prMinEst">
+        <small class="hint-s" id="prMinEst"></small></label>
+      <label><span data-i18n="pr.labour">وقتك لهذا النموذج (دقيقة)</span>
+        <input type="number" id="prLabour" min="0" max="1440" step="1" inputmode="numeric" aria-describedby="prLabourHint">
+        <small class="hint-s" id="prLabourHint" data-i18n="pr.labourHint">يُحفظ لهذا النموذج.</small></label>
+      <table class="prtab" id="prTable"></table>
+      <details class="prset">
+        <summary data-i18n="pr.settings">إعدادات التسعير</summary>
+        <div class="prgrid" id="prSettings"></div>
+        <button type="button" class="btn-s" id="prReset" data-i18n="pr.reset">القيم الافتراضية</button>
+      </details>
+      <label class="chk"><input type="checkbox" id="prInternal"> <span data-i18n="pr.internal">اطبع نسخة داخلية فيها التكلفة والربح</span></label>
+      <div class="dlg-act">
+        <button type="button" class="btn-p" id="prPrint" data-i18n="pr.print">اطبع عرض السعر</button>
+        <button value="close" class="btn-s" data-i18n="dlg.close">إغلاق</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- the quote, filled by panels.js and shown only when printing -->
+  <section id="quote" class="quote" aria-hidden="true"></section>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

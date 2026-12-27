@@ -680,7 +680,10 @@ function nameBoxMM(text = nameIn.value.trim()) {
 }
 
 // ----- the app interface used by panels.js (dialogs) -----
+// called after the model or its size changes (the price follows it)
+const modelHooks = [];
 export const app = {
+  onModel: fn => modelHooks.push(fn),
   t, showToast, saveBlob, sizeText, settings, updateSettings, getDesign,
   busy, isReady: () => !!exportFn,
   setDesign: async d => applyDesignToControls(cleanDesign(d)),
@@ -1338,7 +1341,8 @@ if (!THREE) {
     return { p, fits, max: Math.min(220, Math.floor(size * k)) };
   }
   const r0 = v => Math.round(v);
-  function describe() {
+  function describe() { describeNow(); modelHooks.forEach(f => f()); }
+  function describeNow() {
     if (activeKit !== 'letterName') {
       canvas.setAttribute('aria-label', modelName(activeModel));
       const pl = kitPlate();

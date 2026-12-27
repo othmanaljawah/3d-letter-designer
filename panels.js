@@ -3,6 +3,7 @@
 import { getLang } from './i18n.js';
 import { DEFAULT_DESIGN, LIMITS } from './data.js';
 import { loadDesigns, saveDesigns, newId, cleanDesign, MAX_DESIGNS } from './store.js';
+import { PRICE_FIELDS, PRICE_FLAGS, loadPricing, savePricing, measureParts, priceOf } from './pricing.js';
 
 const $ = s => document.querySelector(s);
 
@@ -25,7 +26,7 @@ export function initPanels(app) {
   const sLang = $('#setLang'), sFmt = $('#setFormat'), sInset = $('#setInset'), sGrid = $('#setGrid');
   $('#openSettings').addEventListener('click', e => {
     sLang.value = getLang(); sFmt.value = app.settings.format;
-    sInset.checked = app.settings.inset; sGrid.checked = app.settings.grid;
+    sInset.checked = app.settings.inset; sGrid.checked = app.settings.grid; $('#setPrice').checked = P.s.on;
     open(dS, e.currentTarget);
   });
   sLang.addEventListener('change', () => app.setLang(sLang.value));
@@ -181,7 +182,153 @@ export function initPanels(app) {
     showToast(t(r === 'saved' || r === 'same' ? 'new.done' : 'new.doneNoSave'));
   });
 
+  // ---------- price (owner only: turned on in the settings, kept in this browser) ----------
+  // The weight and time are measured from the parts as they go to the printer; a number typed in (from the slicer)
+  // replaces the estimate for this design only, and the labour minutes are kept per model.
+  const P = loadPricing();
+  let est = null, measuring = 0, timer = 0, waiting = false;
+  const card = $('#priceCard'), pcTotal = $('#pcTotal'), pcMeta = $('#pcMeta'), dP = $('#dlgPrice');
+  const pg = $('#prGrams'), pm = $('#prMin'), pl = $('#prLabour'), grid = $('#prSettings');
+  const ESTIMATE = new Set(['infill', 'wall', 'density', 'flow', 'warmMin', 'swapMin']);
+  const sar = v => t('pr.sar', { v: v.toFixed(2) });
+  const gTxt = g => t('pr.g', { g: g < 10 ? g.toFixed(1) : g.toFixed(0) });
+  const timeTxt = h => { const m = Math.round(h * 60); return m >= 60 ? t('pr.hm', { h: Math.floor(m / 60), m: m % 60 }) : t('pr.m', { m }); };
+  const keyNow = () => JSON.stringify(app.getDesign());
+  const kitNow = () => app.getDesign().kit;
+  const over = () => (P.over?.key === keyNow() ? P.over : null);
+  const savePrice = () => savePricing(P);
+  // what the price is worked out from: the slicer's numbers where typed, else the estimate
+  function inputs() {
+    if (!est) return null;
+    const o = over();
+    return { grams: o?.grams ?? est.grams, hours: o?.minutes != null ? o.minutes / 60 : est.hours, labourMin: P.perModel[kitNow()] ?? P.s.labourMin, fromSlicer: o?.grams != null || o?.minutes != null };
+  }
+  async function measure() {
+    timer = 0;
+    if (!P.s.on) return;
+    if (app.busy.on || !app.isReady()) { timer = setTimeout(measure, 800); return; }
+    const gen = ++measuring;
+    let r;
+    try { r = await app.exportDesign('parts'); }
+    catch (e) { if (!e.kitMsg) console.error(e); if (gen === measuring) { est = null; waiting = false; showPrice(); } return; }
+    const m = measureParts(r.parts, P.s);
+    r.parts.forEach(x => x.geometry.dispose());
+    if (gen !== measuring) return;
+    est = m; waiting = false; showPrice();
+  }
+  const measureSoon = () => { if (!P.s.on) return; waiting = true; clearTimeout(timer); timer = setTimeout(measure, 450); };
+  app.onModel(measureSoon);
+
+  function priceRows(r, withCost) {
+    return [
+      ...(withCost ? [['pr.row.elec', r.elec], ['pr.row.filament', r.filament], ['pr.row.labour', r.labour], ['pr.row.wear', r.wear], ['pr.row.cost', r.cost, 'sum'], ['pr.row.profit', r.profit]] : []),
+      ['pr.row.price', r.price, 'sum'], ...(P.s.vatOn ? [['pr.row.vat', r.vat]] : []), ['pr.row.total', r.total, 'total'],
+    ].map(([k, v, cls]) => {
+      const tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td');
+      if (cls) tr.className = cls;
+      a.textContent = t(k, { p: k === 'pr.row.vat' ? P.s.vat : P.s.markup }); b.textContent = sar(v); b.className = 'n';
+      tr.append(a, b);
+      return tr;
+    });
+  }
+  function showPrice() {
+    card.hidden = !P.s.on;
+    if (!P.s.on) return;
+    const m = inputs();
+    if (!m) { pcTotal.textContent = '—'; pcMeta.textContent = t(waiting ? 'pr.wait' : 'pr.none'); }
+    else {
+      const r = priceOf(m, P.s);
+      pcTotal.textContent = sar(P.s.vatOn ? r.total : r.price);
+      pcMeta.textContent = [t(P.s.vatOn ? 'pr.withVat' : 'pr.noVat'), gTxt(m.grams), timeTxt(m.hours), t(m.fromSlicer ? 'pr.slicer' : 'pr.est')].join(' · ');
+    }
+    card.setAttribute('aria-label', `${t('pr.title')}: ${pcTotal.textContent} — ${pcMeta.textContent}`);
+    if (dP.open) fillPrice();
+  }
+  function fillPrice() {
+    $('#prWhat').textContent = app.designLabel(app.getDesign());     // user text: textContent only
+    const o = over();
+    // an empty field means «use the estimate», shown as its placeholder; a field being typed in is left alone
+    if (document.activeElement !== pg) pg.value = o?.grams ?? '';
+    if (document.activeElement !== pm) pm.value = o?.minutes ?? '';
+    if (document.activeElement !== pl) pl.value = P.perModel[kitNow()] ?? '';
+    pg.placeholder = est ? est.grams.toFixed(1) : '';
+    pm.placeholder = est ? String(Math.round(est.hours * 60)) : '';
+    pl.placeholder = String(P.s.labourMin);
+    $('#prGramsEst').textContent = est ? t('pr.estG', { v: gTxt(est.grams) }) : t('pr.none');
+    $('#prMinEst').textContent = est ? t('pr.estT', { v: timeTxt(est.hours), n: est.swaps }) : '';
+    const m = inputs();
+    $('#prTable').replaceChildren(...(m ? priceRows(priceOf(m, P.s), true) : []));
+  }
+  function buildPriceSettings() {
+    const field = ([k, [, lo, hi]]) => {
+      const lab = document.createElement('label'), sp = document.createElement('span');
+      const inp = Object.assign(document.createElement('input'), { type: 'number', min: lo, max: hi, step: 'any', value: P.s[k] });
+      inp.dataset.pk = k; sp.textContent = t('pr.f.' + k);
+      inp.addEventListener('input', () => {
+        if (inp.value.trim() === '' || !Number.isFinite(+inp.value)) return;
+        P.s[k] = Math.min(hi, Math.max(lo, +inp.value)); savePrice();
+        if (ESTIMATE.has(k)) measureSoon();
+        showPrice();
+      });
+      lab.append(sp, inp);
+      return lab;
+    };
+    const flag = k => {
+      const lab = document.createElement('label'), sp = document.createElement('span');
+      const inp = Object.assign(document.createElement('input'), { type: 'checkbox', checked: P.s[k] });
+      lab.className = 'chk'; inp.dataset.pk = k; sp.textContent = t('pr.f.' + k);
+      inp.addEventListener('change', () => { P.s[k] = inp.checked; savePrice(); showPrice(); });
+      lab.append(inp, ' ', sp);
+      return lab;
+    };
+    grid.replaceChildren(...Object.entries(PRICE_FIELDS).map(field), ...['elecVat', 'vatOn'].map(flag));
+  }
+  const numOr = el => (el.value.trim() === '' || !Number.isFinite(+el.value) || +el.value < 0 ? null : +el.value);
+  const setOver = () => {
+    const g = numOr(pg), mi = numOr(pm);
+    P.over = g == null && mi == null ? null : { key: keyNow(), ...(g != null && { grams: Math.min(g, 20000) }), ...(mi != null && { minutes: Math.min(mi, 20000) }) };
+    savePrice(); showPrice();
+  };
+  pg.addEventListener('input', setOver);
+  pm.addEventListener('input', setOver);
+  pl.addEventListener('input', () => {
+    const v = numOr(pl);
+    if (v == null) delete P.perModel[kitNow()]; else P.perModel[kitNow()] = Math.min(v, 1440);
+    savePrice(); showPrice();
+  });
+  $('#prReset').addEventListener('click', () => {
+    for (const [k, [d]] of Object.entries(PRICE_FIELDS)) P.s[k] = d;
+    for (const [k, d] of Object.entries(PRICE_FLAGS)) if (k !== 'on') P.s[k] = d;
+    savePrice(); buildPriceSettings(); measureSoon(); showPrice();
+  });
+  card.addEventListener('click', () => { buildPriceSettings(); fillPrice(); open(dP, card); });
+  const sPrice = $('#setPrice');
+  sPrice.addEventListener('change', () => { P.s.on = sPrice.checked; savePrice(); showPrice(); measureSoon(); });
+
+  // the quote: printed from this page (no server), so it is a quote and not a tax invoice
+  $('#prPrint').addEventListener('click', () => {
+    const m = inputs();
+    if (!m) { showToast(t('pr.none')); return; }
+    const r = priceOf(m, P.s), internal = $('#prInternal').checked, now = new Date();
+    const day = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    if (P.seqDay !== day) { P.seqDay = day; P.seq = 0; }
+    P.seq++; savePrice();
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const row = (k, v) => { const tr = el('tr'); tr.append(el('th', null, t(k)), el('td', null, v)); return tr; };
+    const head = el('div', 'qhead'), who = el('div'), meta = el('div');
+    who.append(el('h1', null, t('q.title')), el('div', null, t('brand')));
+    meta.append(el('div', null, `${t('q.no')}: Q-${day}-${String(P.seq).padStart(3, '0')}`), el('div', null, `${t('q.date')}: ${now.toLocaleDateString(getLang() === 'en' ? 'en-GB' : 'ar', { dateStyle: 'long' })}`));
+    head.append(who, meta);
+    const facts = el('table'), money = el('table');
+    facts.append(row('q.model', app.designLabel(app.getDesign())), row('q.size', $('#dims').textContent), row('q.weight', gTxt(m.grams)), row('q.time', timeTxt(m.hours)), row('q.colours', String(est.colours)));
+    money.append(...priceRows(r, internal));
+    $('#quote').replaceChildren(head, ...(internal ? [el('div', 'qint', t('q.internal'))] : []), facts, money, el('p', 'qnote', t('q.note')));
+    window.print();
+  });
+  showPrice(); measureSoon();
+
   document.addEventListener('langchange', () => {
+    showPrice(); if (dP.open) buildPriceSettings();
     if (dA.open) render();
     if (dL.open) { $('#listBody').textContent = t('list.body', { max: MAX_NAMES }); validate(); }
     sLang.value = getLang();
