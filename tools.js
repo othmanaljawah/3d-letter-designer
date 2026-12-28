@@ -1069,16 +1069,25 @@ function openTimelapse(app, mode) {
 export function initTools(app) {
   document.getElementById('tlbtn')?.addEventListener('click', () => openTimelapse(app, 'cur'));
   const mods = document.getElementById('mods');
-  const tabM = el('button', { type: 'button', className: 'mtab on', textContent: L('النماذج', 'Models') });
-  const tabT = el('button', { type: 'button', className: 'mtab', textContent: L('الأدوات', 'Tools') });
-  const card = (id, title, sub, open) => {
-    const b = el('button', { type: 'button', className: 'tcard', id }, el('b', { textContent: title }), el('small', { textContent: sub }));
+  const tabM = el('button', { type: 'button', className: 'mtab on' });
+  const tabT = el('button', { type: 'button', className: 'mtab' });
+  const card = (id, open) => {
+    const b = el('button', { type: 'button', className: 'tcard', id }, el('b'), el('small'));
     b.addEventListener('click', () => open(app));
     return b;
   };
-  const list = el('div', { className: 'tlist', hidden: true },
-    card('toolSplit', L('تقسيم المجسم', 'Split a model'), L('ارفع مجسم كبير وقسّمه على مقاس سرير طابعتك مع دبابيس تثبيت', 'Upload a big model and split it to your printer bed, with locating pins'), openSplitter),
-    card('toolTimelapse', L('تايم لابس الطباعة', 'Print timelapse'), L('ارفع ملف الجي كود فيطلع فيديو جاهز', 'Upload a G-code file and get a video'), openTimelapse));
+  const list = el('div', { className: 'tlist', hidden: true }, card('toolSplit', openSplitter), card('toolTimelapse', openTimelapse));
+  // the words follow the language, now and whenever it changes
+  const words = () => {
+    tabM.textContent = L('النماذج', 'Models'); tabT.textContent = L('الأدوات', 'Tools');
+    for (const [id, title, sub] of [
+      ['toolSplit', L('تقسيم المجسم', 'Split a model'), L('ارفع مجسم كبير وقسّمه على مقاس سرير طابعتك مع دبابيس تثبيت', 'Upload a big model and split it to your printer bed, with locating pins')],
+      ['toolTimelapse', L('تايم لابس الطباعة', 'Print timelapse'), L('ارفع ملف الجي كود فيطلع فيديو جاهز', 'Upload a G-code file and get a video')]]) {
+      const b = list.querySelector('#' + id); b.querySelector('b').textContent = title; b.querySelector('small').textContent = sub;
+    }
+  };
+  words();
+  document.addEventListener('langchange', words);
   const tabs = el('div', { className: 'mtabs', role: 'group' }, tabM, tabT);
   mods.before(tabs); mods.after(list);
   const pick = tools => {

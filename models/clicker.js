@@ -143,11 +143,11 @@ export const clicker = {
   nameKey: 'word',
   tabs: [
     tab('التصميم', 'Design',
-      { ...sel('mode', 'نوع التصميم', 'Design type', 'image', [['image', 'صورة أو شعار — ارفع أي صورة', 'Picture or logo — upload any picture'], ['letter', 'حرف — حرف كبير مميز', 'Letter — one big letter'], ['word', 'اسم أو كلمة — بأي خط', 'Name or word — in any font'], ['symbol', 'أيقونة — قلب، نجمة…', 'Icon — heart, star…']]),
+      { ...sel('mode', 'نوع التصميم', 'Design type', 'word', [['image', 'صورة أو شعار — ارفع أي صورة', 'Picture or logo — upload any picture'], ['letter', 'حرف — حرف كبير مميز', 'Letter — one big letter'], ['word', 'اسم أو كلمة — بأي خط', 'Name or word — in any font'], ['symbol', 'أيقونة — قلب، نجمة…', 'Icon — heart, star…']]),
         presets: { image: { olOn: false }, letter: { olOn: true }, word: { olOn: true }, symbol: { olOn: false } } },
       { ...txt('letter', 'الحرف (حرف أو حرفين)', 'The letter (one or two)', 'K', 2), when: isMode('letter') },
       { ...rng('lh', 'حجم الحرف: الارتفاع (مم) — 0 = تلقائي', 'Letter size: height (mm) — 0 = automatic', 0, 0, 80), when: isMode('letter') },
-      { ...txt('word', 'اكتب الاسم أو الكلمة (حط / عشان تنزل سطر)', 'Type the name or word (/ starts a new line)', 'اسمك', 16), when: isMode('word') },
+      { ...txt('word', 'اكتب الاسم أو الكلمة (حط / عشان تنزل سطر)', 'Type the name or word (/ starts a new line)', 'لين', 16), when: isMode('word') },
       { ...sel('wpiece', 'شكل القطعة', 'Piece shape', 'auto', [['auto', 'تلقائي (حسب الكلمة)', 'Automatic (from the word)'], ['letters', 'على شكل الحروف', 'Following the letters'], ['pill', 'كبسولة أنيقة', 'Neat capsule']]), when: isMode('word') },
       { ...rng('wh', 'حجم الكلمة: ارتفاع الحروف (مم) — 0 = تلقائي', 'Word size: letter height (mm) — 0 = automatic', 0, 0, 60), when: isMode('word') },
       { ...rng('wsp', 'المسافة بين الحروف', 'Letter spacing', 0, -0.05, 0.4, 0.01), when: isMode('word') },
@@ -160,7 +160,7 @@ export const clicker = {
       { ...chk('keepAll', 'خلّ الصورة كاملة بخلفيتها', 'Keep the whole picture with its background', false), when: p => p.mode === 'image' && p.picMode === 'colors' },
       { ...rng('level', 'حد الداكن %', 'Dark threshold %', 50, 10, 90), when: p => p.mode === 'image' && (p.picMode === 'dark' || p.picMode === 'light') },
       rng('bold', 'سماكة الحروف / تسميك التصميم (مم)', 'Letters / design bolder by (mm)', 0, 0, 1.5, 0.1),
-      chk('olOn', 'إطار حول التصميم (Outline) — مثل الستيكر', 'Outline round the design — like a sticker', false),
+      chk('olOn', 'إطار حول التصميم (Outline) — مثل الستيكر', 'Outline round the design — like a sticker', true),   // as the name's preset sets it
       { ...rng('outl', 'عرض الإطار (مم)', 'Outline width (mm)', 1.8, 0.6, 4, 0.1), when: p => p.olOn },
       rng('rot', 'تدوير (°)', 'Rotate (°)', 0, -180, 180, 5)),
     tabIf(isMode('image'), 'تعديل الصورة', 'Edit picture',

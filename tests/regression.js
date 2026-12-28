@@ -430,7 +430,7 @@ window.runSuite = async function runSuite() {
     // [row, parts]: letter-and-name group, flat plates, QR plaque and car plate, then group D
     for (const [i, n] of [['bilingual', 2], ['frame', 2], ['keychain', 3], ['bigLetter', 3], ['grip', 4], ['medallion', 2], ['plaque', 3], ['markers', 2],
       ['calligraphy', 4], ['standSign', 3], ['ornament', 4], ['gameBadge', 2], ['blockKeychain', 2], ['cableTag', 3], ['eidCard', 2], ['qrPlaque', 3],
-      ['carPlate', 3], ['keyName', 4], ['deskOrganiser', 2], ['newborn', 4], ['clicker', 5], ['spiderWeb', 4], ['nfcStand', 12], ['letterLegs', 4],
+      ['carPlate', 3], ['keyName', 4], ['deskOrganiser', 2], ['newborn', 4], ['clicker', 4], ['spiderWeb', 4], ['nfcStand', 12], ['letterLegs', 4],
       ['blockName', 3], ['twoWay', 2], ['vase', 1], ['twoLetters', 2], ['espressoTray', 2], ['sweetBox', 3], ['ramadan', 31], ['hingeName', 2]]) {
       await pickModel(i);
       const blob = await press('#exp'); if (!blob) { bad.push(`${i}: no file`); continue; }
@@ -717,7 +717,7 @@ window.runSuite = async function runSuite() {
     await kitSet('mode', 'word'); await kitSet('word', 'تصاميمي'); await kitSet('size', 90);   // a word long enough for two switches
     await kitSet('nsw', '1'); const one = (await parse3MF(await press('#exp'))).xml.length;
     await kitSet('nsw', '2'); const two = (await parse3MF(await press('#exp'))).xml.length;
-    for (const [k, v] of [['nsw', 'auto'], ['word', 'اسمك'], ['size', 35], ['mode', 'image'], ['olOn', false]]) await kitSet(k, v);
+    for (const [k, v] of [['nsw', 'auto'], ['word', 'لين'], ['size', 35], ['mode', 'word'], ['olOn', true]]) await kitSet(k, v);
     await pickModel(DEF);
     return (viewOk && testOk && two > one) || `view ${viewOk} (${a.length} → ${b.length}, button z0 ${btn?.z0}), test ${testOk} (${t.map(m => m.name)}), file ${one} → ${two}`;
   });
@@ -1181,6 +1181,22 @@ window.runSuite = async function runSuite() {
       maker.value = was.m; maker.dispatchEvent(new Event('change'));
       top.value = was.p; top.dispatchEvent(new Event('change')); await wait(50);
     }
+  });
+  await T('C42', 'Medium review fixes: every tab in sight, a model opens on its name, field borders 3:1, solid colour only for the download, the rail tabs in English, one toolbar row on a phone', async () => {
+    const R = e => e.getBoundingClientRect();
+    await pickModel('plaque');
+    const bar = R($('#tabs')), shown = $$('#tabs button').filter(b => !b.hidden);
+    const inSight = shown.every(b => { const q = R(b); return q.left >= bar.left - 1 && q.right <= bar.right + 1 && q.bottom <= bar.bottom + 1; });
+    const onName = $('#tabs button.on:not([hidden])')?.textContent === 'الكتابة';
+    const f = $('.sec.on input[type=text], .sec.on select'), border = ratio(getComputedStyle(f).borderTopColor, bgOf(f.parentElement)) >= 3;
+    const solid = e => getComputedStyle(e).backgroundColor === getComputedStyle($('#exp')).backgroundColor;
+    const one = !solid($('#tabs button.on:not([hidden])')) && !solid($('.mb.on') || document.body) && !solid($('.mtab.on'));
+    const { setLang } = await import('../i18n.js'); setLang('en'); await wait(100);
+    const en = $$('.mtab').map(b => b.textContent).join('/') === 'Models/Tools' && $('#toolSplit b').textContent === 'Split a model';
+    setLang('ar'); await wait(100);
+    const row = !mobile || new Set($$('.vtools > *').filter(visible).map(e => Math.round(R(e).top))).size <= 2;   // the selects sit 2 px lower
+    await pickModel(DEF);
+    return (inSight && onName && border && one && en && row) || `tabs in sight ${inSight}, opens on the name ${onName}, field border ${border}, one solid button ${one}, English ${en}, one toolbar row ${row}`;
   });
   await T('A09', 'Closing a dialog returns focus to the button that opened it', async () => {
     const pairs = [['#openSettings', '#dlgSettings'], ['#openAccount', '#dlgAccount'], ['#openList', '#dlgList'], ['#openNew', '#dlgNew']];

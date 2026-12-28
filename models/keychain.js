@@ -7,7 +7,7 @@ export const keychain = {
   maxLen: 90,   // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself)
   tabs: [
     tab('الحرف والاسم', 'Letter & name',
-      letter('letter', 'الحرف', 'Letter', 'N'),
+      letter('letter', 'الحرف', 'Letter', 'L'),
       font('lfont', 'خط الحرف', 'Letter font', 'graduate', ['alfaslab', 'ultra', 'graduate', 'playfair', 'bebas', 'titan', 'rubik', 'rakkas', 'cairo', 'lalezar']),
       rng('H', 'ارتفاع الحرف (مم)', 'Letter height (mm)', 48, 30, 90),
       rng('sx', 'عرض الحرف (تمطيط)', 'Letter width (stretch)', 1.25, 1, 1.6, 0.05),
@@ -16,7 +16,7 @@ export const keychain = {
       rng('cs', 'نعومة المنحنيات (مم) — 0 = مثل الخط الأصلي', 'Curve smoothing (mm) — 0 = as the font draws it', 0, 0, 8, 0.5),
       rng('slant', 'سُمك الخطوط المايلة (مم) — + أسمك / − أنحف', 'Slanted strokes (mm) — + thicker / − thinner', 0.75, -2, 2, 0.05),
       rng('up', 'سُمك الخطوط الواقفة (مم) — + أسمك / − أنحف', 'Upright strokes (mm) — + thicker / − thinner', -0.35, -2, 2, 0.05),
-      txt('name', 'الاسم', 'Name', 'Name'),
+      txt('name', 'الاسم', 'Name', 'Lana'),
       font('nfont', 'خط الاسم', 'Name font', 'pacifico', ['pacifico', 'lobster', 'kaushan', 'dancing', 'yellowtail', 'shrikhand', 'ruqaa', 'rakkas', 'lemonada', 'marhey']),
       rng('nw', 'عرض الاسم % من عرض الحرف', 'Name width, % of the letter width', 88, 60, 140, 5),
       rng('ny', 'مكان الاسم من فوق لتحت %', 'Name position, top to bottom %', 62, 30, 85),

@@ -16,7 +16,9 @@
   --muted: #7f9791;
   --accent: #3bbfa8;
   --accent-ink: #06201b;
-  --accent-dark: #267a6a;   /* dark enough that white text passes 4.5:1 */
+  --accent-dark: #267a6a;
+  --accent-soft: #193a37;   /* a chosen item: a tint, so solid accent is left for the main action (download) */
+  --field: #5d7570;         /* field borders: 3:1 or more against the page, panels and cards (WCAG 1.4.11) */   /* dark enough that white text passes 4.5:1 */
 
   --nav-h: 52px;
   --rail-w: 320px;
@@ -68,7 +70,7 @@ button { cursor: pointer; }
   font-size: 15px; font-weight: 700;
 }
 .tnl button:hover { background: var(--card); }
-.tnl button.on { background: var(--accent); color: var(--accent-ink); }
+.tnl button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
 .acct { display: flex; align-items: center; gap: 6px; }
 .tnicon {
@@ -79,9 +81,9 @@ button { cursor: pointer; }
 }
 .tnicon.avatar { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
 .signin {
-  border: 0; border-radius: var(--r-sm);
-  padding: 8px 14px;
-  background: var(--accent); color: var(--accent-ink);
+  border: 1px solid var(--accent); border-radius: var(--r-sm);
+  padding: 7px 13px;
+  background: var(--accent-soft); color: var(--accent);
   font-size: 13px; font-weight: 700;
 }
 
@@ -120,7 +122,7 @@ button { cursor: pointer; }
 .srch input {
   flex: 1; min-width: 0;
   padding: 7px 10px; border-radius: var(--r);
-  background: var(--bg); border: 1px solid var(--line);
+  background: var(--bg); border: 1px solid var(--field);
 }
 .srch input::placeholder { color: var(--muted); }
 .sq {
@@ -147,7 +149,7 @@ button { cursor: pointer; }
   padding: 8px 6px; border-radius: var(--r);
   font-size: 15px; font-weight: 700; line-height: 1.3;
 }
-.mb.on { background: var(--accent); color: var(--accent-ink); }
+.mb.on { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .ver { font-size: 13px; color: var(--muted); padding: 0 6px; align-self: center; }
 .ver.soon { font-size: 11px; border: 1px solid var(--line-2); border-radius: 999px; padding: 1px 8px; }
 .mrow:has(.soon) .mb { color: var(--muted); }
@@ -177,6 +179,7 @@ button { cursor: pointer; }
   border: 0; border-radius: var(--r-lg); padding: 11px;
   background: var(--accent); color: var(--accent-ink);
   font-size: 16px; font-weight: 700;
+  box-shadow: 0 6px 20px rgba(59, 191, 168, .28);   /* the one solid, lit button: the main action */
   display: flex; flex-direction: column; align-items: center; gap: 4px;
 }
 .go:hover { filter: brightness(1.07); }
@@ -192,17 +195,17 @@ button { cursor: pointer; }
   border-inline-start: 1px solid var(--line);
 }
 .tabs {
-  display: flex; gap: 6px; flex: none;
-  padding: 10px 12px; overflow-x: auto;
+  display: flex; flex-wrap: wrap; gap: 6px; flex: none;   /* every tab in sight, on a second row if needed */
+  padding: 10px 12px;
   border-bottom: 1px solid var(--line);
 }
 .tabs button {
   flex: none; white-space: nowrap;
-  padding: 8px 10px; border-radius: var(--r);
+  padding: 6px 10px; border-radius: var(--r);
   background: var(--card); border: 1px solid var(--line);
-  font-size: 14px;
+  font-size: 13px;
 }
-.tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tabs button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
 
 .fbody { flex: 1; overflow-y: auto; padding: 16px; }
 .sec { display: none; }
@@ -212,7 +215,7 @@ button { cursor: pointer; }
 .sec input[type=text], .sec select {
   display: block; width: 100%; margin-top: 4px;
   padding: 7px 10px; border-radius: var(--r);
-  background: var(--bg); border: 1px solid var(--line);
+  background: var(--bg); border: 1px solid var(--field);
   font-size: 13px; color: var(--text);
 }
 .sec input:focus, .sec select:focus, .srch input:focus { border-color: var(--accent); }
@@ -248,7 +251,7 @@ button { cursor: pointer; }
   color: var(--text-2); font-size: 13px;
   backdrop-filter: blur(4px);
 }
-.vsel { height: 32px; margin-top: 2px; padding: 5px 8px; }
+.vsel { height: 32px; margin-top: 2px; padding: 5px 8px; border-color: var(--field); }
 .prn { display: flex; gap: 4px; }
 .vphys { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; font-weight: 700; }
 /* the stand test's results, over the bottom of the stage */
@@ -340,7 +343,7 @@ button { cursor: pointer; }
   font-size: 14px; color: var(--text);
   background: var(--card); border: 1px dashed var(--line-2); border-radius: var(--r-lg);
 }
-.sq[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.sq[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .toast {
   position: fixed; z-index: 100; left: 50%; bottom: 24px;
   transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
@@ -440,9 +443,19 @@ button { cursor: pointer; }
 .tpl b { font-size: 15px; }
 .tpl small { font-size: 11px; color: var(--muted); line-height: 1.4; }
 .tpl[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.vbtn[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.vbtn[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .vtools { direction: inherit; }
 html[dir=ltr] .vtools { flex-direction: row; }
+/* a phone: the viewer's buttons in one row that scrolls sideways, so the model keeps most of the stage;
+   the row fades at the edge that hides more (script.js: edgeFade) */
+@media (max-width: 800px), (max-height: 520px) {
+  .vtools, html[dir=ltr] .vtools { flex-direction: row; flex-wrap: nowrap; direction: ltr; overflow-x: auto; scrollbar-width: none; }
+  .vtools::-webkit-scrollbar { display: none; }
+  .vtools > * { flex: none; }
+  .vtools.more-e { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+  .vtools.more-s { mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+  .vtools.more-s.more-e { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+}
 
 dialog {
   width: min(92vw, 460px); max-height: 86vh; padding: 0;
@@ -458,7 +471,7 @@ dialog::backdrop { background: rgba(4, 10, 12, .65); }
 .dlg label.chk { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
 .dlg select, .dlg textarea {
   padding: 7px 10px; border-radius: var(--r); background: var(--bg);
-  border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 14px;
+  border: 1px solid var(--field); color: var(--text); font: inherit; font-size: 14px;
 }
 .dlg textarea { resize: vertical; min-height: 140px; }
 .dlg textarea[aria-invalid=true] { border-color: #ff9b8f; }
@@ -480,7 +493,7 @@ dialog::backdrop { background: rgba(4, 10, 12, .65); }
 .sec label.chk { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .sec label.chk input { width: 18px; height: 18px; accent-color: var(--accent); }
 .sec label.clr { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
-.sec label.clr input { width: 44px; height: 30px; padding: 0; border: 1px solid var(--line-2); border-radius: 8px; background: none; cursor: pointer; }
+.sec label.clr input { width: 44px; height: 30px; padding: 0; border: 1px solid var(--field); border-radius: 8px; background: none; cursor: pointer; }
 .sec label.btn { display: inline-block; margin: 0 0 8px 6px; }
 .sec label.btn button { padding: 7px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .sec label.btn button:hover { border-color: var(--accent); }
@@ -489,7 +502,7 @@ dialog::backdrop { background: rgba(4, 10, 12, .65); }
 /* ===== Tools: «النماذج | الأدوات» tabs, the tool cards, and the full-screen tool window ===== */
 .mtabs { display: flex; gap: 6px; margin-bottom: 8px; }
 .mtab { flex: 1; padding: 7px 10px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--card); color: var(--text); font-weight: 700; font-size: 14px; }
-.mtab.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.mtab.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .tlist { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line); }
 .tlist[hidden], .mods[hidden] { display: none; }
 .tcard { display: flex; flex-direction: column; gap: 4px; text-align: start; padding: 12px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--panel); color: var(--text); }
@@ -515,9 +528,9 @@ dialog.tooldlg:not([open]) { display: none; }
 .trow { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
 .tlab { display: flex; justify-content: space-between; }
 .tlab em { font-style: normal; color: var(--text); }
-.tsec select, .tsec input[type=text], .tsec input[type=number] { width: 100%; padding: 7px 9px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
+.tsec select, .tsec input[type=text], .tsec input[type=number] { width: 100%; padding: 7px 9px; border-radius: var(--r-sm); border: 1px solid var(--field); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
 .tsec input[type=range] { width: 100%; accent-color: var(--accent); }
-.tsec input[type=color] { width: 100%; height: 32px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--bg); }
+.tsec input[type=color] { width: 100%; height: 32px; border: 1px solid var(--field); border-radius: var(--r-sm); background: var(--bg); }
 /* a tool's sections behind tabs (the editor's .tabs look, inside the side panel) */
 .ttabs { padding: 0 0 10px; margin-bottom: 2px; flex-wrap: wrap; overflow: visible; }
 .ttabs button { font-size: 13px; padding: 7px 10px; }
@@ -559,7 +572,7 @@ dialog.tooldlg:not([open]) { display: none; }
 }
 .dlg input[type=number] {
   padding: 7px 10px; border-radius: var(--r); background: var(--bg);
-  border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 14px;
+  border: 1px solid var(--field); color: var(--text); font: inherit; font-size: 14px;
 }
 .prtab { width: 100%; border-collapse: collapse; font-size: 14px; }
 .prtab td { padding: 4px 0; border-bottom: 1px solid var(--line); }

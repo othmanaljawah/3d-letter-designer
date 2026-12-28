@@ -6,7 +6,7 @@ import { PRINT_TAB, SEAM, assembled, chk, col, fit, font, part, rng, tab, txt, u
 export const deskOrganiser = {
   nameKey: 'name',
   tabs: [
-    tab('الاسم', 'Name', txt('name', 'الاسم أو العبارة', 'Name or phrase', 'Olivia', 14),
+    tab('الاسم', 'Name', txt('name', 'الاسم أو العبارة', 'Name or phrase', 'Yasmin', 14),
       font('font', 'الخط', 'Font', 'fredoka', ['fredoka', 'chewy', 'luckiest', 'titan', 'baloobh', 'marhey'])),
     tab('المقاسات (على حسب مكتبك)', 'Sizes (to suit your desk)',
       rng('W', 'العرض (مم)', 'Width (mm)', 210, 80, 300),

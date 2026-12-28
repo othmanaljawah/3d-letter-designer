@@ -249,6 +249,19 @@ $('#tabs').addEventListener('keydown', e => {
 });
 selectTab(tabsNow().find(x => x.classList.contains('on')) || tabsNow()[0]);
 
+// A row that scrolls sideways (the viewer's buttons on a phone) fades at each edge that hides more.
+function edgeFade(el) {
+  const upd = () => {
+    const max = el.scrollWidth - el.clientWidth, x = Math.abs(el.scrollLeft);
+    el.classList.toggle('more-s', max > 1 && x > 1);
+    el.classList.toggle('more-e', max > 1 && x < max - 1);
+  };
+  el.addEventListener('scroll', upd, { passive: true });
+  const ro = new ResizeObserver(upd); ro.observe(el); [...el.children].forEach(c => ro.observe(c));
+  upd();
+}
+edgeFade($('.vtools'));
+
 // ===== Form controls =====
 const letterIn = $('#letter');
 const letterErr = $('#letter-err');
@@ -724,6 +737,8 @@ function applyDesignToControls(d, opts) {
   applying = run.catch(() => {});
   return run;
 }
+// A model opens on the tab with its name (what nearly everyone changes first); one without a name on its first tab.
+const nameTabOf = kit => Math.max(0, KITS[kit]?.tabs.findIndex(tb => tb.c.some(c => c.k === KITS[kit].nameKey)) ?? 0);
 async function applyDesignNow(d, { record = true } = {}) {
   commitHistory();
   const before = getDesign();
@@ -735,7 +750,7 @@ async function applyDesignNow(d, { record = true } = {}) {
     setRange(widthIn, d.size); setRange(depthIn, d.depth);
     selectSwatch(d.color);
     if (d.kit !== 'letterName') kitState[d.kit] = { ...d.params };
-    const tabIdx = d.kit === activeKit ? tabsNow().findIndex(x => x.classList.contains('on')) : 0;
+    const tabIdx = d.kit === activeKit ? tabsNow().findIndex(x => x.classList.contains('on')) : nameTabOf(d.kit);
     activeKit = d.kit;
     markModel(MODELS.findIndex(m => m[3] === d.kit));
     renderKitPanel(tabIdx);

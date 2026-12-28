@@ -15,7 +15,7 @@ export const plaque = {
       rng('rimW', 'عرض الحافة (مم)', 'Rim width (mm)', 1.8, 1, 4, 0.2),
       rng('rimH', 'ارتفاع الحافة (مم)', 'Rim height (mm)', 1, 0.4, 2, 0.1)),
     tab('الكتابة', 'Text',
-      txt('t1', 'النص الرئيسي', 'Main text', 'اسمك', 30), font('f1', 'خطه', 'Its font', 'ruqaa', ['rakkas', 'abril', 'playfair', 'cinzel', 'lobster', 'pacifico', 'ruqaa', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'mada', 'tinos', 'marhey', 'baloobh', 'lemonada']),
+      txt('t1', 'النص الرئيسي', 'Main text', 'ناصر', 30), font('f1', 'خطه', 'Its font', 'ruqaa', ['rakkas', 'abril', 'playfair', 'cinzel', 'lobster', 'pacifico', 'ruqaa', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'mada', 'tinos', 'marhey', 'baloobh', 'lemonada']),
       rng('s1', 'حجمه (مم)', 'Its size (mm)', 16, 6, 40), rng('y1', 'تحريكه للأعلى (+) والأسفل (−) (مم)', 'Move it up (+) / down (−) (mm)', 0, -30, 30),
       txt('t2', 'سطر ثانٍ', 'Second line', '', 40), font('f2', 'خطه', 'Its font', 'amiri', ['rakkas', 'abril', 'playfair', 'cinzel', 'lobster', 'pacifico', 'ruqaa', 'reemkufi', 'lalezar', 'amiri', 'cairo', 'elmessiri', 'mada', 'tinos', 'marhey', 'baloobh', 'lemonada']),
       rng('s2', 'حجمه (مم)', 'Its size (mm)', 8, 4, 24), rng('y2', 'تحريكه للأعلى (+) والأسفل (−) (مم)', 'Move it up (+) / down (−) (mm)', -14, -40, 40),

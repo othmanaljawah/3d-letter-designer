@@ -7,7 +7,7 @@ export const blockKeychain = {
   maxLen: 130,  // mm: a keychain longer than this is awkward to carry, so the page warns (it does not shrink the name itself); block letters are ~28 mm each, so 4 letters fit
   tabs: [
     tab('الاسم', 'Name',
-      { ...txt('name', 'الاسم (حروف إنجليزية وأرقام)', 'Name (Latin letters and digits)', 'NAME', 12), chars: /[A-Za-z0-9.!?-]/ },
+      { ...txt('name', 'الاسم (حروف إنجليزية وأرقام)', 'Name (Latin letters and digits)', 'SARA', 12), chars: /[A-Za-z0-9.!?-]/ },
       rng('H', 'ارتفاع الحروف (مم)', 'Letter height (mm)', 26, 16, 50),
       rng('sx', 'عرض الحروف', 'Letter width', 1.2, 1, 1.8, 0.05),
       rng('gap', 'المسافة بين الحروف', 'Gap between letters', 1.5, 0, 3, 0.25),
