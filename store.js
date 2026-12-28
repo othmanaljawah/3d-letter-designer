@@ -15,9 +15,15 @@ export const DESIGN_V = 1;
 const read = (key, fallback) => {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
 };
-// Returns false if the browser refused (private mode, quota, disabled storage).
+// Returns false if the browser refused; storeProblem() then says why: 'quota' (the storage is full)
+// or 'blocked' (storage turned off, as in some private windows).
+let problem = '';
+export const storeProblem = () => problem;
 const write = (key, value) => {
-  try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
+  try { localStorage.setItem(key, JSON.stringify(value)); problem = ''; return true; } catch (e) {
+    problem = e?.name === 'QuotaExceededError' || e?.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e?.code === 22 || e?.code === 1014 ? 'quota' : 'blocked';
+    return false;
+  }
 };
 const clamp = (v, [lo, hi], d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
 
@@ -61,6 +67,25 @@ export function loadDesigns() {
     .map(x => (fromNewer(x) ? { id: x.id, savedAt: x.savedAt, design: null, newer: true, raw: x } : { id: x.id, savedAt: x.savedAt, design: cleanDesign(x.design), raw: x }));
 }
 export const saveDesigns = list => write(DESIGNS_KEY, list.map(e => e.raw ?? { v: DESIGN_V, id: e.id, savedAt: e.savedAt, design: e.design }));
+
+// ---- a backup of the saved designs as a file, and reading one back ----
+const FILE_KIND = 'tk-designs';
+export const exportDesigns = () => JSON.stringify({ kind: FILE_KIND, v: 1, exportedAt: new Date().toISOString(), designs: loadDesigns().map(e => e.raw) }, null, 1);
+// Adds the designs of such a file that are not here yet (by id), newest first, up to MAX_DESIGNS.
+// Records are kept as written, like any saved one, and checked again whenever they are read.
+// Returns { added, skipped } or { error: 'bad' | 'none' | 'quota' | 'blocked' }.
+export function importDesigns(text) {
+  let f; try { f = JSON.parse(text); } catch { return { error: 'bad' }; }
+  if (!f || f.kind !== FILE_KIND || !Array.isArray(f.designs)) return { error: 'bad' };
+  const have = loadDesigns(), ids = new Set(have.map(e => e.id));
+  const fresh = f.designs.filter(x => x && typeof x === 'object' && typeof x.id === 'string' && x.id.length <= 40 && Number.isFinite(x.savedAt)
+    && x.design && typeof x.design === 'object' && !ids.has(x.id) && ids.add(x.id));
+  if (!fresh.length) return { error: 'none' };
+  const room = Math.max(0, MAX_DESIGNS - have.length), take = fresh.sort((a, b) => b.savedAt - a.savedAt).slice(0, room);
+  const all = [...have.map(e => e.raw), ...take].sort((a, b) => b.savedAt - a.savedAt);
+  if (take.length && !write(DESIGNS_KEY, all)) return { error: problem };
+  return { added: take.length, skipped: f.designs.length - take.length };
+}
 
 // The design being edited and its recent undo steps, written as it changes, so a reload or a closed tab loses nothing.
 const DRAFT_STEPS = 20;

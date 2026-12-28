@@ -85,6 +85,7 @@
       </div>
 
       <div class="rbot">
+        <p class="sumline" id="sumLine" aria-hidden="true" hidden></p>
         <button type="button" class="pricecard" id="priceCard" aria-haspopup="dialog" hidden>
           <span class="pc-total" id="pcTotal">—</span>
           <span class="pc-meta" id="pcMeta"></span>
@@ -233,6 +234,12 @@
       <button type="button" class="btn-p" id="saveDesign" data-i18n="acct.save">احفظ التصميم الحالي</button>
       <ul class="designs" id="designs"></ul>
       <p class="note" id="designsEmpty" data-i18n="acct.empty"></p>
+      <div class="dlg-act">
+        <button type="button" class="btn-s" id="expDesigns" data-i18n="acct.export">صدّر تصاميمي في ملف</button>
+        <button type="button" class="btn-s" id="impDesignsBtn" data-i18n="acct.import">استورد من ملف</button>
+        <input type="file" id="impDesigns" accept=".json,application/json" hidden>
+      </div>
+      <p class="note" data-i18n="acct.backup"></p>
       <div class="dlg-act"><button value="close" class="btn-s" data-i18n="dlg.close">إغلاق</button></div>
     </form>
   </dialog>

@@ -2,7 +2,7 @@
 // Uses native <dialog>: modal focus trap, Esc to close and focus return are built in.
 import { getLang } from './i18n.js';
 import { DEFAULT_DESIGN, LIMITS } from './data.js';
-import { loadDesigns, saveDesigns, newId, cleanDesign, MAX_DESIGNS } from './store.js';
+import { loadDesigns, saveDesigns, newId, cleanDesign, MAX_DESIGNS, storeProblem, exportDesigns, importDesigns } from './store.js';
 import { PRICE_FIELDS, PRICE_FLAGS, loadPricing, savePricing, measureParts, priceOf } from './pricing.js';
 
 const $ = s => document.querySelector(s);
@@ -76,14 +76,32 @@ export function initPanels(app) {
     if (designs[0] && JSON.stringify(designs[0].design) === JSON.stringify(d)) return 'same';
     if (designs.length >= MAX_DESIGNS) return 'full';
     designs.unshift({ id: newId(), savedAt: Date.now(), design: d });
-    return saveDesigns(designs) ? 'saved' : 'fail';
+    return saveDesigns(designs) ? 'saved' : storeProblem() === 'quota' ? 'quota' : 'fail';
   }
-  const saveMsg = r => ({ full: t('acct.full', { n: MAX_DESIGNS }), fail: t('acct.storeFail') }[r]);
+  const saveMsg = r => ({ full: t('acct.full', { n: MAX_DESIGNS }), quota: t('acct.quota'), fail: t('acct.storeFail') }[r]);
+  const notSaved = r => r === 'full' || r === 'quota' || r === 'fail';
   $('#openAccount').addEventListener('click', e => { render(); open(dA, e.currentTarget); });
   $('#saveDesign').addEventListener('click', () => {
     const r = saveCurrent();
-    if (r === 'full' || r === 'fail') { showToast(saveMsg(r)); return; }
+    if (notSaved(r)) { showToast(saveMsg(r)); return; }
     showToast(t('acct.saved', { name: titleOf(app.getDesign()) }));
+    render();
+  });
+  // a backup file of the saved designs, and reading one back (on this or another browser)
+  $('#expDesigns').addEventListener('click', () => {
+    const n = loadDesigns().length;
+    if (!n) { showToast(t('acct.empty')); return; }
+    app.saveBlob(new Blob([exportDesigns()], { type: 'application/json' }), `my-designs-${new Date().toLocaleDateString('en-CA')}.json`);
+    showToast(t('acct.exported', { n }));
+  });
+  const impFile = $('#impDesigns');
+  $('#impDesignsBtn').addEventListener('click', () => impFile.click());
+  impFile.addEventListener('change', async () => {
+    const f = impFile.files[0]; impFile.value = '';
+    if (!f) return;
+    const r = f.size > 2e6 ? { error: 'bad' } : importDesigns(await f.text());
+    showToast(r.error ? t({ bad: 'acct.impBad', none: 'acct.impNone', quota: 'acct.quota', blocked: 'acct.storeFail' }[r.error])
+      : t(r.skipped ? 'acct.impSome' : 'acct.imported', { n: r.added, m: r.skipped }));
     render();
   });
 
@@ -176,7 +194,7 @@ export function initPanels(app) {
   $('#newGo').addEventListener('click', async () => {
     const r = saveCurrent();
     // Could not keep a copy: don't reset, so nothing is lost.
-    if (r === 'full' || r === 'fail') { dN.close(); showToast(saveMsg(r)); return; }
+    if (notSaved(r)) { dN.close(); showToast(saveMsg(r)); return; }
     await app.setDesign(DEFAULT_DESIGN);
     dN.close();
     showToast(t(r === 'saved' || r === 'same' ? 'new.done' : 'new.doneNoSave'));

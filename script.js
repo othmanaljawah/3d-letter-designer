@@ -270,7 +270,7 @@ const nameIn = $('#nameIn');
 const fontSel = $('#letterFont');
 const nameSel = $('#nameFont');
 const thkIn = $('#thk'), widthIn = $('#w'), depthIn = $('#d');
-const dimsOut = $('#dims'), fitOut = $('#fitnote');
+const dimsOut = $('#dims'), fitOut = $('#fitnote'), sumOut = $('#sumLine');
 const isArabic = ch => /[\u0600-\u06FF]/.test(ch);
 function readLetter() {
   const v = letterIn.value.replace(/[\u064B-\u065F\u0670]/g, '').trim();   // ignore tashkeel
@@ -975,10 +975,12 @@ if (!THREE) {
       const s = { w };
       // a spare that fails is just let go; the one building fails over to the page
       const fail = () => { w.terminate(); if (s === spare) spare = null; else if (s === cur && !off) stop(); };
+      // On a slow connection the worker can take long to load its code. After 8 s the job waiting for it is built
+      // here, and so is each one after it, but the worker keeps loading: once it is ready it takes over again.
+      const late = setTimeout(() => { s.slow = true; if (s === cur && busy && !busy.sent) hand(busy); }, 8000);
       s.ready = new Promise(res => {
-        const late = setTimeout(() => { res(false); fail(); }, 8000);
         w.addEventListener('message', ({ data }) => {
-          if ('ready' in data) { clearTimeout(late); res(data.ready); if (!data.ready) fail(); return; }
+          if ('ready' in data) { clearTimeout(late); s.isReady = !!data.ready; res(data.ready); if (!data.ready) fail(); return; }
           const job = busy;
           if (s !== cur || !job || data.id !== job.id) return;
           busy = null;
@@ -994,9 +996,12 @@ if (!THREE) {
       });
       return s;
     };
+    // a job the worker can't take yet: built on the page instead (a warm-up is just let go)
+    const hand = job => { busy = null; if (job.warm) job.resolve(null); else here(job); };
     cur = spawn(); if (!cur) off = true;
     const send = job => {
       const s = cur;
+      if (s.slow && !s.isReady) { hand(job); return; }
       s.ready.then(ok => {
         if (busy !== job || !ok || s !== cur) return;  // dropped meanwhile, or the failure already built it here
         job.sent = true;
@@ -1376,6 +1381,7 @@ if (!THREE) {
       const maxLen = KITS[activeKit].maxLen, len = Math.max(pl.x, pl.y), long = !kitFail && kitParts.length && maxLen && len > maxLen;
       fitOut.textContent = t(f.fits ? 'dims.fits' : 'dims.noFitKit', { p: f.p.name, bx, by, bz }) + (long ? ' ' + t('dims.long', { n: r0(len), max: maxLen }) : '');
       fitOut.classList.toggle('bad', !f.fits || !!long);
+      sumLine(kitFail || !kitParts.length ? '' : !f.fits ? 'noFit' : long ? 'long' : 'fits');
       return;
     }
     const n = nameIn.value.trim();
@@ -1387,6 +1393,14 @@ if (!THREE) {
     const f = fitCheck(pl), [bx, by, bz] = f.p.bed;
     fitOut.textContent = t(f.fits ? 'dims.fits' : 'dims.noFit', { p: f.p.name, bx, by, bz, max: f.max });
     fitOut.classList.toggle('bad', !f.fits);
+    sumLine(f.fits ? 'fits' : 'noFit');
+  }
+  // the size and whether it fits, in sight above the download (the full text stays in «الإحصائيات والأبعاد»)
+  function sumLine(state) {
+    sumOut.hidden = !state;
+    if (!state) return;
+    sumOut.textContent = `${dimsOut.textContent} · ${t('sum.' + state)}`;
+    sumOut.classList.toggle('bad', state !== 'fits');
   }
   const onPrinter = () => {
     updateSettings({ printer: printerSel.value });

@@ -1198,6 +1198,27 @@ window.runSuite = async function runSuite() {
     await pickModel(DEF);
     return (inSight && onName && border && one && en && row) || `tabs in sight ${inSight}, opens on the name ${onName}, field border ${border}, one solid button ${one}, English ${en}, one toolbar row ${row}`;
   });
+  await T('C43', 'The size line is in sight; version numbers are not; designs export and import back; a full storage says so', async () => {
+    const st = await import('../store.js');
+    await pickModel('plaque');
+    const sum = $('#sumLine'), line = (mobile || visible(sum)) && sum.textContent.startsWith($('#dims').textContent) && /✓|✗|⚠/.test(sum.textContent);
+    const noVer = !$$('.mrow .ver:not(.soon)').some(visible);
+    // a file of two designs: both come in; a second time none do; a file of something else is refused
+    const was = localStorage.getItem('tk.designs');
+    localStorage.removeItem('tk.designs');
+    const d = { kit: 'plaque', params: {} }, file = JSON.stringify({ kind: 'tk-designs', v: 1, designs: [{ v: 1, id: 't1', savedAt: 2, design: d }, { v: 1, id: 't2', savedAt: 1, design: d }] });
+    const a = st.importDesigns(file), b = st.importDesigns(file), c = st.importDesigns('{"x":1}');
+    const back = JSON.parse(st.exportDesigns());
+    const io = a.added === 2 && b.error === 'none' && c.error === 'bad' && back.kind === 'tk-designs' && back.designs.map(x => x.id).join() === 't1,t2';
+    // the browser refuses for want of room: the message says the storage is full, not that it is blocked
+    const real = Storage.prototype.setItem;
+    Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); };
+    try { localStorage.removeItem('tk.designs'); $('#saveDesign').click(); await wait(30); } finally { Storage.prototype.setItem = real; }
+    const full = /ممتلئة|is full/.test($('#toast').textContent);
+    was === null ? localStorage.removeItem('tk.designs') : localStorage.setItem('tk.designs', was);
+    await pickModel(DEF);
+    return (line && noVer && io && full) || `size line ${line} (${sum.textContent}), versions hidden ${noVer}, export and import ${io} (${JSON.stringify([a, b, c])}), full storage ${full} (${$('#toast').textContent})`;
+  });
   await T('A09', 'Closing a dialog returns focus to the button that opened it', async () => {
     const pairs = [['#openSettings', '#dlgSettings'], ['#openAccount', '#dlgAccount'], ['#openList', '#dlgList'], ['#openNew', '#dlgNew']];
     for (const [btn, dlg] of pairs) {
