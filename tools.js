@@ -6,6 +6,7 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { zipSync, unzipSync } from 'three/addons/libs/fflate.module.js';
 import { getLang } from './i18n.js';
+import { PRINTERS } from './data.js';
 
 const L = (ar, en) => (getLang() === 'en' ? en : ar);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
@@ -35,6 +36,32 @@ const ui = {
   },
   btn(id, text, cls = 'btn-s') { return el('button', { id, type: 'button', className: cls, textContent: text }); },
 };
+
+// Sections shown one at a time behind a row of tabs, the same pattern (and keys) as the editor's tabs.
+// The sections stay in the page, only hidden, so every control is still found by its id.
+function tabbed(prefix, secs) {
+  const bar = el('div', { className: 'tabs ttabs', role: 'tablist' });
+  const btns = secs.map((s, i) => {
+    const b = el('button', { type: 'button', id: `${prefix}Tab${i}`, textContent: s.querySelector('h3').textContent });
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', `${prefix}Panel${i}`);
+    s.id = `${prefix}Panel${i}`; s.setAttribute('role', 'tabpanel'); s.setAttribute('aria-labelledby', b.id);
+    return b;
+  });
+  const pick = (i, focus) => {
+    btns.forEach((b, k) => { const on = k === i; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; secs[k].hidden = !on; });
+    if (focus) btns[i].focus();
+    if (focus !== undefined) btns[i].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+  btns.forEach((b, i) => b.addEventListener('click', () => pick(i, false)));
+  bar.addEventListener('keydown', e => {
+    const i = btns.indexOf(document.activeElement); if (i < 0) return;
+    const rtl = document.documentElement.dir === 'rtl';
+    const to = { ArrowLeft: i + (rtl ? 1 : -1), ArrowRight: i + (rtl ? -1 : 1), Home: 0, End: btns.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); pick((to + btns.length) % btns.length, true); }
+  });
+  bar.append(...btns); pick(0);
+  return [bar, ...secs];
+}
 
 // ---------- the full-screen tool window ----------
 let dlg = null;
@@ -384,15 +411,26 @@ const numberSprite = n => {
 
 function openSplitter(app) {
   const bed = app.currentBed();
+  // the printer: the one chosen at the top, listed by maker; picking another here changes the one at the top too
+  const prSel = el('select', { id: 'spPrinter' });
+  for (const m of new Set(PRINTERS.map(p => p.maker))) {
+    const g = el('optgroup'); g.label = m === 'Other' ? L('أخرى (مقاس السرير)', 'Other (bed size)') : m;
+    g.append(...PRINTERS.filter(p => p.maker === m).map(p => new Option(p.name, p.name)));
+    prSel.append(g);
+  }
+  prSel.append(new Option(L('مقاس مخصص (اكتبه تحت)', 'Custom size (type it below)'), 'custom'));
+  prSel.value = app.printerName();
   const { view, side } = openWindow(L('تقسيم المجسم', 'Split a model'),
     L('قسّم المجسم الكبير على مقاس سرير طابعتك، مع دبابيس تثبيت، وحمّل القطع جاهزة', 'Split a big model to fit your printer bed, with locating pins, and download the parts ready to print'));
   const status = el('p', { className: 'tmsg', role: 'status' });
-  side.append(
+  side.append(...tabbed('sp', [
     ui.sec(L('المجسم الكبير', 'The big model'),
       ui.file('spFile', L('ارفع تصميمك (STL أو OBJ)', 'Upload your design (STL or OBJ)'), '.stl,.obj'),
       ui.sel('spTurn', L('اتجاه المجسم', 'Orientation'), [['z', L('كما هو', 'As it is')], ['x', L('لفّه للأمام 90°', 'Turn forward 90°')], ['y', L('لفّه للجنب 90°', 'Turn sideways 90°')], ['f', L('اقلبه رأساً على عقب', 'Upside down')]]),
       ui.rng('spScale', L('تكبير / تصغير المجسم (٪)', 'Scale (%)'), 5, 1000, 100, '', 5)),
     ui.sec(L('طابعتك', 'Your printer'),
+      el('label', { className: 'trow' }, el('span', { textContent: L('الطابعة', 'Printer') }), prSel),
+      el('p', { className: 'tnote', id: 'spBedNote' }),
       el('div', { className: 'tnums' }, ui.num('spBx', L('العرض X', 'Width X'), bed[0]), ui.num('spBy', L('العمق Y', 'Depth Y'), bed[1]), ui.num('spBz', L('الارتفاع Z', 'Height Z'), bed[2]))),
     ui.sec(L('القطع', 'Cuts'),
       ui.chk('spAuto', L('قسّم تلقائياً على حسب سرير الطابعة', 'Split automatically to the printer bed'), true),
@@ -413,7 +451,7 @@ function openSplitter(app) {
       ui.btn('spBoom', L('💥 فرّق / جمّع القطع (حركة)', '💥 Spread / gather the parts')),
       ui.sel('spShow', L('عرض القطع', 'Show the parts'), [['asis', L('مجمّعة (مع تفكيك)', 'Assembled (spread out)')], ['print', L('جاهزة للطباعة على لوحات', 'Laid out for printing')]]),
       ui.rng('spGap', L('التفكيك (٪)', 'Spread (%)'), 0, 100, 25),
-      ui.btn('spZip', L('⬇ حمّل كل القطع (ZIP)', '⬇ Download all parts (ZIP)'), 'btn-p')),
+      ui.btn('spZip', L('⬇ حمّل كل القطع (ZIP)', '⬇ Download all parts (ZIP)'), 'btn-p'))]),
     status);
   const V = makeViewer(view);
   dlg.onShut = () => V.dispose();
@@ -517,6 +555,21 @@ function openSplitter(app) {
   const later = e => { clearTimeout(tm); const re = ['spTurn', 'spScale'].includes(e?.target?.id); tm = setTimeout(() => compute(re), 250); };
   ['spTurn', 'spScale', 'spBx', 'spBy', 'spBz', 'spAuto', 'spBest', 'spMode', 'spX', 'spY', 'spZ', 'spPin', 'spCount', 'spFlip', 'spSize', 'spFit'].forEach(id => $d(id).addEventListener('change', later));
   ['spShow', 'spNums', 'spGap', 'spGuide'].forEach(id => $d(id).addEventListener('input', () => show(id === 'spShow')));
+  // ---- the printer: a listed one fills the bed size; typing another size makes it a custom size for this tool only ----
+  const bedIds = ['spBx', 'spBy', 'spBz'];
+  const bedNote = () => { $d('spBedNote').textContent = val('spPrinter') === 'custom'
+    ? L('مقاس مخصص لهذه الأداة فقط، وطابعة الموقع ما تتغير.', 'A custom size for this tool only; the site\'s printer stays as it is.')
+    : L('اختيارك هنا يغيّر الطابعة في أعلى الموقع أيضاً.', 'Picking here changes the printer at the top of the site too.'); };
+  bedNote();
+  $d('spPrinter').addEventListener('change', () => {
+    const p = PRINTERS.find(x => x.name === val('spPrinter'));
+    if (p) { bedIds.forEach((id, i) => { $d(id).value = p.bed[i]; }); app.setPrinter(p.name); later(); }
+    bedNote();
+  });
+  bedIds.forEach(id => $d(id).addEventListener('input', () => {
+    const p = PRINTERS.find(x => x.name === val('spPrinter'));
+    if (p && p.bed.some((v, i) => +val(bedIds[i]) !== v)) { $d('spPrinter').value = 'custom'; bedNote(); }
+  }));
   // ---- drag a line across the model; the cut is the plane through that line, facing you ----
   const cv = V.renderer.domElement, ray = new THREE.Raycaster();
   const rayAt = e => { const r = cv.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), V.camera); return ray.ray.clone(); };

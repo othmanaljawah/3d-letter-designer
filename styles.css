@@ -518,6 +518,11 @@ dialog.tooldlg:not([open]) { display: none; }
 .tsec select, .tsec input[type=text], .tsec input[type=number] { width: 100%; padding: 7px 9px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
 .tsec input[type=range] { width: 100%; accent-color: var(--accent); }
 .tsec input[type=color] { width: 100%; height: 32px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--bg); }
+/* a tool's sections behind tabs (the editor's .tabs look, inside the side panel) */
+.ttabs { padding: 0 0 10px; margin-bottom: 2px; flex-wrap: wrap; overflow: visible; }
+.ttabs button { font-size: 13px; padding: 7px 10px; }
+.tsec[hidden] { display: none; }
+.ttabs ~ .tsec h3 { display: none; }
 .tnums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .tchk { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .tfile { display: block; padding: 12px; border: 1px dashed var(--line-2); border-radius: var(--r); text-align: center; cursor: pointer; font-size: 13px; }

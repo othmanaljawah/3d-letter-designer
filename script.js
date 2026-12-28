@@ -692,6 +692,15 @@ export const app = {
   nameMax: () => KITS[activeKit]?.tabs.flatMap(tb => tb.c).find(x => x.k === KITS[activeKit].nameKey)?.max,
   setLang,
   currentBed: () => currentPrinter().bed,
+  printerName: () => currentPrinter().name,
+  // pick a printer from elsewhere (the split tool): the same as choosing it in the menu at the top
+  setPrinter: name => {
+    const p = PRINTERS.find(x => x.name === name);
+    if (!p || p.name === printerSel.value) return;
+    if (makerSel.value !== 'all' && makerSel.value !== p.maker) makerSel.value = p.maker;
+    settings.printer = p.name; renderPrinters();
+    printerSel.dispatchEvent(new Event('change'));
+  },
   // dialogs: what to call a design, and the current name / letter
   designLabel: d => {
     if (d.kit && d.kit !== 'letterName' && d.params) {

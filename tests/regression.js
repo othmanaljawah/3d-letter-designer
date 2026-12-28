@@ -1161,6 +1161,27 @@ window.runSuite = async function runSuite() {
     const off = card.hidden;
     return (formula && est && shown && slicer && quote && rounded && back && off) || `formula ${formula}, estimate ${est} (${cube.grams.toFixed(4)} g, ${two.swaps} change), card ${shown}, slicer numbers ${slicer}, quote ${quote}, rounded ${rounded}, unrounded again ${back}, off again ${off}`;
   });
+  await T('C41', 'The split tool shows its sections as tabs; its printer is the one at the top, and picking one there changes the top one', async () => {
+    const { PRINTERS } = await import('../data.js');
+    const top = $('#printer'), maker = $('#maker'), was = { p: top.value, m: maker.value };
+    $('#toolSplit').click(); await wait(300);
+    const d = $('dialog.tooldlg'), q = s => d.querySelector(s), shown = () => [...d.querySelectorAll('.tsec')].filter(s => !s.hidden);
+    try {
+      const tabs = d.querySelectorAll('[role=tab]').length === 5 && shown().length === 1 && shown()[0].contains(q('#spFile'));
+      const follows = q('#spPrinter').value === top.value && +q('#spBx').value === PRINTERS.find(p => p.name === top.value).bed[0];
+      q('#spPrinter').value = 'سرير 180 × 180'; q('#spPrinter').dispatchEvent(new Event('change')); await wait(50);
+      const picked = top.value === 'سرير 180 × 180' && q('#spBx').value === '180' && q('#spBz').value === '180';
+      q('#spBx').value = 300; q('#spBx').dispatchEvent(new Event('input')); await wait(20);
+      const custom = q('#spPrinter').value === 'custom' && top.value === 'سرير 180 × 180' && /مخصص/.test(q('#spBedNote').textContent);
+      q('#spTab0').focus(); q('[role=tablist]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); await wait(20);
+      const keys = document.activeElement === q('#spTab1') && shown()[0].contains(q('#spPrinter'));
+      return (tabs && follows && picked && custom && keys) || `tabs ${tabs}, follows the top ${follows}, picking changes the top ${picked}, custom size ${custom}, arrow keys ${keys}`;
+    } finally {
+      d.close(); await wait(50);
+      maker.value = was.m; maker.dispatchEvent(new Event('change'));
+      top.value = was.p; top.dispatchEvent(new Event('change')); await wait(50);
+    }
+  });
   await T('A09', 'Closing a dialog returns focus to the button that opened it', async () => {
     const pairs = [['#openSettings', '#dlgSettings'], ['#openAccount', '#dlgAccount'], ['#openList', '#dlgList'], ['#openNew', '#dlgNew']];
     for (const [btn, dlg] of pairs) {
