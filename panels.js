@@ -221,7 +221,8 @@ export function initPanels(app) {
 
   function priceRows(r, withCost) {
     return [
-      ...(withCost ? [['pr.row.elec', r.elec], ['pr.row.filament', r.filament], ['pr.row.labour', r.labour], ['pr.row.wear', r.wear], ['pr.row.cost', r.cost, 'sum'], ['pr.row.profit', r.profit]] : []),
+      ...(withCost ? [['pr.row.elec', r.elec], ['pr.row.filament', r.filament], ['pr.row.labour', r.labour], ['pr.row.wear', r.wear], ['pr.row.cost', r.cost, 'sum'], ['pr.row.profit', r.markup],
+        ...(r.adjust > 0.005 ? [['pr.row.adjust', r.adjust]] : [])] : []),
       ['pr.row.price', r.price, 'sum'], ...(P.s.vatOn ? [['pr.row.vat', r.vat]] : []), ['pr.row.total', r.total, 'total'],
     ].map(([k, v, cls]) => {
       const tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td');

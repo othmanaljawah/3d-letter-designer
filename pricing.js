@@ -16,6 +16,8 @@ export const PRICE_FIELDS = {
   labourMin:  [20, 0, 1440],    // your minutes per design, unless set for the model
   wear:       [2, 0, 200],      // printer wear and upkeep (SAR per print hour)
   markup:     [100, 0, 1000],   // profit as a % of the cost
+  minPrice:   [0, 0, 100000],   // lowest price the customer pays (SAR, with VAT when VAT is added); 0 = none
+  roundTo:    [0, 0, 1000],     // the customer's price is rounded up to a multiple of this (SAR); 0 = not rounded
   vat:        [15, 0, 50],      // VAT (%), also on the electricity bill
   infill:     [15, 0, 100],     // estimate: sparse infill (%)
   wall:       [0.85, 0.2, 5],   // estimate: solid skin all round (mm)
@@ -87,14 +89,18 @@ export function measureParts(parts, s) {
 }
 
 // The owner's formula. `m` gives grams, hours and labour minutes.
+// The minimum and the rounding apply to what the customer pays (with VAT when it is added), never lowering it;
+// what they add goes to the profit.
 export function priceOf(m, s) {
   const elec = m.hours * s.watts / 1000 * s.kwh * (s.elecVat ? 1 + s.vat / 100 : 1);
   const filament = m.grams * (1 + s.waste / 100) / 1000 * s.kg;
   const labour = m.labourMin / 60 * s.labourRate;
   const wear = m.hours * s.wear;
   const cost = elec + filament + labour + wear;
-  const profit = cost * s.markup / 100;
-  const price = cost + profit;
-  const vat = s.vatOn ? price * s.vat / 100 : 0;
-  return { elec, filament, labour, wear, cost, profit, price, vat, total: price + vat };
+  const markup = cost * s.markup / 100, raw = cost + markup, k = s.vatOn ? 1 + s.vat / 100 : 1;
+  let total = Math.max(raw * k, s.minPrice);
+  if (s.roundTo > 0) total = Math.ceil(total / s.roundTo - 1e-6) * s.roundTo;   // 30.000000001 stays 30
+  total = Math.max(total, raw * k);
+  const price = total / k;
+  return { elec, filament, labour, wear, cost, markup, adjust: price - raw, profit: price - cost, price, vat: total - price, total };
 }

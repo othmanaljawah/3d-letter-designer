@@ -1128,8 +1128,12 @@ window.runSuite = async function runSuite() {
     const Pr = await import('../pricing.js'), THREE = await import('three');
     const s = Pr.loadPricing().s;
     // the owner's spreadsheet: 7 g, 40 min printing, 20 min of work → cost 12.02, price 24.04, 27.65 with VAT
-    const r = Pr.priceOf({ grams: 7, hours: 40 / 60, labourMin: 20 }, { ...s, ...Object.fromEntries(Object.entries(Pr.PRICE_FIELDS).map(([k, [d]]) => [k, d])), elecVat: true, vatOn: true });
-    const formula = r.cost.toFixed(2) === '12.02' && r.price.toFixed(2) === '24.04' && r.total.toFixed(2) === '27.65';
+    const D = { ...s, ...Object.fromEntries(Object.entries(Pr.PRICE_FIELDS).map(([k, [d]]) => [k, d])), elecVat: true, vatOn: true };
+    const r = Pr.priceOf({ grams: 7, hours: 40 / 60, labourMin: 20 }, D);
+    // rounded up to 5 → 30 with VAT; a minimum of 35 → 35; what they add is profit, never less than the formula
+    const r5 = Pr.priceOf({ grams: 7, hours: 40 / 60, labourMin: 20 }, { ...D, roundTo: 5 }), m35 = Pr.priceOf({ grams: 7, hours: 40 / 60, labourMin: 20 }, { ...D, minPrice: 35 });
+    const formula = r.cost.toFixed(2) === '12.02' && r.price.toFixed(2) === '24.04' && r.total.toFixed(2) === '27.65' && r.adjust === 0
+      && r5.total === 30 && Math.abs(r5.profit - (r5.price - r5.cost)) < 1e-9 && r5.adjust > 0 && m35.total.toFixed(2) === '35.00';
     // a 10 mm cube: 1000 mm³ solid, 600 mm² skin × 0.85 mm, the rest 15 % infill; two colours stacked need one change
     const S0 = { ...s, wall: 0.85, infill: 15, density: 1.24 };
     const cube = Pr.measureParts([{ color: '#fff', geometry: new THREE.BoxGeometry(10, 10, 10) }], S0);
@@ -1148,10 +1152,14 @@ window.runSuite = async function runSuite() {
     window.print = () => { printed = $('#quote').textContent; };
     $('#prPrint').click(); window.print = realPrint;
     const quote = /27\.65/.test(printed) && /ليس فاتورة ضريبية/.test(printed) && !/12\.02/.test(printed);   // the customer copy has no cost
+    typeNum('[data-pk="roundTo"]', 5); await wait(50);
+    const rounded = /30\.00/.test($('#pcTotal').textContent) && /التقريب/.test($('#prTable').textContent);
+    typeNum('[data-pk="roundTo"]', 0); await wait(50);
+    const back = /27\.65/.test($('#pcTotal').textContent) && !/التقريب/.test($('#prTable').textContent);
     typeNum('#prLabour', ''); $('#dlgPrice').close();
     $('#setPrice').checked = false; $('#setPrice').dispatchEvent(new Event('change', { bubbles: true }));
     const off = card.hidden;
-    return (formula && est && shown && slicer && quote && off) || `formula ${formula}, estimate ${est} (${cube.grams.toFixed(4)} g, ${two.swaps} change), card ${shown}, slicer numbers ${slicer}, quote ${quote}, off again ${off}`;
+    return (formula && est && shown && slicer && quote && rounded && back && off) || `formula ${formula}, estimate ${est} (${cube.grams.toFixed(4)} g, ${two.swaps} change), card ${shown}, slicer numbers ${slicer}, quote ${quote}, rounded ${rounded}, unrounded again ${back}, off again ${off}`;
   });
   await T('A09', 'Closing a dialog returns focus to the button that opened it', async () => {
     const pairs = [['#openSettings', '#dlgSettings'], ['#openAccount', '#dlgAccount'], ['#openList', '#dlgList'], ['#openNew', '#dlgNew']];
