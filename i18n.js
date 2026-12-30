@@ -5,9 +5,9 @@
 
 const STR = {
   ar: {
-    'doc.title': 'اسم موقعك | مصمم ثلاثي الأبعاد',
-    'brand': 'اسم موقعك',
-    'brand.tag': 'شعار قصير يوصف الخدمة',
+    'doc.title': '3D Printer | مصمم ثلاثي الأبعاد',
+    'brand': '3D Printer',
+    'brand.tag': 'تصاميم ثلاثية الأبعاد بأسمائكم',
     'nav.models': 'النماذج',
     'nav.tools': 'الأدوات',
     'nav.settings': 'الإعدادات',
@@ -255,9 +255,9 @@ const STR = {
     'lang.ar': 'العربية', 'lang.en': 'English',
   },
   en: {
-    'doc.title': 'Your site | 3D designer',
-    'brand': 'Your site',
-    'brand.tag': 'A short tagline for the service',
+    'doc.title': '3D Printer | 3D designer',
+    'brand': '3D Printer',
+    'brand.tag': '3D prints made with your names',
     'nav.models': 'Models',
     'nav.tools': 'Tools',
     'nav.settings': 'Settings',
